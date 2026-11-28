@@ -17,16 +17,24 @@ logger = get_logger("app.main")
 def _prepare_sample_data() -> None:
     data_dir = Path("data")
     data_dir.mkdir(exist_ok=True)
-    (data_dir / "hr_policy.txt").write_text(
+    _create_sample_file(
+        data_dir / "hr_policy.txt",
         "제1조(연차휴가) 입사 1년 미만 근로자는 1개월 개근 시 1일의 유급휴가가 발생한다.\n\n"
         "제2조(재택근무) 주 2회까지 팀장 승인 하에 원격 근무를 신청할 수 있으며, 코어타임은 10:00~16:00이다.",
-        encoding="utf-8",
     )
-    (data_dir / "security_guide.txt").write_text(
+    _create_sample_file(
+        data_dir / "security_guide.txt",
         "제10조(VPN 접속) 외부 네트워크에서 사내 Git 저장소 접근 시 반드시 사내 VPN(오류코드 E-401 발생 시 인증서 재발급)을 사용해야 한다.\n\n"
         "제11조(API 키 관리) 소스 코드 내에 OPENAI_API_KEY 등 비밀키를 하드코딩하는 행위는 엄격히 금지된다.",
-        encoding="utf-8",
     )
+
+
+def _create_sample_file(path: Path, content: str) -> None:
+    try:
+        with path.open("x", encoding="utf-8") as sample:
+            sample.write(content)
+    except FileExistsError:
+        return
 
 
 # 서버 시작 시 샘플·컬렉션을 준비하고 종료 시 로그를 남깁니다.

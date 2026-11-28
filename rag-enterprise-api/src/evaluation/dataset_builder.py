@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
+from shared.core.exceptions import SharedException
 from shared.core.vector_store import get_llm
 from src.evaluation.schemas import EvalQAItem
 from src.recommend.hybrid_rrf import hybrid_rrf_search, search_vector_catalog
@@ -24,6 +25,12 @@ def load_or_create_golden_dataset() -> list[EvalQAItem]:
             encoding="utf-8",
         )
     raw_list = json.loads(EVAL_DATASET_PATH.read_text(encoding="utf-8"))
+    if raw_list == []:
+        raise SharedException(
+            message="기준 평가셋에 질문을 한 개 이상 등록해야 합니다.",
+            status_code=500,
+            error_code="EMPTY_EVALUATION_DATASET",
+        )
     return [EvalQAItem(**item) for item in raw_list]
 
 # 평가 질문별 실제 검색 문맥·생성 답변 수집

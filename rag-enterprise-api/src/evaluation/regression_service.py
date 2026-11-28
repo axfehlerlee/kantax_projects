@@ -1,11 +1,18 @@
 # 평가 5 | 지표 평균 집계 및 파이프라인 회귀 비교
+from shared.core.exceptions import SharedException
 from src.evaluation.dataset_builder import collect_pipeline_outputs
 from src.evaluation.failure_analyzer import diagnose_sample_failure
 from src.evaluation.metrics_runner import run_ragas_metrics
 
 # 지표별 평균 점수 집계
 def _summarize_averages(results: list[dict]) -> dict[str, float]:
-    count = len(results) or 1
+    if not results:
+        raise SharedException(
+            message="채점 결과가 없어 평가 지표를 계산할 수 없습니다.",
+            status_code=500,
+            error_code="EMPTY_EVALUATION_RESULTS",
+        )
+    count = len(results)
     return {
         "context_precision": round(sum(r["context_precision"] for r in results) / count, 4),
         "context_recall": round(sum(r["context_recall"] for r in results) / count, 4),

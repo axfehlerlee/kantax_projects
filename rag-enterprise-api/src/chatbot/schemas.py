@@ -1,5 +1,7 @@
 # 챗봇 1 | 규정 메타데이터·API 요청·LLM 답변의 데이터 형식을 정의합니다.
-from pydantic import BaseModel, Field
+from typing import Self
+
+from pydantic import BaseModel, Field, model_validator
 
 
 # 청크의 출처·부서·순번·내용 해시를 검증하는 모델입니다.
@@ -20,6 +22,13 @@ class ChunkPreviewRequest(BaseModel):
     large_chunk_size: int = Field(default=500, ge=100, le=2000)
     chunk_overlap: int = Field(default=50, ge=0, le=500)
 
+    @model_validator(mode="after")
+    def validate_chunk_overlap(self) -> Self:
+        if self.chunk_overlap > self.large_chunk_size:
+            raise ValueError("chunk_overlap은 large_chunk_size 이하여야 합니다.")
+        return self
+
+
 # 문서 적재에 사용할 문서 식별 정보와 청킹 설정을 받습니다.
 class IndexDocumentRequest(BaseModel):
     file_path: str = Field(default="data/hr_policy.txt")
@@ -27,6 +36,13 @@ class IndexDocumentRequest(BaseModel):
     department: str = Field(default="인사팀")
     chunk_size: int = Field(default=500, ge=100, le=2000)
     chunk_overlap: int = Field(default=50, ge=0, le=500)
+
+    @model_validator(mode="after")
+    def validate_chunk_overlap(self) -> Self:
+        if self.chunk_overlap > self.chunk_size:
+            raise ValueError("chunk_overlap은 chunk_size 이하여야 합니다.")
+        return self
+
 
 # 질문·부서 필터·검색 개수·관련도 임계치를 받습니다.
 class ChatbotAskRequest(BaseModel):
