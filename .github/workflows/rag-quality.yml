@@ -36,7 +36,7 @@ jobs:
           uv run --locked --with coverage==7.17.5 coverage run --rcfile=.coveragerc -m unittest discover -s tests -v
           uv run --locked --with coverage==7.17.5 coverage xml --rcfile=.coveragerc
           uv run --locked --with coverage==7.17.5 coverage report --rcfile=.coveragerc
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: rag-coverage
           path: rag-enterprise-api/coverage.xml
