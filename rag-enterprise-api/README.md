@@ -1,0 +1,76 @@
+# 엔터프라이즈 RAG 실습
+
+공통 모듈, 사내 규정 챗봇, 하이브리드 상품 추천, RAGAS 평가 API.
+
+## 실행
+
+프로젝트 루트에서 실행:
+
+```sh
+cp .env.example .env
+# .env의 키·모델·DB 설정 후 의존성 설치
+uv sync
+uv run uvicorn src.main:app --reload
+```
+
+Swagger: http://127.0.0.1:8000/docs
+
+`.env`의 모델·키·DB 설정 사용. 실제 사용 권한이 있는 모델 지정 필요.
+
+## 실습 2
+
+1. `POST /v1/recommend/catalog/sync`: `{"file_path":"data/korean_products.json","batch_size":100}`
+2. `POST /v1/recommend/search/hybrid`: `{}`로 기본 검색 또는 가중치·검색어 변경
+3. `POST /v1/recommend/personalized`: `{}`로 기본 활동 로그 기반 추천
+
+개인화 요청의 `activity_log.preferred_category`와 `max_budget`을 통한 후보 제한.
+상품 ID 기준 재적재 제외. 동일 ID의 가격·설명 갱신 및 삭제 동기화 미구현.
+BM25의 정규식 토큰화 및 조회 후 Python 필터링, 벡터 검색의 JSONB 조건 필터링.
+RRF의 원점수 평균 대신 검색 순위 결합. LLM 후보 번호 범위 확인·중복 제거.
+
+## 실습 3
+
+- `GET /v1/evaluations/dataset`: 최초 호출 시 기본 평가셋 JSON 생성
+- `POST /v1/evaluations/run`: `{"pipeline_mode":"hybrid_rerank","score_threshold_for_failure":0.7}`
+- `POST /v1/evaluations/regression`: `{"top_k":3}`
+
+기본 평가셋은 제공된 상품 데이터의 모델별 스펙·가격에서 구성한 3문항.
+이 초기 평가셋은 주로 모델 식별·사실 조회용이며, 복합 추론·문서 외 질문의 폭넓은 품질 검증은 별도 문항 추가 필요.
+기존 `data/eval_golden_dataset.json`이 있으면 보존·재사용.
+
+RAGAS `EvaluationDataset`에 실제 검색 문맥·생성 답변·기준 답변 전달.
+설치 버전의 `evaluate`와 호환되는 지표 클래스 사용. collections 기반 새 지표는 별도 API이므로 혼용 제외.
+평가 실패·비정상 점수는 오류 처리. 낮은 점수의 진단은 원인 후보이며 확정 판정 아님.
+회귀 결과의 `regression_passed`는 네 지표의 하락 폭 0.02 이하 여부이며 모든 지표 향상 보장 아님.
+기본·개선 파이프라인 모두 동일 카테고리·예산 조건 적용.
+
+## 확인
+
+```sh
+LOGGING_MODE=info uv run python -m unittest discover -s tests -v
+```
+
+- 실제 상품 1,000건 적재 및 재요청 시 1,000건 건너뛰기 확인
+- 실제 OpenAI 호출을 통한 하이브리드 검색·개인화 추천 HTTP 200 확인
+- 추천 결과의 예산·카테고리 조건 및 중복 제거 확인
+- 외부 호출 없는 RRF 합산·필터·배치·실패 분류 회귀 검사 4개
+- 추천 실행 결과: `data/recommend_verification.json`
+- 평가 실행 결과: `data/regression_verification.json` (실행 완료 시 생성)
+
+기준 소스: https://github.com/yonggyo1125/rag_practice (f050442).
+Claude Code 교차검증은 로그인 만료로 미완료.
+
+## 실제 RAGAS 실행 결과
+
+3문항, top_k=3, 동일 카테고리·예산 조건의 이번 실행 결과:
+
+| 지표 | Vector 기본 | Hybrid + 리랭킹 |
+|---|---:|---:|
+| Context Precision | 0.7778 | 1.0000 |
+| Context Recall | 1.0000 | 1.0000 |
+| Faithfulness | 1.0000 | 0.7616 |
+| Answer Relevancy | 0.8738 | 0.7346 |
+
+회귀 판정은 `false`. 검색 정밀도 상승에도 생성 지표 하락 발생.
+이는 평가 시스템의 실행 실패가 아니라 비교 결과이며, 개선 방식의 품질 우위를 입증한 결과가 아님.
+LLM 채점의 변동성과 작은 초기 평가셋의 범위 한계 존재.

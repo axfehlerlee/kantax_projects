@@ -1,0 +1,21 @@
+{
+  "baseline_vector_only": {
+    "context_precision": 0.7778,
+    "context_recall": 1.0,
+    "faithfulness": 1.0,
+    "answer_relevancy": 0.8738
+  },
+  "improved_hybrid_rerank": {
+    "context_precision": 1.0,
+    "context_recall": 1.0,
+    "faithfulness": 0.7616,
+    "answer_relevancy": 0.7346
+  },
+  "improvement_delta": {
+    "context_precision": 0.2222,
+    "context_recall": 0.0,
+    "faithfulness": -0.2384,
+    "answer_relevancy": -0.1392
+  },
+  "regression_passed": false
+}

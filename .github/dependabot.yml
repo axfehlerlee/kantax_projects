@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /rag-enterprise-api
+    schedule:
+      interval: weekly
+  - package-ecosystem: uv
+    directory: /board_api_assignment
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

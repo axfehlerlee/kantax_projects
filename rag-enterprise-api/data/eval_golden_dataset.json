@@ -1,0 +1,35 @@
+[
+  {
+    "question_id": "QA-001",
+    "query_type": "exact_keyword",
+    "question": "모델코드 16ZD90SP-KR0193 상품의 스펙과 가격은 무엇인가요?",
+    "ground_truth": "LG전자 그램 프로 16 (코어 울트라7 / RTX4070 8GB / 64GB / 512GB NVMe) [16ZD90SP-KR0193]. 스펙: 1.19kg, 코어 울트라7, RTX4070 8GB, 64GB, 512GB NVMe. 가격: 1,500,000원.",
+    "category": "노트북",
+    "max_budget": 1500000,
+    "activity_keywords": [
+      "16ZD90SP-KR0193"
+    ]
+  },
+  {
+    "question_id": "QA-002",
+    "query_type": "single_hop",
+    "question": "모델코드 27UQ850V-KR0002 상품의 스펙과 가격은 무엇인가요?",
+    "ground_truth": "LG전자 울트라파인 4K UHD (27인치 4K / KVM 스위치 내장 / DCI-P3 98% / 피벗/엘리베이션 스탠드) [27UQ850V-KR0002]. 스펙: IPS Black, 27인치 4K, KVM 스위치 내장, DCI-P3 98%, 피벗/엘리베이션 스탠드. 가격: 460,000원.",
+    "category": "모니터",
+    "max_budget": 460000,
+    "activity_keywords": [
+      "27UQ850V-KR0002"
+    ]
+  },
+  {
+    "question_id": "QA-003",
+    "query_type": "single_hop",
+    "question": "모델코드 TS4-US-AMZ-KR0032 상품의 스펙과 가격은 무엇인가요?",
+    "ground_truth": "칼디짓 TS4 썬더볼트4 독 (썬더볼트4 40Gbps / 98W PD 충전 / 듀얼 4K 60Hz 출력 / 알루미늄 스탠드형) [TS4-US-AMZ-KR0032]. 스펙: 18포트 확장, 썬더볼트4 40Gbps, 98W PD 충전, 듀얼 4K 60Hz 출력, 알루미늄 스탠드형. 가격: 399,000원.",
+    "category": "도킹스테이션",
+    "max_budget": 399000,
+    "activity_keywords": [
+      "TS4-US-AMZ-KR0032"
+    ]
+  }
+]

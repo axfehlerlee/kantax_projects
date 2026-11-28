@@ -1,0 +1,22 @@
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        informational: true
+    patch:
+      default:
+        target: auto
+        informational: true
+comment:
+  layout: "reach,diff,flags,files"
+  behavior: default
+  require_changes: false
+flags:
+  rag:
+    paths:
+      - rag-enterprise-api/src/
+      - rag-enterprise-api/shared/
+fixes:
+  - "src/::rag-enterprise-api/src/"
+  - "shared/::rag-enterprise-api/shared/"
