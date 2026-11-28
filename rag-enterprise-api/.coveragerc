@@ -1,0 +1,10 @@
+[run]
+source = src, shared
+relative_files = True
+omit = */__pycache__/*
+
+[report]
+show_missing = True
+
+[xml]
+output = coverage.xml

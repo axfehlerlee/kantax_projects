@@ -37,4 +37,5 @@ jobs:
         flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
     - name: Test with pytest
       run: |
-        uv run --locked --project board_api_assignment --with pytest pytest
+        cd board_api_assignment
+        uv run --locked --with pytest pytest
