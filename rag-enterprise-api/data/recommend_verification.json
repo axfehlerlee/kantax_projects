@@ -1,0 +1,111 @@
+{
+  "/v1/recommend/search/hybrid": {
+    "success": true,
+    "code": "OK",
+    "message": "요청이 성공적으로 처리되었습니다.",
+    "errors": null,
+    "data": {
+      "query": "16ZD90SP-KR0193 코어 울트라7 64GB 노트북",
+      "results": [
+        {
+          "product_id": "SKU-0193-16ZD90SP",
+          "model_code": "16ZD90SP-KR0193",
+          "title": "LG전자 그램 프로 16 (코어 울트라7 / RTX4070 8GB / 64GB / 512GB NVMe) [16ZD90SP-KR0193]",
+          "price": 1500000,
+          "bm25_rank": 1,
+          "vector_rank": 4,
+          "rrf_score": 0.016086
+        },
+        {
+          "product_id": "SKU-0913-16ZD90SP",
+          "model_code": "16ZD90SP-KR0913",
+          "title": "LG전자 그램 프로 16 (코어 울트라7 / RTX4060 8GB / 32GB / 1TB NVMe) [16ZD90SP-KR0913]",
+          "price": 1690000,
+          "bm25_rank": 4,
+          "vector_rank": 1,
+          "rrf_score": 0.015932
+        },
+        {
+          "product_id": "SKU-0361-16ZD90SP",
+          "model_code": "16ZD90SP-KR0361",
+          "title": "LG전자 그램 프로 16 (코어 울트라7 / 14코어 GPU / 16GB / 512GB NVMe) [16ZD90SP-KR0361]",
+          "price": 1420000,
+          "bm25_rank": 5,
+          "vector_rank": 7,
+          "rrf_score": 0.015201
+        },
+        {
+          "product_id": "SKU-0649-16ZD90SP",
+          "model_code": "16ZD90SP-KR0649",
+          "title": "LG전자 그램 프로 16 (코어 울트라7 / 내장그래픽 / 32GB / 2TB NVMe) [16ZD90SP-KR0649]",
+          "price": 1710000,
+          "bm25_rank": 2,
+          "vector_rank": 14,
+          "rrf_score": 0.015083
+        },
+        {
+          "product_id": "SKU-0497-16ZD90SP",
+          "model_code": "16ZD90SP-KR0497",
+          "title": "LG전자 그램 프로 16 (코어 울트라5 / RTX4070 8GB / 64GB / 1TB NVMe) [16ZD90SP-KR0497]",
+          "price": 1690000,
+          "bm25_rank": 8,
+          "vector_rank": 6,
+          "rrf_score": 0.014884
+        }
+      ]
+    },
+    "responded_at": "2026-11-28T21:57:35.105061Z"
+  },
+  "/v1/recommend/personalized": {
+    "success": true,
+    "code": "OK",
+    "message": "고객 활동 로그 기반 하이브리드 상품 추천이 완료되었습니다.",
+    "errors": null,
+    "data": {
+      "rewritten_queries": {
+        "keyword_query": "16ZD90SP-KR0193 GU605MV-KR0057 LG전자 ASUS 그램 프로 16 제피러스 G16 RTX4070 64GB",
+        "semantic_query": "외부 미팅과 출장이 잦아 백팩에 넣고 다니기 부담이 적으면서도 도커 컨테이너 여러 개와 로컬 LLM을 원활하게 실행할 수 있는 노트북을 찾고 있습니다. 휴대성과 충분한 메모리, AI 작업 성능을 고려해 추천해 주세요.",
+        "intent_summary": "180만 원 이내에서 출장·미팅에 휴대하기 편하고 도커 다중 실행과 로컬 LLM 구동에 적합한 노트북을 찾으며, 그램 프로 16과 제피러스 G16을 살펴봤습니다."
+      },
+      "recommendations": [
+        {
+          "product_id": "SKU-0193-16ZD90SP",
+          "model_code": "16ZD90SP-KR0193",
+          "title": "LG전자 그램 프로 16 (코어 울트라7 / RTX4070 8GB / 64GB / 512GB NVMe) [16ZD90SP-KR0193]",
+          "brand": "LG전자",
+          "category": "노트북",
+          "price": 1500000,
+          "relevance_score": 0.98,
+          "rrf_score": 0.008065,
+          "compressed_spec": "1.19kg / 코어 울트라7 / RTX 4070 8GB / RAM 64GB / NVMe 512GB",
+          "recommend_reason": "180만 원 이하(150만 원)에서 후보 중 가장 가벼워 외부 미팅·출장 휴대 조건에 특히 잘 맞고, 클릭·검색 이력에 나온 그램 프로 16과도 일치합니다. RAM 64GB와 RTX 4070 8GB는 여러 도커 컨테이너와 로컬 LLM 구동에 유리하며, 구매자도 “외부 미팅이 잦은데 무게가 가벼워서 백팩에 넣고 다니기 정말 편하다”고 평가했습니다."
+        },
+        {
+          "product_id": "SKU-0481-GU605MV",
+          "model_code": "GU605MV-KR0481",
+          "title": "ASUS ROG 제피러스 G16 (코어 울트라7 / RTX4070 8GB / 64GB / 512GB NVMe) [GU605MV-KR0481]",
+          "brand": "ASUS",
+          "category": "노트북",
+          "price": 1200000,
+          "relevance_score": 0.92,
+          "rrf_score": 0.007937,
+          "compressed_spec": "1.85kg / 코어 울트라7 / RTX 4070 8GB / RAM 64GB / NVMe 512GB",
+          "recommend_reason": "예산 내 120만 원으로, 활동 로그에서 살펴본 제피러스 G16과 일치하며 RAM 64GB와 RTX 4070 8GB를 갖춰 도커 다중 실행 및 로컬 LLM 용도에 적합합니다. 구매자는 미팅에 들고 다니기 편하다고 했지만, 1.85kg이라 그램 프로 16보다 휴대성은 떨어집니다."
+        },
+        {
+          "product_id": "SKU-0057-GU605MV",
+          "model_code": "GU605MV-KR0057",
+          "title": "ASUS ROG 제피러스 G16 (코어 울트라7 / RTX4070 8GB / 64GB / 2TB NVMe) [GU605MV-KR0057]",
+          "brand": "ASUS",
+          "category": "노트북",
+          "price": 1550000,
+          "relevance_score": 0.89,
+          "rrf_score": 0.008197,
+          "compressed_spec": "1.85kg / 코어 울트라7 / RTX 4070 8GB / RAM 64GB / NVMe 2TB",
+          "recommend_reason": "155만 원으로 예산에 들어오며, 살펴본 제피러스 G16 계열 중 RAM 64GB·RTX 4070 8GB와 넉넉한 2TB 저장공간을 갖춰 컨테이너 이미지와 모델 파일을 함께 보관하기 좋습니다. 리뷰의 “하루 종일 어댑터 없이 작업해도 여유가 남습니다”는 출장 사용에 긍정적이지만, 무게는 1.85kg입니다."
+        }
+      ]
+    },
+    "responded_at": "2026-11-28T21:57:45.870229Z"
+  }
+}
