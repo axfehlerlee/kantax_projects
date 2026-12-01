@@ -11,7 +11,7 @@ class Settings:
     API_KEY: str = os.getenv("OPENAI_API_KEY", "")
     EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
     LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "openai")
-    LLM_MODEL: str = os.getenv("LLM_MODEL", "gpt-5-mini")
+    LLM_MODEL: str = os.getenv("LLM_MODEL", "gpt-6-luna")
     REASONING_EFFORT: str = os.getenv("REASONING_EFFORT", "low")
 
     # PostgreSQL (PGVector) 접속 정보

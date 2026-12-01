@@ -15,7 +15,9 @@ uv run uvicorn src.main:app --reload
 
 Swagger: http://127.0.0.1:8000/docs
 
-`.env`의 모델·키·DB 설정 사용. 실제 사용 권한이 있는 모델 지정 필요.
+OpenAI 텍스트 모델 기본값: `gpt-6-luna`. 챗봇 답변, 추천 검색어 재작성·재정렬, 평가셋 생성·RAGAS 채점에 동일한 모델 설정 사용. 임베딩 기본값은 `text-embedding-3-small` 유지.
+
+기존 `.env`에 `LLM_MODEL`이 지정돼 있으면 기본값보다 우선하므로, Luna를 사용하려면 `LLM_MODEL=gpt-6-luna`로 변경. API 프로젝트의 모델 사용 권한 확인 필요.
 
 ## 실습 2
 
@@ -53,7 +55,7 @@ LOGGING_MODE=info uv run python -m unittest discover -s tests -v
 - 실제 상품 1,000건 적재 및 재요청 시 1,000건 건너뛰기 확인
 - 실제 OpenAI 호출을 통한 하이브리드 검색·개인화 추천 HTTP 200 확인
 - 추천 결과의 예산·카테고리 조건 및 중복 제거 확인
-- 외부 호출 없는 RRF 합산·필터·배치·실패 분류 회귀 검사 4개
+- 외부 호출 없는 회귀 검사: RRF 합산·필터·배치·실패 분류와 모델 설정·요청 본문 검증
 - 추천 실행 결과: `data/recommend_verification.json`
 - 평가 실행 결과: `data/regression_verification.json` (실행 완료 시 생성)
 
@@ -62,7 +64,7 @@ Claude Code 교차검증은 로그인 만료로 미완료.
 
 ## 실제 RAGAS 실행 결과
 
-3문항, top_k=3, 동일 카테고리·예산 조건의 이번 실행 결과:
+아래 수치는 모델 기본값 변경 전 저장한 실행 결과이며, Luna로 재측정한 값은 아님. 3문항, top_k=3, 동일 카테고리·예산 조건:
 
 | 지표 | Vector 기본 | Hybrid + 리랭킹 |
 |---|---:|---:|

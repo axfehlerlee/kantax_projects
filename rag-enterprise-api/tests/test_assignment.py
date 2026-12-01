@@ -1,7 +1,14 @@
 # 추천·평가 흐름의 외부 호출 없는 회귀 검증
+import json
+import os
+import runpy
 import unittest
+from pathlib import Path
 from unittest.mock import patch
+import httpx
 from langchain_core.documents import Document
+from openai import BadRequestError
+from shared.core import vector_store
 from src.recommend.hybrid_rrf import hybrid_rrf_search, search_vector_catalog
 from src.recommend.catalog_loader import sync_korean_products
 from src.evaluation.failure_analyzer import diagnose_sample_failure
@@ -38,6 +45,66 @@ class AssignmentTests(unittest.TestCase):
     def test_diagnosis(self):
         sample=dict(question_id='q',query_type='single_hop',question='q',answer='a',context_precision=.9,context_recall=.2,faithfulness=.9,answer_relevancy=.9)
         self.assertEqual(diagnose_sample_failure(sample).failure_type,'RETRIEVAL_FAILURE')
+
+
+class ModelConfigTests(unittest.TestCase):
+    def read_settings(self, env):
+        config_path = Path(__file__).resolve().parents[1] / "shared/core/config.py"
+        with patch.dict(os.environ, env, clear=True), patch("dotenv.load_dotenv"):
+            return runpy.run_path(str(config_path))["settings"]
+
+    def test_openai_factories_use_luna_and_keep_embedding_model(self):
+        settings = self.read_settings({"OPENAI_API_KEY": "test-key"})
+        with (
+            patch.object(vector_store, "settings", settings),
+            patch.object(vector_store, "init_chat_model") as chat_factory,
+            patch.object(vector_store, "OpenAIEmbeddings") as embedding_factory,
+        ):
+            vector_store.get_llm()
+            vector_store.get_embeddings()
+
+        chat_factory.assert_called_once_with(
+            model="gpt-6-luna",
+            model_provider="openai",
+            api_key="test-key",
+            reasoning_effort="low",
+        )
+        embedding_factory.assert_called_once_with(
+            model="text-embedding-3-small", api_key="test-key"
+        )
+
+    def test_luna_model_is_serialized_in_openai_request(self):
+        settings = self.read_settings({"OPENAI_API_KEY": "test-key"})
+        seen = []
+
+        def capture(request):
+            seen.append((request.url.host, json.loads(request.content)))
+            return httpx.Response(
+                400, json={"error": {"message": "Simulated response", "type": "test"}}
+            )
+
+        actual_factory = vector_store.init_chat_model
+        with httpx.Client(transport=httpx.MockTransport(capture)) as client:
+            def make_model(**kwargs):
+                return actual_factory(
+                    **kwargs, http_client=client, base_url="https://api.openai.com/v1",
+                    max_retries=0,
+                )
+
+            with (
+                patch.object(vector_store, "settings", settings),
+                patch.object(vector_store, "init_chat_model", side_effect=make_model),
+                self.assertRaises(BadRequestError),
+            ):
+                vector_store.get_llm().invoke("synthetic check")
+
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0][0], "api.openai.com")
+        self.assertEqual(seen[0][1]["model"], "gpt-6-luna")
+
+    def test_explicit_model_override_is_preserved(self):
+        settings = self.read_settings({"LLM_MODEL": "explicit-test-model"})
+        self.assertEqual(settings.LLM_MODEL, "explicit-test-model")
 
 
 if __name__=='__main__':
