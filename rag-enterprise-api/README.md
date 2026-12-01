@@ -15,7 +15,9 @@ uv run uvicorn src.main:app --reload
 
 Swagger: http://127.0.0.1:8000/docs
 
-`.env`의 모델·키·DB 설정 사용. 실제 사용 권한이 있는 모델 지정 필요.
+OpenAI 텍스트 모델 기본값: `gpt-6-luna`. 챗봇 답변, 추천 검색어 재작성·재정렬, 평가셋 생성·RAGAS 채점에 동일한 모델 설정 사용. 임베딩 기본값은 `text-embedding-3-small` 유지.
+
+기존 `.env`에 `LLM_MODEL`이 지정돼 있으면 기본값보다 우선하므로, Luna를 사용하려면 `LLM_MODEL=gpt-6-luna`로 변경. API 프로젝트의 모델 사용 권한 확인 필요.
 
 ## 실습 2
 
@@ -62,7 +64,7 @@ Claude Code 교차검증은 로그인 만료로 미완료.
 
 ## 실제 RAGAS 실행 결과
 
-3문항, top_k=3, 동일 카테고리·예산 조건의 이번 실행 결과:
+아래 수치는 모델 기본값 변경 전 저장한 실행 결과이며, Luna로 재측정한 값은 아님. 3문항, top_k=3, 동일 카테고리·예산 조건:
 
 | 지표 | Vector 기본 | Hybrid + 리랭킹 |
 |---|---:|---:|
