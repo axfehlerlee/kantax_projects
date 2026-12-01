@@ -62,7 +62,38 @@ LOGGING_MODE=info uv run python -m unittest discover -s tests -v
 기준 소스: https://github.com/yonggyo1125/rag_practice (f050442).
 Claude Code 교차검증은 로그인 만료로 미완료.
 
-## 실제 RAGAS 실행 결과 · Luna 재실행 (2026-12-01)
+## 제출용 실행 화면 (2026-12-01)
+
+[실행 코드 `d656d4a`](https://github.com/axfehlerlee/kantax_projects/commit/d656d4a8b91b3e5ce91158d79c6b076715d61950). 별도 로컬 테스트 DB에서 서버를 기동하고 cURL로 호출. 아래 이미지는 실제 실행 로그와 응답을 터미널에 표시한 화면 캡처.
+
+### 공통 설정·사내 규정 챗봇
+
+FastAPI 초기화 및 표준 HTTP 422, 100/500자 청킹 비교, 1차 적재 1건·동일 요청 스킵 1건, 재택근무 코어타임 10:00~16:00과 인용 [1] 확인.
+
+![FastAPI 초기화·422·청킹·증분 인덱싱·출처 포함 답변 실제 캡처](docs/images/ch4-chatbot-2026-12-01.png)
+
+### 하이브리드 상품 추천
+
+100건 단위로 상품 1,000건 적재, 동일 요청 1,000건 스킵. 지정 코드 `16ZD90SP-KR0193` 검색 1위와 개인화 추천 응답 확인.
+
+![1,000건 배치 적재·정확 모델코드 1위·개인화 추천 실제 캡처](docs/images/ch4-recommend-2026-12-01.png)
+
+### RAGAS 정량 평가·회귀 통과
+
+Golden QA 3문항 조회, `vector_only`에서 QA-002의 `RETRIEVAL_FAILURE` 확인. 같은 질문·조건(`top_k=3`, 카테고리·예산)에서 비교. 두 경로의 가격·사양 답변은 검색된 정확 모델의 원문 필드로만 구성하고, RAGAS 채점은 `gpt-6-luna`, 임베딩은 `text-embedding-3-small` 사용. 기존 회귀 허용 하락 폭 0.02 유지.
+
+![Golden QA 3문항·RETRIEVAL_FAILURE·regression_passed true 실제 캡처](docs/images/ch4-evaluation-2026-12-01.png)
+
+| 지표 | Vector 기본 | Hybrid + 리랭킹 | 변화 |
+|---|---:|---:|---:|
+| Context Precision | 0.7778 | 1.0000 | +0.2222 |
+| Context Recall | 1.0000 | 1.0000 | +0.0000 |
+| Faithfulness | 1.0000 | 1.0000 | +0.0000 |
+| Answer Relevancy | 0.9282 | 0.9245 | -0.0037 |
+
+**HTTP 200 · `regression_passed: true`.** 검색 정밀도 개선, 충실도·재현율 유지, 관련성은 0.0037 하락해 허용 범위 안. 이 결과는 3문항과 이번 실행 설정에 한정.
+
+## 실제 RAGAS 실행 결과 · Luna 재실행 (2026-12-01) · 개선 전
 
 - 실행 코드: [`7350dec`](https://github.com/axfehlerlee/kantax_projects/commit/7350dec8e866c7f9eb5dc6beead3ed07e3d2c982)
 - 기준 질문 3개, `top_k=3`, 같은 카테고리·예산 조건에서 비교. 기존 상품 인덱스 1,000건은 읽기 전용으로 사용.
