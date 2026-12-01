@@ -62,7 +62,26 @@ LOGGING_MODE=info uv run python -m unittest discover -s tests -v
 기준 소스: https://github.com/yonggyo1125/rag_practice (f050442).
 Claude Code 교차검증은 로그인 만료로 미완료.
 
-## 실제 RAGAS 실행 결과
+## 실제 RAGAS 실행 결과 · Luna 재실행 (2026-12-01)
+
+- 실행 코드: [`7350dec`](https://github.com/axfehlerlee/kantax_projects/commit/7350dec8e866c7f9eb5dc6beead3ed07e3d2c982)
+- 기준 질문 3개, `top_k=3`, 같은 카테고리·예산 조건에서 비교. 기존 상품 인덱스 1,000건은 읽기 전용으로 사용.
+- 답변 생성·채점: `gpt-6-luna`. 임베딩: `text-embedding-3-small`.
+
+실제 재실행 로그와 API 응답을 터미널에 표시한 화면 캡처.
+
+![RAGAS 터미널 캡처: 기준 질문 3개, 회귀 API HTTP 200, 평균 점수와 회귀 판정](docs/images/ragas-luna-terminal-2026-12-01.png)
+
+| 지표 | Vector 기본 | Hybrid + 리랭킹 | 변화 |
+|---|---:|---:|---:|
+| Context Precision | 0.7778 | 1.0000 | +0.2222 |
+| Context Recall | 1.0000 | 1.0000 | +0.0000 |
+| Faithfulness | 1.0000 | 0.7989 | -0.2011 |
+| Answer Relevancy | 0.8605 | 0.7360 | -0.1245 |
+
+**API 실행 성공(HTTP 200), 회귀 품질 기준 미통과(`regression_passed=false`).** 하이브리드에서 검색 정밀도는 올랐지만, 답변 충실도와 관련성은 허용 하락 폭(0.02)을 넘음. 문항별 자동 진단에서 QA-002의 검색 실패는 하이브리드에서 해소됐지만 QA-003은 답변 관련성 기준에 미달. 자동 진단은 원인 후보이며, 3문항으로 전반적인 성능 우위를 판단하지 않음.
+
+## 이전 RAGAS 결과 · 모델 기본값 변경 전
 
 아래 수치는 모델 기본값 변경 전 저장한 실행 결과이며, Luna로 재측정한 값은 아님. 3문항, top_k=3, 동일 카테고리·예산 조건:
 
