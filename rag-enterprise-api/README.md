@@ -55,7 +55,7 @@ LOGGING_MODE=info uv run python -m unittest discover -s tests -v
 - 실제 상품 1,000건 적재 및 재요청 시 1,000건 건너뛰기 확인
 - 실제 OpenAI 호출을 통한 하이브리드 검색·개인화 추천 HTTP 200 확인
 - 추천 결과의 예산·카테고리 조건 및 중복 제거 확인
-- 외부 호출 없는 RRF 합산·필터·배치·실패 분류 회귀 검사 4개
+- 외부 호출 없는 회귀 검사: RRF 합산·필터·배치·실패 분류와 모델 설정·요청 본문 검증
 - 추천 실행 결과: `data/recommend_verification.json`
 - 평가 실행 결과: `data/regression_verification.json` (실행 완료 시 생성)
 
