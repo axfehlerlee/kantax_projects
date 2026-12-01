@@ -1,6 +1,8 @@
 # 평가 1 | 기준 QA 데이터셋 준비 및 파이프라인 출력 수집
 import json
+import re
 from pathlib import Path
+from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from shared.core.exceptions import SharedException
@@ -33,26 +35,60 @@ def load_or_create_golden_dataset() -> list[EvalQAItem]:
         )
     return [EvalQAItem(**item) for item in raw_list]
 
+# 코드가 포함된 가격·사양 조회는 검색 문서의 원문 필드만 사용합니다.
+_MODEL_CODE = re.compile(r"(?<![A-Za-z0-9-])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+(?![A-Za-z0-9-])")
+
+
+def _exact_spec_answer(question: str, docs: list[Document]) -> str | None:
+    if "가격" not in question or not any(word in question for word in ("스펙", "사양")):
+        return None
+    codes = {m.group().upper() for m in _MODEL_CODE.finditer(question) if any(c.isdigit() for c in m.group())}
+    if len(codes) != 1:
+        return None
+    code = codes.pop()
+    for doc in docs:
+        meta = doc.metadata
+        if str(meta.get("model_code", "")).upper() != code:
+            continue
+        spec = next((line.removeprefix("상세스펙: ").strip() for line in doc.page_content.splitlines()
+                     if line.startswith("상세스펙: ")), "")
+        price = meta.get("price")
+        if spec and isinstance(price, int):
+            return f"모델코드 {code}의 가격은 {price:,}원입니다. 주요 스펙: {spec}."
+    return f"검색된 상품 문서에서 모델코드 {code}의 가격과 스펙을 확인할 수 없습니다."
+
+
+# 그 외 질문도 같은 근거 기반 생성기를 사용해 검색 전략의 차이를 비교합니다.
+def _answer_from_context(question: str, docs: list[Document]) -> str:
+    exact_answer = _exact_spec_answer(question, docs)
+    if exact_answer is not None:
+        return exact_answer
+    if not docs:
+        return "검색 결과에서 요청한 상품 정보를 확인할 수 없습니다."
+    prompt = ChatPromptTemplate.from_template(
+        "아래 [상품 문맥]에 명시된 정보만 사용하여 [질문]에 직접 답하세요. "
+        "질문에서 요청하지 않은 구매 리뷰, 추천 사유, 활동 이력은 제외하세요. "
+        "근거가 없으면 정보를 확인할 수 없다고 답하세요.\n\n"
+        "[상품 문맥]\n{context}\n\n[질문]: {question}"
+    )
+    return (prompt | get_llm() | StrOutputParser()).invoke({
+        "context": "\n\n".join(doc.page_content for doc in docs),
+        "question": question,
+    })
+
+
 # 평가 질문별 실제 검색 문맥·생성 답변 수집
 def collect_pipeline_outputs(pipeline_mode: str, top_k: int = 3) -> list[dict]:
     if pipeline_mode not in {"vector_only", "hybrid_rerank"}:
         raise ValueError("지원하지 않는 파이프라인 모드")
     qa_items = load_or_create_golden_dataset()
     collected: list[dict] = []
-    llm = get_llm()
 
     for item in qa_items:
         if pipeline_mode == "vector_only":
             # [Baseline] 활동 로그 변환 및 BM25 없이 순수 Vector 검색만 수행 (1,000개 중 파생 모델 구분 취약)
             vec_hits = search_vector_catalog(item.question, top_k=top_k, category=item.category, max_budget=item.max_budget)
-            contexts = [doc.page_content for doc, _ in vec_hits]
-            prompt = ChatPromptTemplate.from_template(
-                "아래 [상품 문맥]만 참고하여 질문에 답변하세요.\n\n[상품 문맥]\n{context}\n\n[질문]: {question}"
-            )
-            answer = (prompt | llm | StrOutputParser()).invoke({
-                "context": "\n\n".join(contexts) if contexts else "검색 결과 없음",
-                "question": item.question,
-            })
+            docs = [doc for doc, _ in vec_hits]
         else:
             # [Improved] 활동 로그 Query Rewrite + BM25/Vector 하이브리드 RRF + 메타데이터 필터 + Re-ranking
             log = UserActivityLog(
@@ -77,13 +113,11 @@ def collect_pipeline_outputs(pipeline_mode: str, top_k: int = 3) -> list[dict]:
                 hybrid_candidates=candidates,
                 top_k=top_k,
             )
-            candidate_map = {c["document"].metadata["product_id"]: c["document"].page_content for c in candidates}
-            contexts = [candidate_map[r["product_id"]] for r in reranked]
-            answer = "\n".join(
-                f"- {r['title']} (모델코드: {r['model_code']}, 가격: {r['price']:,}원): {r['compressed_spec']} / 추천사유: {r['recommend_reason']}"
-                for r in reranked
-            ) or "조건에 맞는 추천 상품이 없습니다."
+            candidate_map = {c["document"].metadata["product_id"]: c["document"] for c in candidates}
+            docs = [candidate_map[r["product_id"]] for r in reranked]
 
+        answer = _answer_from_context(item.question, docs)
+        contexts = [doc.page_content for doc in docs]
         collected.append({
             "question_id": item.question_id,
             "query_type": item.query_type,
