@@ -1,32 +1,152 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-  <meta charset="utf-8">
-  <title>미팅 초안</title>
-</head>
-<body>
-  <h1>미팅 초안</h1>
-  <form action="/preview" method="get">
-    <p>
-      <label>수신자
-        <select name="recipient" required>
-          <option value="">수신자를 선택하세요.</option>
-          {% for name, company, email in contacts %}
-            <option value="{{ loop.index }}">{{ name }} | {{ company }} | {{ email }}</option>
-          {% endfor %}
-        </select>
+{% extends "base.html" %}
+{% block title %}미팅 초안{% endblock %}
+
+{% macro recipient_list(values) %}
+  <div class="group">
+    {% for name, company, email in contacts %}
+      <label class="contact-option">
+        <span class="avatar" aria-hidden="true"></span>
+        <span><strong>{{ name }}</strong><span class="detail">{{ company }}</span><span class="detail">{{ email }}</span></span>
+        <input type="radio" name="recipient" value="{{ loop.index }}" {% if values.get('recipient') == loop.index|string %}checked{% endif %} required>
       </label>
-    </p>
-    <p>
-      <label>입력한 미팅 시각은 어느 지역 기준인가요?
-        <select name="zone" required>
-          <option value="">기준 시간대를 선택하세요</option>
-          <option value="Asia/Seoul">발신지 · 서울</option>
-          <option value="Asia/Tokyo">수신지 · 도쿄</option>
-        </select>
+    {% endfor %}
+  </div>
+{% endmacro %}
+
+{% macro meeting_fields(values, names, prefix) %}
+  {% if 'zone' in names %}
+    <div>
+      <label for="{{ prefix }}zone" class="group-label">미팅 시각의 기준 지역</label>
+      <select id="{{ prefix }}zone" name="zone" required>
+        <option value="">기준 시간대를 선택하세요</option>
+        <option value="Asia/Seoul" {% if values.get('zone') == 'Asia/Seoul' %}selected{% endif %}>발신지 · 서울</option>
+        <option value="Asia/Tokyo" {% if values.get('zone') == 'Asia/Tokyo' %}selected{% endif %}>수신지 · 도쿄</option>
+      </select>
+    </div>
+  {% endif %}
+  {% if 'date' in names or 'time' in names or 'duration' in names or 'topic' in names %}
+    <fieldset>
+      <legend class="group-label">미팅 일정</legend>
+      <div class="group meeting-fields">
+        {% if 'date' in names %}<label>날짜<input name="date" type="date" value="{{ values.get('date', '') }}" required></label>{% endif %}
+        {% if 'time' in names %}<label>시작 시각<input name="time" type="time" value="{{ values.get('time', '') }}" required></label>{% endif %}
+        {% if 'duration' in names %}<label>소요 시간(분)<input name="duration" type="number" min="1" max="1440" step="1" value="{{ values.get('duration', '30') }}" required></label>{% endif %}
+        {% if 'topic' in names %}<label>미팅 주제<input name="topic" type="text" value="{{ values.get('topic', '') }}" required></label>{% endif %}
+      </div>
+    </fieldset>
+  {% endif %}
+  {% if 'email_topic_en' in names %}
+    <div class="group meeting-fields">
+      <label>영문 메일 제목
+        <input name="email_topic_en" type="text" lang="en" value="{{ values.get('email_topic_en', '') }}" required>
       </label>
-    </p>
-    <button type="submit">초안 미리보기</button>
+    </div>
+  {% endif %}
+{% endmacro %}
+
+{% macro times_list(times) %}
+  {% for city, period in times.items() %}
+    <div class="info-row">
+      <dt>{{ city }}</dt>
+      <dd><span class="local-time">{{ period[0] }}</span> – <span class="local-time">{{ period[1] }}</span></dd>
+    </div>
+  {% endfor %}
+{% endmacro %}
+
+{% block content %}
+  {% set values = values | default({}) %}
+  {% if dialog %}
+    {% set editing = ['recipient'] if dialog.kind == 'recipient' else dialog.get('missing', []) if dialog.kind == 'details' else [] %}
+    <dialog open id="review-dialog" class="review-dialog" aria-labelledby="review-question" data-kind="{{ dialog.kind }}">
+      <form id="review-form" method="post" action="{{ '/preview' if dialog.kind == 'confirm' else '/review' }}">
+        {% for key in ('recipient', 'zone', 'date', 'time', 'duration', 'topic', 'email_topic_en', 'email_topic_source') if key not in editing %}
+          <input type="hidden" name="{{ key }}" value="{{ values.get(key, '') }}">
+        {% endfor %}
+        <input type="hidden" name="reviewed_schedule" value="{{ reviewed_schedule }}">
+        <h2 id="review-question" tabindex="-1">{{ dialog.question }}</h2>
+        {% if dialog.notices %}
+          <ul class="review-notices">
+            {% for notice in dialog.notices %}<li>{{ notice }}</li>{% endfor %}
+          </ul>
+        {% endif %}
+        {% if dialog.kind == 'recipient' %}
+          {{ recipient_list(values) }}
+        {% elif dialog.kind == 'details' %}
+          {% if 'email_topic_en' in editing and values.get('topic') and 'topic' not in editing %}
+            <dl class="group"><div class="info-row"><dt>미팅 주제</dt><dd>{{ values.topic }}</dd></div></dl>
+          {% endif %}
+          {{ meeting_fields(values, editing, 'review-') }}
+        {% elif dialog.kind == 'confirm' %}
+          <dl class="group">
+            {% for name, company, email in contacts %}
+              {% if loop.index|string == values.get('recipient') %}
+                <div class="info-row">
+                  <dt>수신자</dt>
+                  <dd><strong>{{ name }}</strong> · {{ company }}<span class="detail">{{ email }}</span></dd>
+                </div>
+              {% endif %}
+            {% endfor %}
+            <div class="info-row"><dt>미팅 주제</dt><dd>{{ values.get('topic', '') }}</dd></div>
+            {% if email_subject and email_subject != values.get('topic') %}
+              <div class="info-row"><dt>영문 메일 제목</dt><dd lang="en">{{ email_subject }}</dd></div>
+            {% endif %}
+            {{ times_list(times) }}
+          </dl>
+        {% endif %}
+        <div class="review-actions">
+          {% if dialog.kind == 'confirm' %}
+            <button class="primary" type="submit" name="confirm_review" value="1">확인하고 초안 보기</button>
+          {% else %}
+            <button class="primary" type="submit">다음</button>
+          {% endif %}
+          <button class="text-action" id="dismiss-review" type="submit" formaction="/edit" formnovalidate>돌아가서 수정</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+  {% set main_fields = ['zone', 'date', 'time', 'duration', 'topic'] %}
+  {% if values.get('email_topic_en') and values.get('email_topic_source') == values.get('topic') %}
+    {% set main_fields = main_fields + ['email_topic_en'] %}
+  {% endif %}
+  <form id="meeting-form" class="layout" action="/review" method="post" novalidate>
+    <input type="hidden" name="reviewed_schedule" value="{{ reviewed_schedule }}">
+    {% for key in ('email_topic_en', 'email_topic_source') if key not in main_fields %}
+      <input type="hidden" name="{{ key }}" value="{{ values.get(key, '') }}">
+    {% endfor %}
+    <fieldset>
+      <legend class="group-label">수신자</legend>
+      {{ recipient_list(values) }}
+    </fieldset>
+    <div class="stack">
+      {{ meeting_fields(values, main_fields, '') }}
+      <button class="primary" type="submit" id="preview-button">미팅 정보 확인</button>
+    </div>
   </form>
-</body>
-</html>
+{% endblock %}
+{% block scripts %}
+  <script>
+    const form = document.getElementById("meeting-form");
+    const englishTitle = form.elements.namedItem("email_topic_en");
+    if (englishTitle.type === "text") {
+      englishTitle.addEventListener("input", () => {
+        form.elements.namedItem("email_topic_source").value = form.elements.namedItem("topic").value.trim();
+      });
+    }
+    const previewButton = document.getElementById("preview-button");
+    const reviewDialog = document.getElementById("review-dialog");
+    if (reviewDialog && typeof reviewDialog.showModal === "function") {
+      reviewDialog.close();
+      reviewDialog.showModal();
+      document.getElementById("review-question").focus();
+      document.getElementById("dismiss-review").addEventListener("click", (event) => {
+        event.preventDefault();
+        reviewDialog.close();
+      });
+      reviewDialog.addEventListener("close", () => {
+        if (!reviewDialog.open) {
+          previewButton.focus();
+        }
+      });
+    }
+  </script>
+{% endblock %}
