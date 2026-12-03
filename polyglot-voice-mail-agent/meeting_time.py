@@ -10,9 +10,9 @@ newyork = ZoneInfo("America/New_York")
 meeting = datetime(2026, 12, 10, 15, 0)
 
 
-def meeting_times(zone, base_zone=tokyo):
-    start = meeting.replace(tzinfo=base_zone)
-    end = start + timedelta(minutes=30)
+def meeting_times(zone, base_zone=tokyo, *, start_at=None, duration_minutes=30):
+    start = (start_at or meeting).replace(tzinfo=base_zone)
+    end = start + timedelta(minutes=duration_minutes)
     return (
         start.astimezone(zone).strftime("%Y-%m-%d %H:%M %Z"),
         end.astimezone(zone).strftime("%Y-%m-%d %H:%M %Z"),

@@ -1,10 +1,23 @@
-def build_drafts(recipient, email, topic, start, end):
+from email_topics import english_email_topic, english_title_input
+
+
+def build_drafts(recipient, email, topic, start, end, *, email_subject=None):
+    subject = english_email_topic(topic) if email_subject is None else english_title_input(email_subject)
+    if not subject:
+        raise ValueError("영문 메일 제목을 입력해 주세요.")
+    discussion = {
+        "Shipping meeting": "the shipment",
+        "Shipping schedule": "the shipping schedule",
+        "Delivery schedule": "the delivery schedule",
+        "Contract review": "the contract",
+        "Quotation": "the quotation",
+    }.get(subject, subject)
     calendar = f"[일정] {topic}\n{start} – {end}"
     mail = (
-        f"[메일] {topic}\n"
+        f"[메일] {subject}\n"
         f"To: {email}\n"
         f"Dear {recipient},\n"
-        f"Could we meet from {start} to {end} to discuss {topic.lower()}?\n\n"
+        f"Could we meet from {start} to {end} to discuss {discussion}?\n\n"
         "I look forward to hearing from you.\n"
         "Best regards,\n"
         "Shipping Team"

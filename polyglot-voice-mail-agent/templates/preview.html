@@ -1,23 +1,51 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-  <meta charset="utf-8">
-  <title>선택 확인</title>
-</head>
-<body>
-  <h1>선택 확인</h1>
-  {% if contact and zone_label %}
-    <p>수신자: {{ contact | join(" | ") }}</p>
-    <p>기준 시간대: {{ zone_label }}</p>
-    {% for city, period in times | items %}
-      <p>{{ city }}: {{ period | join(" – ") }}</p>
-    {% endfor %}
-    {% for draft in drafts %}
-      <pre>{{ draft }}</pre>
-    {% endfor %}
+{% extends "base.html" %}
+{% block title %}선택 확인{% endblock %}
+{% block navigation %}
+  {% if drafts %}
+    <form action="/edit" method="post">
+      {% for key, value in values.items() %}
+        <input type="hidden" name="{{ key }}" value="{{ value }}">
+      {% endfor %}
+      <button class="back-link" type="submit">초안 수정</button>
+    </form>
   {% else %}
-    <p>수신자와 기준 시간대를 다시 선택해주세요.</p>
+    <a class="back-link" href="/">다시 선택하기</a>
   {% endif %}
-  <a href="/">다시 선택하기</a>
-</body>
-</html>
+{% endblock %}
+{% block content %}
+  {% if contact and zone_label %}
+    <div class="layout">
+      <section>
+        <h2 class="group-label">미팅 정보</h2>
+        <dl class="group">
+          <div class="info-row">
+            <dt>수신자</dt>
+            <dd><strong>{{ contact[0] }}</strong> · {{ contact[1] }}<span class="detail">{{ contact[2] }}</span></dd>
+          </div>
+          <div class="info-row">
+            <dt>기준 시간대</dt>
+            <dd>{{ zone_label }}</dd>
+          </div>
+          {% for city, period in times | items %}
+            <div class="info-row">
+              <dt>{{ city }}</dt>
+              <dd><span class="local-time">{{ period[0] }}</span> – <span class="local-time">{{ period[1] }}</span></dd>
+            </div>
+          {% endfor %}
+        </dl>
+      </section>
+      <div class="stack">
+        {% for draft in drafts %}
+          {% set header, _, body = draft.partition('\n') %}
+          {% set kind, _, subject = header.partition('] ') %}
+          <section>
+            <h2 class="group-label">{{ kind.lstrip('[') }} 초안</h2>
+            <pre class="group draft"><strong>{{ subject }}</strong>{{ '\n' }}{{ body }}</pre>
+          </section>
+        {% endfor %}
+      </div>
+    </div>
+  {% else %}
+    <p class="group message">수신자와 기준 시간대를 다시 선택해주세요.</p>
+  {% endif %}
+{% endblock %}
