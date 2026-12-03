@@ -1,15 +1,20 @@
+def build_drafts(recipient, email, topic, start, end):
+    calendar = f"[일정] {topic}\n{start} – {end}"
+    mail = (
+        f"[메일] {topic}\n"
+        f"To: {email}\n"
+        f"Dear {recipient},\n"
+        f"Could we meet from {start} to {end} to discuss {topic.lower()}?\n\n"
+        "I look forward to hearing from you.\n"
+        "Best regards,\n"
+        "Shipping Team"
+    )
+    return calendar, mail
+
+
 def make_drafts(recipient, email, topic, start, end):
-    print(f"[일정] {topic}")
-    print(f"{start} – {end}")
-    print()
-    print(f"[메일] {topic}")
-    print(f"To: {email}")
-    print(f"Dear {recipient},")
-    print(f"Could we meet from {start} to {end} to discuss {topic.lower()}?")
-    print()
-    print(f"I look forward to hearing from you.")
-    print(f"Best regards,")
-    print("Shipping Team")
+    calendar, mail = build_drafts(recipient, email, topic, start, end)
+    print(calendar, mail, sep="\n\n")
 
 
 if __name__ == "__main__":

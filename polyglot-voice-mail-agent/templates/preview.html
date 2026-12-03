@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>선택 확인</title>
+</head>
+<body>
+  <h1>선택 확인</h1>
+  {% if contact and zone_label %}
+    <p>수신자: {{ contact | join(" | ") }}</p>
+    <p>기준 시간대: {{ zone_label }}</p>
+    {% for city, period in times | items %}
+      <p>{{ city }}: {{ period | join(" – ") }}</p>
+    {% endfor %}
+    {% for draft in drafts %}
+      <pre>{{ draft }}</pre>
+    {% endfor %}
+  {% else %}
+    <p>수신자와 기준 시간대를 다시 선택해주세요.</p>
+  {% endif %}
+  <a href="/">다시 선택하기</a>
+</body>
+</html>
