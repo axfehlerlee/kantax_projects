@@ -28,12 +28,12 @@
   {% elif flow.stage == 'recipient' %}
     <section class="question" aria-labelledby="next-question">
       <div class="voice-head"><div><h2 id="next-question">어느 회사의 수신자에게 보낼까요?</h2>
-        <p class="note">{% if flow.directory_fallback %}요청에서 일치하는 수신자를 찾지 못했어요. 아래 주소록에서 직접 선택해 주세요.{% else %}회사나 이메일을 고르거나 후보 번호를 말해 주세요.{% endif %}</p></div>{{ mic('수신자 말하기') }}</div>
+        <p class="note">{% if flow.directory_fallback %}요청에서 일치하는 수신자를 찾지 못했어요. 아래 주소록에서 직접 선택해 주세요.{% else %}성, 이름, 회사 또는 후보 번호로 선택해 주세요.{% endif %}</p></div>{{ mic('수신자 말하기') }}</div>
       <form class="choice-list" method="post" action="/mail/action" data-next="purpose">
         {{ state_fields(account,flow) }}<input name="action" type="hidden" value="recipient">
         {% for candidate in flow.candidates %}
           <button type="submit" class="choice" name="key" value="{{ candidate.key }}" data-contact
-                  data-names='{{ ([candidate.name, candidate.ja_name] + candidate.aliases|list)|tojson }}'
+                  data-names='{{ candidate.spoken_names|tojson }}'
                   data-company="{{ candidate.company }}" data-email="{{ candidate.email }}"
                   data-aliases='{{ candidate.company_aliases|default([])|tojson }}'>
             <span>{{ candidate.name }} · {{ candidate.company }}
@@ -92,7 +92,7 @@
     <div><p class="sent-info">{% if flow.demo %}모의 발송을 마쳤어요.{% else %}메일을 보냈어요.{% endif %}</p><p>{{ flow.subject }}</p></div>
     <form class="question" method="post" action="/mail/action">
       {{ state_fields(account,flow) }}
-      <div class="voice-head"><div><h2>캘린더 새 일정</h2><p class="note">날짜, 시작 시각, 소요 시간을 순서대로 말해 주세요. 내용을 확인한 뒤 “저장해줘”라고 말하면 저장돼요.</p></div>{{ mic('일정 말하기') }}</div>
+      <div class="voice-head"><div><h2>캘린더 새 일정</h2><p class="note">“내일”, “오후 두 시”, “30분”처럼 나눠 말해 주세요. 내용을 확인한 뒤 “저장해줘”라고 말하면 저장돼요.</p></div>{{ mic('일정 말하기') }}</div>
       {{ schedule(flow,true) }}
       <div class="actions">
         {% if flow.demo or account.calendar_connected %}
@@ -137,5 +137,12 @@
       <a href="/">대시보드로 돌아가기</a>
     </section>
   {% endif %}
+{% if flow.stage in ('clarify','recipient','purpose','draft') %}
+  <form method="post" action="/mail/action" class="actions">
+    {{ state_fields(account,flow) }}
+    {% if flow.stage in ('purpose','draft') %}<button class="link-button" name="action" value="change_recipient" formnovalidate>수신자 다시 선택</button>{% endif %}
+    <button class="link-button" name="action" value="cancel_draft" formnovalidate>작성 취소</button>
+  </form>
+{% endif %}
 </article>
 {% endblock %}

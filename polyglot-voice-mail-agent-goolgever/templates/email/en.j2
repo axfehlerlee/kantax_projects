@@ -1,0 +1,13 @@
+{% set subject = 'Meeting request to discuss the shipment' if purpose == "time" else 'Additional items for shipment' %}
+{% macro body() -%}
+Dear {{ contact.name }},
+
+{% if purpose == "time" %}I would like to arrange a meeting to discuss the shipment.{% else %}I would like to discuss adding items to the shipment at our meeting.
+{% if cargo %}Could you confirm whether the following can be included?
+{{ cargo }}{% else %}Could you let me know which additional items and quantities should be included?{% endif %}{% endif %}
+{% if slot %}Would {{ slot }} work for you?{% elif purpose == "time" %}Could you let me know a few dates and times that would work for you?{% endif %}
+
+Thank you for your time.
+Best regards,
+Shipping Team
+{%- endmacro %}

@@ -9,6 +9,8 @@ from hashlib import sha256
 from pathlib import Path
 from unicodedata import normalize
 
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
+
 from contacts import _is_single_mailbox
 from meeting_time import meeting_times, seoul, tokyo
 
@@ -27,6 +29,19 @@ class MailContact:
     country: str = ""
     ja_name: str = ""
     sample_nationality: str = ""
+    given_name: str = ""
+    family_name: str = ""
+
+    @property
+    def spoken_names(self):
+        """전체 이름·별칭·성·이름의 고유 발화 목록 반환."""
+        names = [self.name, self.ja_name, *self.aliases, self.given_name, self.family_name]
+        parts = [part for name in names for part in name.split()]
+        # 성과 이름이 붙은 기존 한글 세 글자 이름의 단독 호칭 지원
+        for name in names:
+            if not self.given_name and not self.family_name and re.fullmatch(r"[가-힣]{3}", name):
+                parts.extend((name[:1], name[1:]))
+        return tuple(dict.fromkeys(name for name in [*names, *parts] if name))
 
     @property
     def key(self):
@@ -64,6 +79,8 @@ def _read_contact(row, *, sample=False):
     return MailContact(
         **values, aliases=_aliases(row, "aliases"), company_aliases=_aliases(row, "company_aliases"),
         sample_nationality=_COUNTRIES[row["nationality"]] if sample else "",
+        given_name=_clean_field(row.get("given_name", ""), required=False),
+        family_name=_clean_field(row.get("family_name", ""), required=False),
         country=country, ja_name=_clean_field(row.get("ja_name", ""), required=False),
     )
 
@@ -156,7 +173,7 @@ def interpret_mail_request(command: str, *, include_samples=True):
     addressee = re.search(r"(?:에게|한테|께)(?:요)?|[가-힣]{2,}(?:상|님|씨)(?:이요|요)?[.!?]?$", text)
     short_topic = re.fullmatch(r"(?:선적|출하|출고|배송|화물|미팅|회의)(?:관련|건|문의|안내|일정|요|이요)*[.!?]?", compact)
     short_name = any(_mentioned(alias, text) and len(compact) <= len(alias.replace(" ", "")) + 3
-                     for entry in matches for alias in (entry.name, *entry.aliases))
+                     for entry in matches for alias in entry.spoken_names)
     explicit = bool(short_topic or short_name or (matches and len(compact) <= 4) or (addressee and (mail or topic or outreach or len(compact) <= 14))
                     or (matches and mail) or (mail and (compose or outreach or topic)) or
                     (topic and (outreach or (compose and matches))) or
@@ -173,19 +190,15 @@ def contact_candidates(command: str) -> list[MailContact]:
 
 
 def _matching_contacts(book, text):
-    matched = []
-    for entry in book:
-        if any(_mentioned(alias, text) for alias in (entry.name, entry.email, entry.ja_name, *entry.aliases)):
-            matched.append(entry)
+    matched = [entry for entry in book if any(
+        _mentioned(alias, text) for alias in (entry.name, entry.ja_name, entry.email, *entry.aliases)
+    )]
     if not matched:
-        # 성·이름 단독 호칭에 해당하는 전체 후보 유지
-        for entry in book:
-            parts = {part for name in (entry.name, *entry.aliases) for part in name.split()
-                     if len(part) >= 2 and len(name.split()) > 1}
-            if any(text.strip(" .!?") == part.casefold() or re.search(r"(?<![\w])" + re.escape(part.casefold())
-                             + r"\s*(?:상|씨|님|에게|한테|께|さん|様)(?=$|[^\w]|에게|한테|께)", text)
-                   for part in parts):
-                matched.append(entry)
+        matched = [entry for entry in book if any(
+            re.search(r"(?<![\w])" + re.escape(alias.casefold())
+                      + r"(?=$|[.!?,]|\s*(?:상|씨|님|에게|한테|께|さん|様|메일|이메일|선적|관련))", text)
+            for alias in entry.spoken_names
+        )]
     companies = [entry for entry in matched if any(
         _mentioned(alias, text) for alias in (entry.company, *entry.company_aliases)
     )]
@@ -219,31 +232,15 @@ def make_draft(contact, purpose, *, date="", time="", zone="Asia/Tokyo", duratio
         cargo = _clean_field(cargo, required=False, limit=400)
     except ValueError:
         raise ValueError("추가 선적 물품은 한 줄로 400자 이내로 입력해 주세요.") from None
-    japanese = contact.country == "JP"
-    slot = _schedule(date, time, zone, duration, japanese)
-    if purpose == "time":
-        subject = "Meeting request to discuss the shipment"
-        en = "I would like to arrange a meeting to discuss the shipment."
-        ja = "船積みの件につきまして、お打ち合わせをお願い申し上げます。"
-    else:
-        subject = "Additional items for shipment"
-        en = "I would like to discuss adding items to the shipment at our meeting."
-        ja = "お打ち合わせの際に、追加で船積みする品目についてご相談させていただけますでしょうか。"
-        if cargo:
-            en += f"\nCould you confirm whether the following can be included?\n{cargo}"
-            ja += f"\n以下の品目を追加できるか、ご確認いただけますと幸いです。\n{cargo}"
-        else:
-            en += "\nCould you let me know which additional items and quantities should be included?"
-            ja += "\n追加をご希望の品目と数量をお知らせいただけますと幸いです。"
-    if slot:
-        en += f"\nWould {slot} work for you?"
-        ja += f"\n{slot} のご都合はいかがでしょうか。"
-    elif purpose == "time":
-        en += "\nCould you let me know a few dates and times that would work for you?"
-        ja += "\nご都合のよい候補日時をいくつかお知らせいただけますでしょうか。"
-
-    body = f"Dear {contact.name},\n\n{en}\n\nThank you for your time.\nBest regards,\nShipping Team"
-    if japanese:
-        body += (f"\n\n{contact.company}\n{contact.ja_name or contact.name} 様\n\n"
-                 f"いつもお世話になっております。\n{ja}\n\nどうぞよろしくお願いいたします。")
+    slot = _schedule(date, time, zone, duration, contact.country == "JP")
+    language = {"KR":"ko", "JP":"ja", "US":"en", "DE":"de", "FR":"fr", "ES":"es"}.get(contact.country, "en")
+    env = Environment(loader=FileSystemLoader(Path(__file__).with_name("templates") / "email"),
+                      undefined=StrictUndefined, autoescape=False)
+    context = dict(contact=contact, purpose=purpose, cargo=cargo, slot=slot)
+    english = env.get_template("en.j2").make_module(context)
+    subject, body = english.subject, english.body().strip()
+    if language != "en":
+        local = env.get_template(language + ".j2").make_module(context)
+        subject += " / " + local.subject
+        body += "\n\n" + local.body().strip()
     return subject, body

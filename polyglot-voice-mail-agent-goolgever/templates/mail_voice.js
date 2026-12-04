@@ -97,7 +97,8 @@
       .replace(/(?:사람|분|후보|연락처)(?:이요|이야|입니다|으로|로)?(?:골라줘|선택해줘|부탁해요?|할게요?|해주세요)?$/u,"")
       .replace(/(?:분|사람)?(?:으로|로)(?:골라줘|할게요?|하자|부탁해요?|해주세요)$/u,"")
       .replace(/(?:걸로|걸루)(?:해줘|할게요?)?$/u,"");
-    const choice = cleaned.replace(/(?:에게|한테|께|으로|로)?(?:보내줘요?|보내주세요|선택해줘요?|선택해주세요|해줘)$/u, "");
+    const mailChoice = cleaned.replace(/(?:에게|한테|께)?(?:이메일|메일|전자우편|편지)(?:을|를)?(?:(?:보내|써|작성해|준비해|부탁해)(?:줘요?|주세요|주실래요?|요)?)?$/u, "");
+    const choice = mailChoice.replace(/(?:에게|한테|께|으로|로)?(?:보내줘요?|보내주세요|선택해줘요?|선택해주세요|해줘)$/u, "");
     const ordinal = choice.match(/^(?:(\d+|일|이|삼|사|오)(?:번째|번)|((?:다섯|첫|한|두|세|네)번째|첫째|둘째|셋째|넷째|다섯째))(.*)$/u);
     if (ordinal) {
       const ordinals = {첫번째:1, 한번째:1, 첫째:1, 두번째:2, 둘째:2, 세번째:3, 셋째:3, 네번째:4, 넷째:4, 다섯번째:5, 다섯째:5};
@@ -196,6 +197,34 @@
   }
   function act(transcript) {
     const words = compact(transcript);
+    if (/^(?:작성|메일작성|초안)?(?:취소|취소해줘|그만|그만할래)$/u.test(words))
+      return submit(document.querySelector('button[value=cancel_draft],button[value=calendar_no]'));
+    if (/^(?:수신자|받는사람)(?:를|을)?(?:다시선택|다시골라|바꿔|변경)(?:해줘|줘|주세요)?$/u.test(words))
+      return submit(document.querySelector('button[value=change_recipient]'));
+    if (stage === "draft" && /^(?:수정저장|변경저장|수정한내용저장)(?:해줘|해주세요)?$/u.test(words))
+      return submit(document.querySelector('button[value=update]'));
+    if (stage === "draft") {
+      const edit = transcript.match(/^(?:메일\s*)?(제목|본문)(?:을|를|은|는)?\s+(.+?)(?:[으]?로)?\s*(?:바꿔\s*줘|변경해\s*줘|수정해\s*줘)[.!?]?$/u);
+      if (edit) {
+        const input = document.querySelector(edit[1] === "제목" ? '[name=subject]' : '[name=body]');
+        input.value = edit[2].trim();
+        return submit(document.querySelector('button[value=update]'));
+      }
+    }
+    if ((stage === "purpose" || stage === "calendar") && /^(?:서울|도쿄)(?:기준|시간|시간으로|기준으로)?(?:해줘|바꿔줘)?$/u.test(words)) {
+      document.querySelector('[name=zone]').value = words.startsWith("서울") ? "Asia/Seoul" : "Asia/Tokyo";
+      promptThenListen((words.startsWith("서울") ? "서울" : "도쿄") + " 기준이에요. 날짜나 시각을 말해 주세요.");
+      return true;
+    }
+    if (stage === "purpose") {
+      const cargo = transcript.match(/^(?:추가\s*선적\s*)?(?:물품|품목|화물)(?:은|는)?\s+(.+?)(?:[.!?]|으로해줘|로해줘)?$/u);
+      if (cargo) {
+        document.querySelector('[name=cargo]').value = cargo[1].trim();
+        document.querySelector("details").open = true;
+        promptThenListen("품목을 입력했어요. 추가 선적 물품이라고 말하면 초안을 만들어요.");
+        return true;
+      }
+    }
     if (stage === "dashboard") {
       if (/^(?:주소록|연락처)(?:을|를)?(?:보여줘요?|열어줘요?|보기|목록|에서선택)?$/u.test(words))
         return submit(document.querySelector('button[value=choose_recipient]'));
@@ -224,28 +253,36 @@
       if (!answer) return false;
       return submit(document.querySelector(answer === "yes" ? 'button[value=confirm_request]' : 'button[value=dismiss_request]'));
     }
-    if (stage === "calendar") {
-      if (saveSchedule.test(words)) {
+    if (stage === "purpose" || stage === "calendar") {
+      if (stage === "calendar" && saveSchedule.test(words)) {
         const button = document.querySelector('button[value=calendar_save],button[value=connect_calendar]');
         if (button && button.form.reportValidity()) return submit(button);
         status.textContent = button ? "저장할 날짜와 시각을 확인해 주세요." : "저장하려면 Google 캘린더 연결 설정이 필요해요.";
         return true;
       }
-      if (!document.querySelector('[name=zone]').value) {
+      if (stage === "calendar" && !document.querySelector('[name=zone]').value) {
         status.textContent = "시각의 기준에서 서울 또는 도쿄를 선택해 주세요.";
         return true;
       }
       const fields = parseSchedule(transcript);
-      if (!fields) return false;
-      for (const [name, value] of Object.entries(fields)) document.querySelector(`[name="${name}"]`).value = value;
-      const day = document.querySelector('[name=date]').value;
-      const clock = document.querySelector('[name=time]').value;
-      const length = document.querySelector('[name=duration]').value;
-      promptThenListen(!day ? "미팅 날짜는 언제인가요?" : !clock ? "몇 시에 시작할까요?" :
-        day + " " + clock + ", " + length + "분이에요. 바꾸거나 저장해 달라고 말해 주세요.");
+      if (!fields && stage === "calendar") return false;
+      if (fields) {
+        if (stage === "purpose") document.querySelector("details").open = true;
+        for (const [name, value] of Object.entries(fields)) document.querySelector(`[name="${name}"]`).value = value;
+        const day = document.querySelector('[name=date]').value;
+        const clock = document.querySelector('[name=time]').value;
+        const length = document.querySelector('[name=duration]').value;
+        promptThenListen(!day ? "미팅 날짜는 언제인가요?" : !clock ? "몇 시에 시작할까요?" :
+          day + " " + clock + ", " + length + "분이에요. 바꾸거나 저장해 달라고 말해 주세요.");
+        return true;
+      }
+    }
+    if (stage === "recipient") {
+      const chosen = matchContact(words);
+      if (chosen) return submit(chosen);
+      status.textContent = "한 명으로 확인되지 않았어요. 회사 이름이나 후보 번호로 골라 주세요.";
       return true;
     }
-    if (stage === "recipient") return submit(matchContact(words));
     if (stage === "purpose") {
       if (/말고|취소|지마|지말|않|안해/u.test(words)) return false;
       const keywords = [
@@ -255,6 +292,8 @@
       const matched = keywords.filter(([, pattern]) => pattern.test(purposeWords(words)));
       if (matched.length === 1) return submit(document.querySelector(`button[name=purpose][value="${matched[0][0]}"]`));
     }
+    if (stage === "draft" && /^(?:용건|주제|목적)(?:을|를)?(?:다시)?(?:선택|바꿔|변경|고르)(?:해줘요?|해주세요|줘요?|주세요)?$/u.test(words))
+      return submit(document.querySelector('button[value=change_purpose]'));
     if (stage === "draft" && sendRequest.test(words)) {
       const send = document.getElementById("send-mail") || document.getElementById("connect-mail");
       if (!send) {
@@ -400,8 +439,9 @@
   mic.addEventListener("click", listen);
   document.addEventListener("submit", event => {
     stop();
-    if (!following || !["/mail/start", "/mail/action"].includes(event.target.getAttribute("action"))) return;
-    const actions = {confirm_request:"recipient", send:"sent", draft:"draft", recipient:"purpose", calendar_yes:"calendar"};
+    if (!["/mail/start", "/mail/action"].includes(event.target.getAttribute("action"))) return;
+    if (!following && !["change_purpose","change_recipient"].includes(event.submitter?.value)) return;
+    const actions = {confirm_request:"recipient", change_purpose:"purpose", change_recipient:"recipient", update:"draft", send:"sent", draft:"draft", recipient:"purpose", calendar_yes:"calendar"};
     const action = event.submitter?.name === "action" ? event.submitter.value : event.target.querySelector('input[name="action"]')?.value;
     const next = event.target.id === "mail-start" ? "recipient" : actions[action];
     if (!next) return;

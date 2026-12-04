@@ -1,0 +1,15 @@
+{% set subject = '船積みに関するお打ち合わせのお願い' if purpose == "time" else '追加船積み品目のご相談' %}
+{% macro body() -%}
+{{ contact.company }}
+{{ contact.ja_name or contact.name }} 様
+
+いつもお世話になっております。
+
+{% if purpose == "time" %}船積みの件につきまして、お打ち合わせをお願い申し上げます。{% else %}お打ち合わせの際に、追加で船積みする品目についてご相談させていただけますでしょうか。
+{% if cargo %}以下の品目を追加できるか、ご確認いただけますと幸いです。
+{{ cargo }}{% else %}追加をご希望の品目と数量をお知らせいただけますと幸いです。{% endif %}{% endif %}
+{% if slot %}{{ slot }} のご都合はいかがでしょうか。{% elif purpose == "time" %}ご都合のよい候補日時をいくつかお知らせいただけますでしょうか。{% endif %}
+
+どうぞよろしくお願いいたします。
+船積み担当チーム
+{%- endmacro %}
