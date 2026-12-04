@@ -21,6 +21,12 @@
     if (stage === "dashboard") status.textContent = "이 브라우저에서는 요청을 직접 입력해 주세요.";
     return;
   }
+  let localKoreanAvailable = false;
+  if (typeof Recognition.available === "function") {
+    Promise.resolve().then(() => Recognition.available({langs: ["ko-KR"], processLocally: true}))
+      .then(state => { localKoreanAvailable = state === "available"; })
+      .catch(() => {});
+  }
   const micLabel = mic.getAttribute("aria-label");
   const tips = {
     dashboard: "받는 사람과 용건을 말해 주세요.",
@@ -112,6 +118,7 @@
     const session = new Recognition();
     active = session;
     session.lang = "ko-KR";
+    if (localKoreanAvailable && "processLocally" in session) session.processLocally = true;
     session.interimResults = false;
     session.continuous = false;
     session.onresult = event => {
