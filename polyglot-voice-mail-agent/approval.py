@@ -1,3 +1,4 @@
+# 2-4 연계 · 수동 수정 시 초안 버전 증가
 def revise_draft(version):
     return version + 1
 def approve_draft(version):

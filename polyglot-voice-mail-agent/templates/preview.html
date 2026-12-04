@@ -2,7 +2,7 @@
 {% block title %}선택 확인{% endblock %}
 {% block navigation %}
   {% if drafts %}
-    <form action="/edit" method="post">
+    <form action="/edit" method="post">{# 2-4 연계 · 초안 수동 수정을 위한 입력값 복원 #}
       {% for key, value in values.items() %}
         <input type="hidden" name="{{ key }}" value="{{ value }}">
       {% endfor %}
@@ -35,7 +35,7 @@
         </dl>
       </section>
       <div class="stack">
-        {% for draft in drafts %}
+        {% for draft in drafts %}{# 2-1 연계 · 작성된 일정과 메일 초안의 제목·본문 표시 #}
           {% set header, _, body = draft.partition('\n') %}
           {% set kind, _, subject = header.partition('] ') %}
           <section>

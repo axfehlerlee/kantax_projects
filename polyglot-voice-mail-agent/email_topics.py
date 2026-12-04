@@ -1,6 +1,7 @@
 from unicodedata import category, name, normalize
 
 
+# 2-1 연계 · 한글 미팅 주제에 대응하는 영문 메일 제목
 TOPIC_ALIASES = {
     "선적 일정 미팅": "Shipping schedule",
     "선적 일정 회의": "Shipping schedule",

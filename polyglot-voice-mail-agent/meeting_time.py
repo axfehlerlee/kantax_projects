@@ -10,6 +10,7 @@ newyork = ZoneInfo("America/New_York")
 meeting = datetime(2026, 12, 10, 15, 0)
 
 
+# 2-1 연계 · 메일 본문에 표시할 현지 미팅 시각 계산
 def meeting_times(zone, base_zone=tokyo, *, start_at=None, duration_minutes=30):
     start = (start_at or meeting).replace(tzinfo=base_zone)
     end = start + timedelta(minutes=duration_minutes)
