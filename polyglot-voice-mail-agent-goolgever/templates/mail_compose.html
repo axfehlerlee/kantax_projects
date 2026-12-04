@@ -15,10 +15,20 @@
     {% else %}<span class="secondary">주소록에서 선택</span>{% endif %}
   </div><hr class="divider">
 
-  {% if flow.stage == 'recipient' %}
+  {% if flow.stage in ('clarify', 'recipient') and flow.original_request %}
+    <p class="note">요청 · {{ flow.original_request }}</p>
+  {% endif %}
+  {% if flow.stage == 'clarify' %}
+    <section class="question"><div class="voice-head"><h2>이 내용으로 새 메일을 작성할까요?</h2>{{ mic('메일 작성 여부 말하기') }}</div>
+      <form method="post" action="/mail/action">{{ state_fields(account,flow) }}
+        <button class="primary" name="action" value="confirm_request">네, 작성하기</button>
+        <button class="quiet" name="action" value="dismiss_request">아니요</button>
+      </form>{{ voice_status() }}
+    </section>
+  {% elif flow.stage == 'recipient' %}
     <section class="question" aria-labelledby="next-question">
       <div class="voice-head"><div><h2 id="next-question">어느 회사의 수신자에게 보낼까요?</h2>
-        <p class="note">회사나 이메일을 고르거나 “두 번째 사토상에게 보내줘”처럼 말해 주세요.</p></div>{{ mic('수신자 말하기') }}</div>
+        <p class="note">{% if flow.directory_fallback %}요청에서 일치하는 수신자를 찾지 못했어요. 아래 주소록에서 직접 선택해 주세요.{% else %}회사나 이메일을 고르거나 후보 번호를 말해 주세요.{% endif %}</p></div>{{ mic('수신자 말하기') }}</div>
       <form class="choice-list" method="post" action="/mail/action" data-next="purpose">
         {{ state_fields(account,flow) }}<input name="action" type="hidden" value="recipient">
         {% for candidate in flow.candidates %}
@@ -27,7 +37,7 @@
                   data-company="{{ candidate.company }}" data-email="{{ candidate.email }}"
                   data-aliases='{{ candidate.company_aliases|default([])|tojson }}'>
             <span>{{ candidate.name }} · {{ candidate.company }}
-              <small>{% if candidate.title %}{{ candidate.title }} · {% endif %}{{ candidate.email }}</small></span>
+              <small>{% if candidate.sample_nationality %}연습 연락처 · {{ candidate.sample_nationality }} 국적 · {% endif %}{% if candidate.title %}{{ candidate.title }} · {% endif %}{{ candidate.email }}</small></span>
             <span class="arrow" aria-hidden="true">›</span></button>
         {% endfor %}
       </form>{{ voice_status() }}
@@ -56,7 +66,7 @@
       <div class="actions">
         <button class="quiet" name="action" value="update" type="submit">수정 저장</button>
         {% if flow.demo or account.mail_connected %}
-          <button class="primary" type="submit" name="action" value="send" id="send-mail">보내기</button>
+          <button class="primary" type="submit" name="action" value="send" id="send-mail">{% if flow.demo %}모의 보내기{% else %}보내기{% endif %}</button>
         {% elif google_configured %}
           <button class="primary" type="submit" name="action" value="connect_mail" id="connect-mail">Gmail 연결</button>
         {% endif %}
@@ -95,6 +105,28 @@
     </form>
 
   {% elif flow.stage == 'done' %}
+    {% if flow.saved %}
+    <dialog class="save-confirmation" id="calendar-saved" aria-labelledby="saved-title" aria-describedby="saved-details">
+      <h2 id="saved-title">{% if flow.demo %}일정을 모의 저장했어요{% else %}일정을 저장했어요{% endif %}</h2>
+      <p>{{ flow.subject }}</p>
+      <p class="note" id="saved-details">{{ flow.date }} {{ flow.time }} · {{ '도쿄' if flow.zone=='Asia/Tokyo' else '서울' }} · {{ flow.duration }}분</p>
+      <form method="dialog"><button class="primary" autofocus>확인</button></form>
+    </dialog>
+    <script>
+      (() => {
+        const dialog = document.getElementById("calendar-saved");
+        const key = "calendar-saved-" + {{ flow.rev|tojson }};
+        try {
+          if (sessionStorage.getItem(key)) return;
+          dialog.showModal();
+          const remember = () => { try { sessionStorage.setItem(key, "seen"); } catch {} };
+          dialog.querySelector("form").addEventListener("submit", remember, {once:true});
+          dialog.addEventListener("cancel", remember, {once:true});
+          dialog.addEventListener("close", remember, {once:true});
+        } catch { if (!dialog.open && dialog.showModal) dialog.showModal(); }
+      })();
+    </script>
+    {% endif %}
     <p class="sent-info" role="status">{% if flow.saved %}{% if flow.demo %}일정 모의 저장을 마쳤어요.{% else %}기본 캘린더에 일정을 저장했어요.{% endif %}
     {% elif flow.demo %}메일 모의 발송을 마쳤어요.{% else %}메일을 보냈어요.{% endif %}</p>
     <div><strong>{{ flow.subject }}</strong>{% if flow.saved %}<p class="note">{{ flow.date }} {{ flow.time }} · {{ '도쿄' if flow.zone=='Asia/Tokyo' else '서울' }} · {{ flow.duration }}분</p>{% endif %}</div>

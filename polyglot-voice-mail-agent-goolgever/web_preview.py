@@ -15,9 +15,10 @@ from contacts import _is_single_mailbox, contact_from_choice, contacts
 from drafts import build_drafts
 from email_topics import english_email_topic, english_title_input
 from google_events import CalendarError, create_calendar_event
-from google_identity import GoogleIdentity, IdentityError, PrivateRequestHandler
+from google_identity import GoogleIdentity, IdentityError, PrivateRequestHandler, is_owner, owner_email
 from meeting_time import meeting, meeting_times, seoul, tokyo
-from mail_workspace import mail_request
+from mail_workspace import demo_mode, mail_request
+from voice_transcription import VoiceError, read_command_audio, transcribe_audio
 
 templates = Environment(
     loader=FileSystemLoader(Path(__file__).with_name("templates")),
@@ -380,6 +381,8 @@ def _dispatch(environ):
     }:
         return "404 Not Found", [], _status_page("페이지를 찾을 수 없어요.")
     account, headers = identity.session(environ)
+    if owner_email() and not is_owner(account) and path != "/":
+        return "403 Forbidden", headers, _status_page("대시보드에서 실습용 Google 계정으로 로그인해 주세요.")
     if method == "POST" and origin != local_origin:
         headers = []
     workspace = meetings.for_owner(account.owner)
@@ -401,10 +404,36 @@ def _dispatch(environ):
     return "200 OK", headers, page
 
 
+def _voice_request(environ):
+    if environ.get("REQUEST_METHOD") != "POST":
+        return "405 Method Not Allowed", [("Allow", "POST")], {"error": "POST 요청이 필요해요."}
+    origin = environ.get("HTTP_ORIGIN")
+    if (not identity.origin or origin != identity.origin
+            or origin != f"{environ.get('wsgi.url_scheme')}://{environ.get('HTTP_HOST')}"
+            or environ.get("HTTP_SEC_FETCH_SITE") == "cross-site"):
+        return "403 Forbidden", [], {"error": "대시보드를 다시 열어 주세요."}
+    account, _ = identity.session(environ)
+    if demo_mode() or not is_owner(account):
+        return "403 Forbidden", [], {"error": "실습용 Google 계정으로 로그인해 주세요."}
+    if not _valid_csrf(account, {"csrf": environ.get("HTTP_X_CSRF_TOKEN", "")}):
+        return "403 Forbidden", [], {"error": "화면을 새로 열고 다시 말해 주세요."}
+    try:
+        audio, media_type = read_command_audio(environ)
+        return "200 OK", [], {"text": transcribe_audio(audio, media_type)}
+    except VoiceError as error:
+        return f"{error.status.value} {error.status.phrase}", [], {"error": str(error)}
+
+
 def app(environ, start_response):
-    status, headers, page = _dispatch(environ)
+    if environ.get("PATH_INFO") == "/mail/transcribe":
+        status, headers, payload = _voice_request(environ)
+        page = dumps(payload, ensure_ascii=False)
+        media_type = "application/json"
+    else:
+        status, headers, page = _dispatch(environ)
+        media_type = "text/html"
     referrer_policy = "no-referrer" if environ.get("PATH_INFO", "").startswith("/auth/google/") else "same-origin"
-    headers.extend([("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"),
+    headers.extend([("Content-Type", media_type + "; charset=utf-8"), ("Cache-Control", "no-store"),
                     ("Referrer-Policy", referrer_policy), ("X-Frame-Options", "DENY"),
                     ("X-Content-Type-Options", "nosniff")])
     start_response(status, headers)
