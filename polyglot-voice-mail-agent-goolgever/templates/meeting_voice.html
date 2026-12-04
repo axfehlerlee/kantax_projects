@@ -1,0 +1,56 @@
+<style>
+  #meeting-voice { margin-bottom: 1.5rem; }
+  #voice-command-form { display: grid; gap: .55rem; padding: .85rem 1rem; }
+  #voice-command { width: 100%; min-width: 0; min-height: 48px; padding: .65rem .8rem;
+    font: inherit; font-size: max(1rem, 16px); border: 1px solid var(--line);
+    border-radius: .75rem; color: var(--ink); background: var(--group); }
+  .voice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
+  .voice-controls button { min-height: 44px; padding: .5rem .8rem; }
+  #voice-mic { border-radius: .7rem; background: var(--selected); color: var(--blue); }
+  #meeting-voice summary { cursor: pointer; width: fit-content; padding: .5rem 0; }
+  #meeting-voice details ul { margin: .25rem 0; padding-inline-start: 1.3rem; }
+  #voice-status, #voice-quote { margin: 0; }
+  #voice-status:empty { display: none; }
+  #voice-edit-dialog .stack { gap: .85rem; }
+  #voice-edit-dialog .primary:disabled { opacity: .45; }
+  body:has(#review-dialog[open]) #meeting-voice { display: none; }
+</style>
+<section id="meeting-voice" aria-labelledby="voice-heading" hidden>
+  <h2 id="voice-heading" class="group-label">말로 미팅 수정</h2>
+  <form id="voice-command-form" class="group">
+    <label for="voice-command">바꾸고 싶은 내용</label>
+    <input id="voice-command" type="text" maxlength="240" autocomplete="off"
+           placeholder="도쿄 오후 4시로 바꿔 줘" enterkeyhint="done">
+    <div class="voice-controls">
+      <button type="button" id="voice-mic">마이크 켜기</button>
+      <button type="submit" id="voice-review" class="text-action">변경 내용 확인</button>
+    </div>
+    <span id="voice-privacy" class="detail">마이크를 켜면 브라우저의 음성 인식 서비스에서 음성을 처리할 수 있어요.</span>
+    <p id="voice-status" role="status" class="detail"></p>
+    <details class="detail">
+      <summary>한 번에 말할 수 있는 예시</summary>
+      <ul>
+        <li>서울 기준 오전 10시</li>
+        <li>날짜를 2027년 1월 15일로 바꿔 줘</li>
+        <li>소요 시간 45분</li>
+        <li>주제를 선적 미팅으로 바꿔 줘</li>
+        <li>수신자는 호시 로지스틱스 사토 유키</li>
+      </ul>
+    </details>
+  </form>
+</section>
+<dialog id="voice-edit-dialog" class="review-dialog" aria-labelledby="voice-question">
+  <div class="stack">
+    <h2 id="voice-question" tabindex="-1">이대로 미팅 정보를 바꿀까요?</h2>
+    <p id="voice-quote" class="detail"></p>
+    <dl id="voice-changes" class="group"></dl>
+    <fieldset id="voice-candidates" hidden>
+      <legend class="group-label">어느 회사의 수신자인가요?</legend>
+      <div class="group" id="voice-choices"></div>
+    </fieldset>
+    <div class="review-actions">
+      <button type="button" class="primary" id="voice-apply">양식에 적용</button>
+      <button type="button" class="text-action" id="voice-cancel">취소</button>
+    </div>
+  </div>
+</dialog>

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}{% endblock %}</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", system-ui, sans-serif;
+      line-height: 1.5;
+      --canvas: #f2f2f7;
+      --group: #fff;
+      --ink: #1c1c1e;
+      --secondary: #5e5e69;
+      --line: #d8d8de;
+      --blue: #005fc7;
+      --selected: #edf5ff;
+      --avatar: #eeeef4;
+      --avatar-ink: #747484;
+      background: var(--canvas);
+      color: var(--ink);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --canvas: #000;
+        --group: #1c1c1e;
+        --ink: #f5f5f7;
+        --secondary: #b1b1ba;
+        --line: #3a3a3e;
+        --blue: #83baff;
+        --selected: #212f42;
+        --avatar: #343439;
+        --avatar-ink: #b7b7c5;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; }
+    main {
+      width: min(100%, 62rem);
+      margin-inline: auto;
+      padding: max(1.5rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+               max(2rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+      overflow-wrap: anywhere;
+    }
+    .title-row { display: flex; align-items: center; gap: 0.8rem; margin: 0 0 1.65rem; }
+    h1 { margin: 0; font-size: clamp(2rem, 4.5vw, 2.75rem); line-height: 1.15; letter-spacing: -0.045em; }
+    .calendar-icon {
+      position: relative; flex: none; width: 2.75rem; height: 2.75rem; border-radius: 0.72rem;
+      background: linear-gradient(to bottom, #ee4751 0 30%, #fff 30%);
+      box-shadow: inset 0 0 0 1px #0002, 0 2px 4px #0001;
+    }
+    .calendar-icon::after {
+      content: ""; position: absolute; inset: 39% 17% 12%;
+      background: radial-gradient(circle, #4c4c55 1.7px, transparent 2px) 0 0 / 25% 50%;
+    }
+    .layout, .stack { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1.4rem; }
+    .layout { align-items: start; }
+    fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    .group-label {
+      display: block; padding: 0; margin: 0 0 0.4rem 0.85rem;
+      font-size: 0.875rem; font-weight: 600; color: var(--secondary);
+    }
+    .group { min-width: 0; background: var(--group); border-radius: 1rem; }
+    select, button, .meeting-fields input { font: inherit; }
+    select { font-size: max(1rem, 16px); color: inherit; }
+    button, .back-link { min-height: 48px; cursor: pointer; font-weight: 600; }
+    button { border: 0; }
+    .text-action { padding: 0.35rem 0.65rem; background: transparent; color: var(--blue); }
+    .meeting-fields { padding-inline: 1rem; }
+    .meeting-fields label {
+      display: grid; grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr);
+      align-items: center; gap: 0.5rem; min-height: 52px; color: var(--secondary);
+    }
+    .meeting-fields label + label { border-top: 1px solid var(--line); }
+    .meeting-fields input {
+      min-width: 0; width: 100%; min-height: 48px; padding: 0.4rem;
+      border: 0; border-radius: 0.6rem; background: var(--group); color: var(--ink);
+      font-size: max(1rem, 16px);
+    }
+    :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+    .contact-option {
+      position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center; gap: 0.75rem; min-height: 64px; padding: 0.75rem 1rem;
+      cursor: pointer;
+    }
+    .contact-option:first-child { border-radius: 1rem 1rem 0 0; }
+    .contact-option:last-child { border-radius: 0 0 1rem 1rem; }
+    .contact-option:only-child { border-radius: 1rem; }
+    .contact-option + .contact-option::before {
+      content: ""; position: absolute; inset: 0 0 auto 4.15rem; border-top: 1px solid var(--line);
+    }
+    .contact-option:has(:checked) { background: var(--selected); }
+    .avatar {
+      position: relative; width: 2.4rem; height: 2.4rem; border-radius: 50%;
+      background: var(--avatar); color: var(--avatar-ink);
+    }
+    .avatar::before, .avatar::after { content: ""; position: absolute; background: currentColor; }
+    .avatar::before { width: 28%; height: 28%; top: 21%; left: 36%; border-radius: 50%; }
+    .avatar::after { width: 54%; height: 24%; bottom: 20%; left: 23%; border-radius: 70% 70% 35% 35%; }
+    .contact-option input { width: 1.2rem; height: 1.2rem; margin: 0; accent-color: var(--blue); }
+    .detail { display: block; color: var(--secondary); font-size: 0.9rem; }
+    select {
+      display: block; width: 100%; min-height: 50px; padding: 0.65rem 0.85rem;
+      border: 0; border-radius: 1rem; background-color: var(--group);
+    }
+    .primary {
+      width: 100%; min-height: 50px; border-radius: 0.95rem;
+      background: var(--blue); color: var(--group); font-size: 1.05rem;
+    }
+    button:active { opacity: 0.78; }
+    .back-link {
+      display: inline-flex; align-items: center; justify-content: flex-start; gap: 0.35rem;
+      padding: 0; font-family: inherit; font-size: inherit; color: var(--blue);
+      background: transparent; text-align: start; text-decoration: none;
+    }
+    .back-link::before { content: ""; width: 0.6rem; height: 0.6rem; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(45deg); }
+    dl, dd, pre, .message { margin: 0; }
+    .info-row { margin-inline: 1rem; padding: 0.65rem 0; }
+    .info-row + .info-row { border-top: 1px solid var(--line); }
+    dt { font-size: 0.85rem; color: var(--secondary); }
+    dd { margin-top: 0.15rem; }
+    .local-time { display: inline-block; max-width: 100%; }
+    .message { padding: 1rem; }
+    .draft { padding: 1rem 1.15rem; font: inherit; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .review-dialog {
+      position: static; width: min(100%, 30rem); max-width: 100%;
+      margin: 0 auto 1.5rem; padding: 1.4rem; border: 1px solid var(--line);
+      border-radius: 1.5rem; color: var(--ink); background: var(--canvas);
+    }
+    .review-dialog:modal {
+      position: fixed; margin: auto; width: min(calc(100% - 2rem), 30rem);
+      max-height: calc(100% - 2rem); overscroll-behavior: contain;
+      box-shadow: 0 1.25rem 5rem #0003;
+    }
+    .review-dialog::backdrop { background: #12121a70; }
+    body:has(.review-dialog:modal) { overflow: hidden; }
+    .review-dialog form { display: grid; gap: 1rem; }
+    .review-dialog h2 {
+      margin: 0; font-size: 1.3rem; line-height: 1.4;
+      letter-spacing: -0.025em; overflow-wrap: anywhere;
+    }
+    .review-notices { margin: 0; padding-inline-start: 1.3rem; color: var(--secondary); }
+    .review-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .review-actions button { flex: 1 1 auto; width: auto; }
+    @media (max-width: 35rem) {
+      .review-dialog:modal {
+        inset: auto 0 0; width: 100%; max-height: calc(100% - 1rem);
+        margin: 0; border-radius: 1.5rem 1.5rem 0 0;
+        padding: 1.25rem max(1rem, env(safe-area-inset-right))
+                 max(1.25rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+      }
+    }
+    @media (min-width: 50rem) {
+      main { padding: 2.75rem 2rem; }
+      .layout { grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); gap: 2rem; }
+    }
+    .account-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .25rem .65rem; margin-bottom: .5rem; }
+    .account-bar small { color: var(--secondary); overflow-wrap: anywhere; }
+    .calendar-options { display: grid; gap: .85rem; padding: 1rem; }
+    .calendar-options label { display: flex; align-items: center; gap: .55rem; }
+    .calendar-options input[type=radio] { accent-color: var(--blue); }
+    .calendar-options .guest-field { display: grid; }
+    .calendar-options .guest-field input { width: 100%; min-height: 44px; font: inherit; }
+    .calendar-options:has(input[value=none]:checked) .guest-field { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    {% if account and (account.authenticated or editor_page) %}
+      <div class="account-bar">
+        {% if account.authenticated %}
+          <small>{{ account.email }}</small>
+          <form method="post" action="/auth/google/logout">
+            <input type="hidden" name="csrf" value="{{ account.csrf }}">
+            <button class="text-action" type="submit">로그아웃</button>
+          </form>
+        {% elif google_configured %}
+          <form id="editor-login" method="post" action="/auth/google/login">
+            <input type="hidden" name="return_to" value="/meeting">
+            <input type="hidden" name="csrf" value="{{ account.csrf }}">
+            <button class="text-action" type="submit">Google 로그인</button>
+          </form>
+        {% else %}
+          <small>Google 로그인 설정 필요</small>
+        {% endif %}
+      </div>
+    {% endif %}
+    {% block navigation %}{% endblock %}
+    <header class="title-row"><span class="calendar-icon" aria-hidden="true"></span><h1>{{ self.title() }}</h1></header>
+    {% block content %}{% endblock %}
+  </main>
+  {% block scripts %}{% endblock %}
+  {% if editor_page and account and not account.authenticated and google_configured %}
+    <script>
+      document.getElementById("editor-login").addEventListener("formdata", (event) => {
+        for (const [name, value] of new FormData(document.getElementById("meeting-form"))) {
+          event.formData.set(name, value);
+        }
+      });
+    </script>
+  {% endif %}
+</body>
+</html>

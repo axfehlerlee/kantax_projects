@@ -1,0 +1,25 @@
+{% macro mic(label) -%}
+<button class="mic" type="button" id="mail-mic" aria-label="{{ label }}" title="{{ label }}" aria-pressed="false" hidden><span class="mic-glyph" aria-hidden="true"></span></button>
+{%- endmacro %}
+
+{% macro voice_status() -%}
+<p class="voice-status" id="mail-voice-status" role="status" aria-live="polite"></p>
+{%- endmacro %}
+
+{% macro state_fields(account,flow) -%}
+<input type="hidden" name="csrf" value="{{ account.csrf }}">
+<input type="hidden" name="rev" value="{{ flow.rev }}">
+{%- endmacro %}
+
+{% macro schedule(flow,required=false) -%}
+<div class="grid-fields">
+  <label class="field">미팅 날짜<input type="date" name="date" value="{{ flow.date or '' }}" {% if required %}required{% endif %}></label>
+  <label class="field">시작 시각<input type="time" name="time" value="{{ flow.time or '' }}" {% if required %}required{% endif %}></label>
+  <label class="field">시각의 기준<select name="zone" {% if required %}required{% endif %}>
+    <option value="" {% if not flow.zone %}selected{% endif %}>지역 선택</option>
+    <option value="Asia/Seoul" {% if flow.zone=='Asia/Seoul' %}selected{% endif %}>발신지 · 서울</option>
+    <option value="Asia/Tokyo" {% if flow.zone=='Asia/Tokyo' %}selected{% endif %}>수신지 · 도쿄</option>
+  </select></label>
+  <label class="field">소요 시간(분)<input type="number" name="duration" min="1" max="1440" value="{{ flow.duration or 30 }}" {% if required %}required{% endif %}></label>
+</div>
+{%- endmacro %}

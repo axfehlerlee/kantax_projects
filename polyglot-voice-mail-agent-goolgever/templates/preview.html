@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}선택 확인{% endblock %}
+{% block navigation %}
+  {% if drafts %}
+    <form action="/edit" method="post">{# 2-4 연계 · 초안 수동 수정을 위한 입력값 복원 #}
+      {% if account %}<input type="hidden" name="csrf" value="{{ account.csrf }}">{% endif %}
+      {% for key, value in values.items() %}
+        <input type="hidden" name="{{ key }}" value="{{ value }}">
+      {% endfor %}
+      <button class="back-link" type="submit">초안 수정</button>
+    </form>
+  {% else %}
+    <a class="back-link" href="/meeting">다시 선택하기</a>
+  {% endif %}
+{% endblock %}
+{% block content %}
+  {% if contact and zone_label %}
+    <div class="layout">
+      <section>
+        <h2 class="group-label">미팅 정보</h2>
+        <dl class="group">
+          <div class="info-row">
+            <dt>수신자</dt>
+            <dd><strong>{{ contact[0] }}</strong> · {{ contact[1] }}<span class="detail">{{ contact[2] }}</span></dd>
+          </div>
+          <div class="info-row">
+            <dt>기준 시간대</dt>
+            <dd>{{ zone_label }}</dd>
+          </div>
+          {% for city, period in times | items %}
+            <div class="info-row">
+              <dt>{{ city }}</dt>
+              <dd><span class="local-time">{{ period[0] }}</span> – <span class="local-time">{{ period[1] }}</span></dd>
+            </div>
+          {% endfor %}
+        </dl>
+      </section>
+      <div class="stack">
+        {% for draft in drafts %}{# 2-1 연계 · 작성된 일정과 메일 초안의 제목·본문 표시 #}
+          {% set header, _, body = draft.partition('\n') %}
+          {% set kind, _, subject = header.partition('] ') %}
+          <section>
+            <h2 class="group-label">{{ kind.lstrip('[') }} 초안</h2>
+            <pre class="group draft"><strong>{{ subject }}</strong>{{ '\n' }}{{ body }}</pre>
+          </section>
+        {% endfor %}
+        {% if reviewed %}
+          <section aria-labelledby="calendar-heading" class="stack">
+            <h2 id="calendar-heading" class="group-label">{{ '캘린더 연습' if calendar_demo else 'Google 캘린더' }}</h2>
+            {% if notice %}<p role="alert" class="group message">{{ notice }}</p>{% endif %}
+            {% if calendar_demo and reviewed.saved %}
+              <p role="status" class="group message">일정을 모의 저장했어요.{% if reviewed.booking[1] %} 초대받을 주소는 {{ reviewed.booking[2] }}예요.{% endif %}</p>
+            {% elif reviewed.saved %}
+              <p role="status" class="group message">기본 캘린더에 저장했어요. {% if reviewed.booking[1] %}{{ reviewed.booking[2] }}에 초대 알림을 요청했어요.{% else %}개인 일정으로 저장했어요.{% endif %}</p>
+            {% elif not calendar_demo and not google_configured %}
+              <p class="group message">일정을 저장하려면 서버의 Google 로그인 설정이 필요해요.</p>
+            {% elif not calendar_demo and not account.calendar_connected %}
+              <form method="post" action="{{ '/auth/google/calendar' if account.authenticated else '/auth/google/login' }}">
+                <input type="hidden" name="csrf" value="{{ account.csrf }}">
+                <input type="hidden" name="return_to" value="/calendar/review">
+                <button class="primary" type="submit">{{ '기본 캘린더 연결' if account.authenticated else 'Google 로그인' }}</button>
+              </form>
+            {% else %}
+              <form method="post" action="/calendar/save" class="stack">
+                <input type="hidden" name="csrf" value="{{ account.csrf }}">
+                <input type="hidden" name="intent_id" value="{{ reviewed.intent_id }}">
+                <fieldset>
+                  <legend class="group-label">{{ '초대 알림을 연습할까요?' if calendar_demo else '초대 알림을 보낼까요?' }}</legend>
+                  <div class="group calendar-options">
+                    <label><input type="radio" name="invite" value="none" {% if not reviewed.booking or not reviewed.booking[1] %}checked{% endif %}>나만의 일정으로 저장</label>
+                    <label><input type="radio" name="invite" value="send" {% if reviewed.booking and reviewed.booking[1] %}checked{% endif %}>참석자에게 초대 보내기</label>
+                    <label class="guest-field">초대할 이메일<input name="guest_email" type="text" inputmode="email" autocomplete="email" value="{{ reviewed.booking[2] if reviewed.booking and reviewed.booking[1] else ('' if not calendar_demo and contact[2].endswith('.example') else contact[2]) }}"></label>
+                  </div>
+                </fieldset>
+                <button class="primary" type="submit">{{ '일정 모의 저장' if calendar_demo else '기본 캘린더에 일정 저장' }}</button>
+              </form>
+            {% endif %}
+          </section>
+        {% endif %}
+      </div>
+    </div>
+  {% else %}
+    <p class="group message">수신자와 기준 시간대를 다시 선택해주세요.</p>
+  {% endif %}
+{% endblock %}
