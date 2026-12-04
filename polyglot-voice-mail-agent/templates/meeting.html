@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}미팅 초안{% endblock %}
 
-{% macro recipient_list(values) %}
+{% macro recipient_list(values) %}{# 2-2 연계 · 회사와 이메일로 동명이인 선택 #}
   <div class="group">
     {% for name, company, email in contacts %}
       <label class="contact-option">
@@ -35,7 +35,7 @@
       </div>
     </fieldset>
   {% endif %}
-  {% if 'email_topic_en' in names %}
+  {% if 'email_topic_en' in names %}{# 2-1 연계 · 초안에 사용할 영문 제목 직접 입력 #}
     <div class="group meeting-fields">
       <label>영문 메일 제목
         <input name="email_topic_en" type="text" lang="en" value="{{ values.get('email_topic_en', '') }}" required>
