@@ -1,0 +1,39 @@
+{% extends 'mail_shell.html' %}
+{% block title %}녹음 파일로 메일 작성{% endblock %}
+{% block heading %}<header class="page-head"><h1>녹음 파일로 메일 작성</h1></header>{% endblock %}
+{% block content %}
+<div class="cards">
+<section class="card fields" id="upload"><h2>음성 파일 선택</h2>
+<p class="note">한국어 녹음을 Gemini로 분석해 영문 메일 초안을 만듭니다.</p>
+<input id="audio" type="file" accept=".m4a,.mp3,.wav" aria-label="음성 파일 선택">
+<button id="analyze" disabled>녹음 분석하기</button></section>
+<section class="card fields" hidden id="choice"><h2>수신자 선택</h2><p>이름이 같은 연락처가 있어요. 소속과 이메일을 확인해 주세요.</p><div class="fields" id="people"></div></section>
+<section class="card fields" hidden id="draft"><h2>영문 메일 초안</h2><p class="note" id="to"></p><h3 id="subject"></h3><p class="preline" id="body"></p><p class="note" id="score"></p><div><button id="approve">승인하고 모의 발송</button> <button class="quiet" id="reject">거절</button></div></section>
+<section class="card fields" hidden id="done"><h2 id="status"></h2><p id="receipt"></p><a href="/recording">다른 녹음 선택</a></section>
+<p role="status" id="message" aria-live="polite"></p>
+</div><style>.cards [hidden]{display:none}#people button{text-align:left;margin:.3rem 0}#body{line-height:1.65}#subject{margin:0}</style>
+<script>
+const el=id=>document.getElementById(id);
+let thread,checkpoint,busy=false;
+function show(id){for(const name of ['upload','choice','draft','done'])el(name).hidden=name!==id}
+async function submit(url,body,asJson=true){
+ if(busy)return;
+ busy=true; el('message').textContent='처리 중입니다…';
+ try{
+ const headers={'X-Recording-UI':'1','Content-Type':asJson?'application/json':'application/octet-stream'};
+ const response=await fetch(url,{method:'POST',headers,body:asJson?JSON.stringify(body):body});
+ const data=await response.json();if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'요청을 확인해 주세요.');
+ if(data.thread_id)thread=data.thread_id;checkpoint=data.checkpoint_id;
+ el('message').textContent='';
+ if(data.status==='awaiting_recipient'){
+ show('choice');el('people').replaceChildren();
+ for(const person of data.pending.candidates){const b=document.createElement('button');b.className='quiet';b.textContent=[person.name,person.company,person.email].join(' · ');b.onclick=()=>submit('/v1/voice-mail/'+thread+'/recipient',{checkpoint_id:checkpoint,email:person.email});el('people').append(b)}
+ }else if(data.status==='awaiting_approval'){
+ show('draft');el('to').textContent='받는 사람 · '+data.pending.recipient_email;el('subject').textContent=data.pending.subject;el('body').textContent=data.pending.body;el('score').textContent='평가 '+data.pending.quality_score+'/5 · 보완 '+data.pending.iteration_count+'회';
+ }else{show('done');el('status').textContent=data.status;el('receipt').textContent=data.status==='모의 발송 완료'?'승인한 초안을 처리했습니다. 실제 이메일은 발송되지 않았습니다.':'';}
+ }catch(error){el('message').textContent=error.message}finally{busy=false}
+}
+el('audio').onchange=()=>el('analyze').disabled=!el('audio').files.length;
+el('analyze').onclick=()=>{const f=el('audio').files[0];if(f)submit('/recording/analyze?extension='+encodeURIComponent(f.name.split('.').pop().toLowerCase()),f,false)};
+for(const [id,approved] of [['approve',true],['reject',false]])el(id).onclick=()=>submit('/recording/'+thread+'/decision',{checkpoint_id:checkpoint,approved});
+</script>{% endblock %}

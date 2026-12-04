@@ -1,0 +1,66 @@
+{% extends 'mail_shell.html' %}
+{% from 'mail_controls.html' import mic,voice_status %}
+{% block title %}대시보드{% endblock %}
+{% block stage %}dashboard{% endblock %}
+{% block heading %}<header class="page-head"><h1>업무 대시보드</h1></header>{% endblock %}
+{% block content %}
+<div class="cards">
+  <section class="card fields" aria-labelledby="assistant-title">
+    <div class="voice-head"><div><h2 id="assistant-title">메일 도우미</h2>
+      <p class="note">받는 사람과 메일 용건을 말해 주세요.</p>
+      <p class="demo">{% if demo %}연습 모드 · 모의 발송 및 저장{% else %}실제 발송 · 연결한 Google 계정 사용{% endif %}</p></div>{{ mic('메일 요청 말하기') }}</div>
+    <form id="mail-start" class="entry" method="post" action="/mail/start">
+      <input type="hidden" name="csrf" value="{{ account.csrf }}">
+      <label class="sr" for="mail-command">메일 요청 직접 입력</label>
+      <input id="mail-command" name="command" value="{{ command|default('') }}" placeholder="사토 유키상에게 선적 관련 미팅 메일 보내 줘" maxlength="500" autocomplete="off" required>
+      <button class="quiet" type="submit">새 메일 열기</button>
+    </form>
+    {{ voice_status() }}
+    {% if not demo and google_configured and not account.mail_connected %}
+    <form method="post" action="/auth/google/mail">
+      <input type="hidden" name="csrf" value="{{ account.csrf }}">
+      <input type="hidden" name="return_to" value="/">
+      <button class="quiet" type="submit">Gmail 연결</button>
+    </form>
+    {% endif %}
+  </section>
+  {% if integrated %}
+  {% if demo %}<div><a href="/recording">녹음 파일로 메일 작성</a></div>{% endif %}
+  <section class="card fields" aria-labelledby="history-title">
+    <h2 id="history-title">녹음 작업 이력</h2>
+    <form class="entry" id="history-form">
+      <label class="sr" for="history-thread">녹음 작업 ID</label>
+      <input id="history-thread" required maxlength="128" placeholder="작업 ID" autocomplete="off">
+      <button class="quiet" type="submit">이력 조회</button>
+    </form>
+    <p id="history-result" role="status" aria-live="polite"></p>
+  </section>
+  <script>
+    document.getElementById("history-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = event.currentTarget.querySelector("button");
+      const output = document.getElementById("history-result");
+      const id = document.getElementById("history-thread").value.trim();
+      if (!id) return;
+      button.disabled = true;
+      output.textContent = "조회 중…";
+      try {
+        const response = await fetch("/v1/voice-mail/" + encodeURIComponent(id) + "/history", {cache: "no-store"});
+        if (!response.ok) {
+          output.textContent = response.status === 404 ? "해당 작업을 찾을 수 없어요." :
+            response.status === 401 ? "운영 API 인증이 필요한 작업이에요." : "이력을 조회할 수 없어요.";
+          return;
+        }
+        const result = await response.json();
+        output.textContent = [result.latest.state.subject, result.latest.status, "기록 " + result.history.length + "개"].filter(Boolean).join(" · ");
+      } catch {
+        output.textContent = "서버 연결을 확인해 주세요.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+  {% endif %}
+  <div><a href="/meeting">미팅 편집기 열기</a></div>
+</div>
+{% endblock %}

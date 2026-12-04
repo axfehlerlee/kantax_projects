@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}메일 초안{% endblock %}
+{% block content %}
+  <div class="stack">
+    {# 2-2 연계 · 확정된 수신자와 이메일 표시 #}
+    <dl class="group">
+      <div class="info-row">
+        <dt>받는 사람</dt>
+        <dd><strong>{{ draft.recipient_name }}</strong><span class="detail">{{ draft.recipient_email }}</span></dd>
+      </div>
+      {# 2-1 연계 · 녹음에서 생성한 영문 제목과 본문 표시 #}
+      <div class="info-row">
+        <dt>제목</dt>
+        <dd lang="en">{{ draft.subject }}</dd>
+      </div>
+    </dl>
+    <section>
+      <h2 class="group-label">본문</h2>
+      <pre class="group draft" lang="en">{{ draft.body }}</pre>
+    </section>
+  </div>
+{% endblock %}
