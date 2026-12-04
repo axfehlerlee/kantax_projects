@@ -16,27 +16,28 @@
 ![Google OAuth](https://img.shields.io/badge/Google_OAuth-4285F4?logo=google&logoColor=white)
 ![uv](https://img.shields.io/badge/uv-DE5FE9?logo=uv&logoColor=white)
 
-| 기술 | 사용 용도 |
-| --- | --- |
-| Python 3.14 · uv | 서버 로직, Python 환경과 의존성 관리 |
-| FastAPI · Uvicorn · a2wsgi | HTTPS 서버 진입점과 기존 WSGI 대시보드 연결 |
-| HTML · CSS · JavaScript | 모바일 대응 화면, 팝업, 버튼과 음성 명령 처리 |
-| Jinja2 | 서버 화면과 6개 언어 이메일 양식 렌더링 |
-| MediaRecorder · Web Audio API | 브라우저 녹음과 무음 감지 |
-| OpenAI gpt-transcribe · Requests | 서버에서 한국어 음성 받아쓰기 요청 |
-| Google OAuth 2.0 · google-auth | 허용 계정 로그인과 Google API 접근 권한 확인 |
-| Gmail API · Google Calendar API | 선택한 계정으로 메일 발송과 일정 저장 |
-| FastAPI Cloud | 대시보드 호스팅과 비공개 환경변수 관리 |
-| Web Speech API | 로컬 연습 모드의 브라우저 음성 인식과 안내 음성 |
+### 대시보드에서 메일을 보내고 일정을 잡을 때
 
-녹음 파일 분석과 작업·승인 API를 실행할 때는 다음 기술도 사용합니다.
+| 어디에서 쓰나요? | 기술 | 무엇을 하나요? |
+| --- | --- | --- |
+| Google 로그인 | Google OAuth 2.0 · google-auth | 로그인한 계정을 확인하고 Gmail과 캘린더를 사용할 권한을 받습니다. |
+| 마이크 버튼 | MediaRecorder · Web Audio API | 브라우저에서 목소리를 녹음하고, 말을 멈추면 녹음을 마칩니다. |
+| 음성 명령 받아쓰기 | OpenAI gpt-transcribe · Requests | 서버가 녹음을 보내 “두 번째” 같은 한국어 명령을 글자로 받아옵니다. |
+| 로컬 연습 모드 | Web Speech API | 지원하는 브라우저에서 말을 글자로 바꾸거나 안내 문구를 읽어 줍니다. |
+| 수신자 선택·초안 확인 화면 | HTML · CSS · JavaScript | 회사와 이메일을 보고 수신자를 고르거나, 팝업에서 초안을 확인할 수 있게 합니다. |
+| 메일 초안 작성 | Jinja2 | 선택한 용건과 언어에 맞는 양식에 내용을 채웁니다. 웹 화면을 만드는 데도 씁니다. |
+| 메일 보내기 | Gmail API | 사용자가 발송을 확인하면 로그인한 계정으로 메일을 보냅니다. |
+| 일정 추가 | Google Calendar API | 사용자가 일정 저장을 선택하면 같은 계정의 기본 캘린더에 일정을 만듭니다. |
+| 앱 실행과 배포 | Python 3.14 · uv · FastAPI · Uvicorn · a2wsgi · FastAPI Cloud | uv로 Python 환경을 준비합니다. Uvicorn이 FastAPI를 실행하고 a2wsgi가 대시보드를 연결합니다. 배포한 앱은 FastAPI Cloud에서 열 수 있습니다. |
 
-| 기술 | 사용 용도 |
-| --- | --- |
-| Gemini · LangChain | 녹음 파일에서 수신자와 이메일 초안 추출, 초안 평가·보완 |
-| LangGraph | 작업 단계 연결, 승인 대기와 재개, 이전 상태에서 재실행 |
-| PostgreSQL · psycopg · LangGraph PostgreSQL Checkpointer | 작업 상태·승인 이력 저장 |
-| Pydantic | API 입력과 모델 응답의 데이터 형식 검증 |
+### 녹음 파일을 올려 영문 초안을 만들 때
+
+| 어디에서 쓰나요? | 기술 | 무엇을 하나요? |
+| --- | --- | --- |
+| 녹음 파일 분석·초안 작성 | Gemini 3.5 Flash-Lite · LangChain | 녹음에서 받는 사람과 용건을 찾아 영문 제목과 본문을 쓰고, 초안을 검토해 보완합니다. |
+| 수신자 선택·승인 대기 | LangGraph | 사람의 선택이 필요한 단계에서 멈췄다가 답을 받으면 이어서 처리합니다. |
+| 진행 상황 저장 | PostgreSQL · psycopg · LangGraph PostgreSQL Checkpointer | 작업이 어디까지 진행됐는지 저장해 서버를 다시 켜도 대기 중이던 초안을 찾을 수 있습니다. |
+| 입력과 응답 확인 | Pydantic | 서버에 들어온 요청과 모델이 돌려준 초안에 필요한 값이 있는지 확인합니다. |
 
 ## 사용 흐름
 
