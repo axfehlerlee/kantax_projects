@@ -5,9 +5,8 @@ from urllib.parse import urlsplit
 from a2wsgi import WSGIMiddleware
 from fastapi import FastAPI
 
-from google_identity import owner_email
-from mail_workspace import demo_mode
-from web_preview import app as dashboard, identity
+from adapters.outbound.configuration import owner_email, demo_mode
+from adapters.inbound.web.dashboard import app as dashboard, identity
 
 
 def hosted_dashboard(environ, start_response):

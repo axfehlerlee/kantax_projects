@@ -1,9 +1,7 @@
 from email.errors import HeaderParseError, NonASCIILocalPartDefect
 from email.policy import default
 
-from voice_mail_state import VoiceMailState
-from drafts import make_drafts
-from meeting_time import meeting_times, resolve_time_zone, seoul, tokyo
+from domain.voice_mail_state import VoiceMailState
 
 contacts = [
     ("Yuki Sato", "Aoba Trading", "yuki@aoba.example"),
@@ -23,7 +21,7 @@ def _name_key(name: str) -> str:
 
 
 def find_contacts(recipient_name: str, address_book=None) -> list[tuple[str, str, str]]:
-    # 2-2 연계 · 지정한 주소록에서 수신자 후보 조회
+    # 지정한 주소록에서 수신자 후보 조회
     if address_book is None:
         address_book = contacts
 
@@ -51,7 +49,7 @@ def _is_single_mailbox(email: str) -> bool:
 
 
 def new_contact_candidate(state: VoiceMailState) -> tuple[str, str, str] | None:
-    # 2-2 연계 · 녹음에 나온 이름과 이메일로 신규 연락처 후보 구성
+    # 녹음에 나온 이름과 이메일로 신규 연락처 후보 구성
     name = state.get("recipient_name", "").strip()
     email = (state.get("spoken_email") or "").strip()
 
@@ -66,7 +64,7 @@ def new_contact_candidate(state: VoiceMailState) -> tuple[str, str, str] | None:
     return (name, "", email)
 
 
-# 2-2 연계 · 화면에서 선택한 번호로 연락처 조회
+# 화면에서 선택한 번호로 연락처 조회
 def contact_from_choice(choice: str) -> tuple[str, str, str] | None:
     for number, contact in enumerate(contacts, start=1):
         if str(number) == choice:
@@ -74,11 +72,11 @@ def contact_from_choice(choice: str) -> tuple[str, str, str] | None:
     return None
 
 
-# 2-2. 주소록 동기화를 위한 수신자 후보 조회
+# 주소록 동기화를 위한 수신자 후보 조회
 def sync_contacts(
     state: VoiceMailState, *, selected_email: str | None = None
 ) -> VoiceMailState:
-    # 2-2 · 현재 주소록에 신규 후보 등록
+    # 현재 주소록에 신규 후보 등록
     book = state.get("contacts_db", contacts).copy()
     candidate = new_contact_candidate(state)
     if candidate is not None:
@@ -103,25 +101,3 @@ def sync_contacts(
         "contact_candidates": candidates,
         "recipient_email": email if email in emails else None,
     }
-
-
-if __name__ == "__main__":
-    for number, (name, company, email) in enumerate(contacts, start=1):
-        print(f"{number}. {name} | {company} | {email}")
-
-    choice = input("수신자 번호를 선택하세요 (1 또는 2): ").strip()
-
-    if choice in ("1", "2"):
-        # 2-2 연계 · 선택한 번호로 수신 회사와 이메일 확인
-        name, company, email = contacts[int(choice) - 1]
-        print(f"선택한 수신자: {name} | {company} | {email}")
-
-        base_zone = resolve_time_zone()
-        if base_zone is not None:
-            tokyo_start, tokyo_end = meeting_times(tokyo, base_zone)
-            seoul_start, seoul_end = meeting_times(seoul, base_zone)
-            print(f"수신지(도쿄): {tokyo_start} – {tokyo_end}")
-            print(f"발신지(서울): {seoul_start} – {seoul_end}")
-            make_drafts(name, email, "Shipping schedule", tokyo_start, tokyo_end)
-    else:
-        print("수신자를 선택해주세요.")

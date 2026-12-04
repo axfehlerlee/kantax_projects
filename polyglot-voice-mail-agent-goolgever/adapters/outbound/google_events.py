@@ -13,27 +13,12 @@ from http.client import HTTPException, HTTPSConnection
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from contacts import _is_single_mailbox
+from domain.contacts import _is_single_mailbox
 
 
 EVENTS_PATH = "/calendar/v3/calendars/primary/events"
 INTENT_PROPERTY = "polyglotCalendarIntent"
-_MESSAGES = {
-    "invalid_meeting": "수신자와 일정 정보를 다시 확인해 주세요.",
-    "reconnect": "Google 계정을 다시 연결해 주세요.",
-    "permission": "Google Calendar 사용 설정과 일정 작성 권한을 확인해 주세요.",
-    "unavailable": "일정 등록 결과를 확인할 수 없어요. 잠시 후 같은 일정으로 다시 시도해 주세요.",
-    "conflict": "같은 번호의 일정이 확인한 내용과 달라요. Google Calendar에서 확인해 주세요.",
-    "rejected": "Google Calendar에서 요청을 처리하지 못했어요. 일정 정보를 확인해 주세요.",
-}
-
-
-class CalendarError(Exception):
-    def __init__(self, code: str):
-        self.code = code
-        self.retryable = code == "unavailable"
-        super().__init__(_MESSAGES[code])
-
+from domain.errors import CalendarError
 
 @dataclass(frozen=True)
 class CalendarEventResult:

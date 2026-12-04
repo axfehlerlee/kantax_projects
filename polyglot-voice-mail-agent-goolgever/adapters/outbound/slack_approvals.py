@@ -29,7 +29,7 @@ APPROVAL_RESPONSE_HEADERS = {
     ),
 }
 _TEMPLATES = Environment(
-    loader=FileSystemLoader(Path(__file__).with_name("templates")),
+    loader=FileSystemLoader(Path(__file__).resolve().parents[2] / "templates"),
     autoescape=select_autoescape(),
 )
 

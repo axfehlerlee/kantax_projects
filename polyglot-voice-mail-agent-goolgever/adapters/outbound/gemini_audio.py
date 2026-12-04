@@ -4,15 +4,15 @@ from pathlib import Path
 from langchain.chat_models import init_chat_model
 from pydantic import BaseModel, ConfigDict, Field
 
-from prompts import AUDIO_INSTRUCTION
-from voice_mail_state import VoiceMailState
+from adapters.outbound.model_prompts import AUDIO_INSTRUCTION
+from domain.voice_mail_state import VoiceMailState
 
 
 # 전사 원문·수신자 정보·메일 제목·본문의 응답 형식
 class AudioDraft(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    # 2-2 연계 · 녹음에 명시된 수신자 이메일
+    # 녹음에 명시된 수신자 이메일
     spoken_email: str | None = None
     transcript: str = Field(min_length=1)
     recipient_name: str = Field(min_length=1)
@@ -61,7 +61,7 @@ def build_audio_model():
     return init_chat_model("google_genai:gemini-3.5-flash-lite", vertexai=False)
 
 
-# 2-1. 오디오 분석 및 엔티티 추출
+# 오디오 분석 및 엔티티 추출
 async def process_audio(state: VoiceMailState) -> VoiceMailState:
     message = build_audio_message(state)
     model = build_audio_model().with_structured_output(AudioDraft, method="json_schema")

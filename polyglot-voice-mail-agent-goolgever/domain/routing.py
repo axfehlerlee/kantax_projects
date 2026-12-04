@@ -1,9 +1,9 @@
 from typing import Literal
 
-from voice_mail_state import VoiceMailState
+from domain.voice_mail_state import VoiceMailState
 
 
-# 3 · 평가 점수와 보완 횟수에 따른 다음 노드 선택
+# 평가 점수와 보완 횟수에 따른 다음 노드 선택
 def route_after_critique(
     state: VoiceMailState,
 ) -> Literal["send_email", "refine_draft"]:
