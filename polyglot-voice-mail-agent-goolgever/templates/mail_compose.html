@@ -18,11 +18,12 @@
   {% if flow.stage == 'recipient' %}
     <section class="question" aria-labelledby="next-question">
       <div class="voice-head"><div><h2 id="next-question">어느 회사의 수신자에게 보낼까요?</h2>
-        <p class="note">회사나 이메일을 골라 주세요.</p></div>{{ mic('수신자 말하기') }}</div>
+        <p class="note">회사나 이메일을 고르거나 “두 번째 사토상에게 보내줘”처럼 말해 주세요.</p></div>{{ mic('수신자 말하기') }}</div>
       <form class="choice-list" method="post" action="/mail/action" data-next="purpose">
         {{ state_fields(account,flow) }}<input name="action" type="hidden" value="recipient">
         {% for candidate in flow.candidates %}
           <button type="submit" class="choice" name="key" value="{{ candidate.key }}" data-contact
+                  data-names='{{ ([candidate.name, candidate.ja_name] + candidate.aliases|list)|tojson }}'
                   data-company="{{ candidate.company }}" data-email="{{ candidate.email }}"
                   data-aliases='{{ candidate.company_aliases|default([])|tojson }}'>
             <span>{{ candidate.name }} · {{ candidate.company }}
@@ -81,7 +82,7 @@
     <div><p class="sent-info">{% if flow.demo %}모의 발송을 마쳤어요.{% else %}메일을 보냈어요.{% endif %}</p><p>{{ flow.subject }}</p></div>
     <form class="question" method="post" action="/mail/action">
       {{ state_fields(account,flow) }}
-      <div><h2>미팅 일정을 추가할까요?</h2><p class="note">기본 캘린더에 저장할 날짜와 시각을 확인해 주세요.</p></div>
+      <div class="voice-head"><div><h2>캘린더 새 일정</h2><p class="note">날짜, 시작 시각, 소요 시간을 순서대로 말해 주세요. 내용을 확인한 뒤 “저장해줘”라고 말하면 저장돼요.</p></div>{{ mic('일정 말하기') }}</div>
       {{ schedule(flow,true) }}
       <div class="actions">
         {% if flow.demo or account.calendar_connected %}
@@ -90,7 +91,7 @@
           <button class="primary" name="action" value="connect_calendar" type="submit">Google 캘린더 연결 후 일정 저장</button>
         {% endif %}
         <button class="quiet" name="action" value="calendar_no" type="submit" formnovalidate>일정 추가 취소</button>
-      </div>
+      </div>{{ voice_status() }}
     </form>
 
   {% elif flow.stage == 'done' %}

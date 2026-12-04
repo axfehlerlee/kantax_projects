@@ -30,7 +30,6 @@ class MailFlow:
     sent: bool = False
     saved: bool = False
     sender: str = ""
-    schedule_edited: bool = False
     calendar_attempt: tuple | None = None
     calendar_oauth_state: str = ""
     event_id: str = field(default_factory=lambda: token_urlsafe(24))
@@ -81,8 +80,6 @@ def _store_text(flow, fields):
         raise ValueError("메일 제목은 한 줄로 240자 안에 입력해 주세요.")
     if not body or len(body) > 12000 or "\x00" in body:
         raise ValueError("메일 본문을 12000자 안에 입력해 주세요.")
-    if (subject, body) != (flow.subject, flow.body):
-        flow.schedule_edited = True
     flow.subject, flow.body = subject, body
 
 
@@ -177,8 +174,6 @@ def _action(flow, fields, account, identity, environ):
             flow.advance("done")
         else:
             flow.advance("calendar")
-            if flow.date and flow.time and not flow.schedule_edited:
-                return _save_or_connect(flow, account, identity, environ)
     elif flow.stage == "calendar" and action in {"calendar_no", "calendar_save", "connect_calendar"}:
         if action == "calendar_no":
             if flow.calendar_attempt:
