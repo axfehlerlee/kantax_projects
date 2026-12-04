@@ -6,6 +6,16 @@
 
 ## 기술 스택
 
+![Python 3.14](media/badges/python.svg)
+![uv](media/badges/uv.svg)
+![FastAPI](media/badges/fastapi.svg)
+![Pydantic](media/badges/pydantic.svg)
+![Gemini 3.5 Flash-Lite](media/badges/gemini.svg)
+![LangChain](media/badges/langchain.svg)
+![LangGraph](media/badges/langgraph.svg)
+![PostgreSQL](media/badges/postgresql.svg)
+![Jinja2](media/badges/jinja2.svg)
+
 | 쓰는 곳 | 기술 | 앱에서 하는 일 |
 | --- | --- | --- |
 | 화면 | HTML, CSS, JavaScript · Jinja2 | 브라우저에서 녹음을 고르고 초안을 확인합니다. Jinja2는 미팅 미리보기와 승인 페이지를 만듭니다. |
