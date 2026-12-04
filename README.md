@@ -45,6 +45,7 @@ KANT AX 트랙에서 학습한 Python, 프론트엔드, 백엔드, 데이터 분
 
 | 프로젝트 | 기술 스택 | 주요 구현 |
 |---|---|---|
+| [Polyglot Voice Mail Agent](./polyglot-voice-mail-agent/README.md) | Python, Gemini, LangGraph, FastAPI, PostgreSQL | 음성 메모로 영문 메일 작성, 수신자 확인, 초안 보완 및 승인 후 모의 발송 |
 | [Enterprise RAG API](./rag-enterprise-api/) | FastAPI, LangChain, PGVector, BM25, RAGAS | 규정 챗봇·상품 추천·정량 평가 및 회귀 비교 |
 | [Board API Assignment](./board_api_assignment/) | FastAPI, Python, PostgreSQL, SQLAlchemy, JWT, Jinja2 | DDD 기반 게시판 API 및 웹 UI |
 | [Next.js Todo](./react_next_application/chapter07-2/) | Next.js, TypeScript, Supabase | 할 일 CRUD, 이메일 인증, 사용자별 RLS |
@@ -55,6 +56,14 @@ KANT AX 트랙에서 학습한 Python, 프론트엔드, 백엔드, 데이터 분
 | [Sparta Community Mockup](./sparta_mockup/) | HTML, CSS | 커뮤니티 정적 웹페이지 |
 | [Python Final Project](./python_final_project/) | Python | 객체지향 도서 관리 시스템 |
 | [Machine Learning Assignment](./final_assignment/) | Python, Jupyter | 당뇨병 데이터 분석 및 머신러닝 |
+
+---
+
+## 주요 프로젝트 — Polyglot Voice Mail Agent
+
+음성 메모에서 수신자와 영문 초안을 추출합니다. 동명이인이면 소속과 이메일을 보고 수신자를 선택합니다. 초안 평가와 보완이 끝나면 CLI에서 직접 승인하거나 API가 보낸 Slack 링크에서 승인·거절할 수 있습니다.
+
+API는 작업 단계를 PostgreSQL에 저장합니다. 서버 재시작 후 승인 대기 중인 작업을 이어갈 수 있고, 과거 초안을 수정해 새로 승인받아도 원래 이력은 보존됩니다. 최종 발송은 모의 처리합니다. [실행 방법과 검증 범위](./polyglot-voice-mail-agent/README.md)
 
 ---
 
