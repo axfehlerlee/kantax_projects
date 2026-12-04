@@ -3,13 +3,13 @@ from typing import Literal
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
-from contacts import sync_contacts
-from critique_draft import critique_draft
-from process_audio import process_audio
-from refine_draft import refine_draft
-from routing import route_after_critique
-from send_email import send_email
-from voice_mail_state import VoiceMailState
+from mail.contacts import sync_contacts
+from pipeline.critique_draft import critique_draft
+from pipeline.process_audio import process_audio
+from pipeline.refine_draft import refine_draft
+from pipeline.routing import route_after_critique
+from mail.send_email import send_email
+from pipeline.voice_mail_state import VoiceMailState
 
 
 # 3 · 초안 평가와 보완 반복, 모의 발송 연결

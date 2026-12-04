@@ -4,8 +4,8 @@ from pathlib import Path
 from langchain.chat_models import init_chat_model
 from pydantic import BaseModel, ConfigDict, Field
 
-from prompts import AUDIO_INSTRUCTION
-from voice_mail_state import VoiceMailState
+from pipeline.prompts import AUDIO_INSTRUCTION
+from pipeline.voice_mail_state import VoiceMailState
 
 
 # 전사 원문·수신자 정보·메일 제목·본문의 응답 형식

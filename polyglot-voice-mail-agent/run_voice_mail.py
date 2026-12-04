@@ -5,7 +5,7 @@ from uuid import uuid4
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from workflow import build_mail_graph
+from pipeline.workflow import build_mail_graph
 
 
 def _choose_recipient(candidates: list[dict]) -> str | None:
