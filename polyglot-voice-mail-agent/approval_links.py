@@ -116,7 +116,7 @@ class ApprovalLinkSettings:
             raise ApprovalConfigurationError("APPROVAL_LINK_TTL_SECONDS must be 1 to 86400")
 
     @classmethod
-    def from_env(cls) -> ApprovalLinkSettings:
+    def from_env(cls) -> "ApprovalLinkSettings":
         try:
             ttl = int(os.environ.get("APPROVAL_LINK_TTL_SECONDS", "900"))
         except ValueError:
