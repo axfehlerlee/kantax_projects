@@ -6,6 +6,38 @@
 
 배포된 대시보드는 서버에 등록한 Google 계정으로 로그인해야 사용할 수 있습니다. 다른 계정으로 실행하려면 아래 설정을 사용해 별도로 구동하세요.
 
+## 기술 스택
+
+![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
+![Jinja2](https://img.shields.io/badge/Jinja2-B41717?logo=jinja&logoColor=white)
+![OpenAI](https://img.shields.io/badge/OpenAI-412991?logo=openai&logoColor=white)
+![Google OAuth](https://img.shields.io/badge/Google_OAuth-4285F4?logo=google&logoColor=white)
+![uv](https://img.shields.io/badge/uv-DE5FE9?logo=uv&logoColor=white)
+
+| 기술 | 사용 용도 |
+| --- | --- |
+| Python 3.14 · uv | 서버 로직, Python 환경과 의존성 관리 |
+| FastAPI · Uvicorn · a2wsgi | HTTPS 서버 진입점과 기존 WSGI 대시보드 연결 |
+| HTML · CSS · JavaScript | 모바일 대응 화면, 팝업, 버튼과 음성 명령 처리 |
+| Jinja2 | 서버 화면과 6개 언어 이메일 양식 렌더링 |
+| MediaRecorder · Web Audio API | 브라우저 녹음과 무음 감지 |
+| OpenAI gpt-transcribe · Requests | 서버에서 한국어 음성 받아쓰기 요청 |
+| Google OAuth 2.0 · google-auth | 허용 계정 로그인과 Google API 접근 권한 확인 |
+| Gmail API · Google Calendar API | 선택한 계정으로 메일 발송과 일정 저장 |
+| FastAPI Cloud | 대시보드 호스팅과 비공개 환경변수 관리 |
+| Web Speech API | 로컬 연습 모드의 브라우저 음성 인식과 안내 음성 |
+
+녹음 파일 분석과 작업·승인 API를 실행할 때는 다음 기술도 사용합니다.
+
+| 기술 | 사용 용도 |
+| --- | --- |
+| Gemini · LangChain | 녹음 파일에서 수신자와 이메일 초안 추출, 초안 평가·보완 |
+| LangGraph | 작업 단계 연결, 승인 대기와 재개, 이전 상태에서 재실행 |
+| PostgreSQL · psycopg · LangGraph PostgreSQL Checkpointer | 작업 상태·승인 이력 저장 |
+| Pydantic | API 입력과 모델 응답의 데이터 형식 검증 |
+
 ## 사용 흐름
 
 마이크를 누르고 말한 뒤 잠시 멈추면 다음 화면으로 넘어갑니다. 마이크를 다시 눌러 녹음을 끝낼 수도 있습니다. 직접 입력과 화면 버튼도 사용할 수 있습니다.
