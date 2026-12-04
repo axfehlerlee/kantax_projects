@@ -105,6 +105,25 @@
     </form>
 
   {% elif flow.stage == 'done' %}
+    {% if flow.saved %}
+    <dialog class="save-confirmation" id="calendar-saved" aria-labelledby="saved-title" aria-describedby="saved-details">
+      <h2 id="saved-title">{% if flow.demo %}일정을 모의 저장했어요{% else %}일정을 저장했어요{% endif %}</h2>
+      <p>{{ flow.subject }}</p>
+      <p class="note" id="saved-details">{{ flow.date }} {{ flow.time }} · {{ '도쿄' if flow.zone=='Asia/Tokyo' else '서울' }} · {{ flow.duration }}분</p>
+      <form method="dialog"><button class="primary" autofocus>확인</button></form>
+    </dialog>
+    <script>
+      (() => {
+        const dialog = document.getElementById("calendar-saved");
+        const key = "calendar-saved-" + {{ flow.rev|tojson }};
+        try {
+          if (sessionStorage.getItem(key)) return;
+          dialog.showModal();
+          dialog.addEventListener("close", () => sessionStorage.setItem(key, "seen"), {once:true});
+        } catch { if (!dialog.open && dialog.showModal) dialog.showModal(); }
+      })();
+    </script>
+    {% endif %}
     <p class="sent-info" role="status">{% if flow.saved %}{% if flow.demo %}일정 모의 저장을 마쳤어요.{% else %}기본 캘린더에 일정을 저장했어요.{% endif %}
     {% elif flow.demo %}메일 모의 발송을 마쳤어요.{% else %}메일을 보냈어요.{% endif %}</p>
     <div><strong>{{ flow.subject }}</strong>{% if flow.saved %}<p class="note">{{ flow.date }} {{ flow.time }} · {{ '도쿄' if flow.zone=='Asia/Tokyo' else '서울' }} · {{ flow.duration }}분</p>{% endif %}</div>

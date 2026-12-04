@@ -82,6 +82,11 @@
     .alert { padding:.75rem 1rem; border:1px solid var(--line); border-inline-start:3px solid var(--accent); border-radius:.45rem; background:var(--card); margin-bottom:1rem; }
     .voice-status:empty { display:none; }
     .voice-status { color:var(--muted); font-size:.9rem; }
+    .save-confirmation { width:min(26rem,calc(100vw - 3rem)); padding:1.5rem; border:1px solid var(--line);
+      border-radius:1.15rem; background:var(--card); color:var(--ink); box-shadow:0 18px 65px #0004; }
+    .save-confirmation::backdrop { background:#0007; }
+    .save-confirmation p { overflow-wrap:anywhere; }
+    .save-confirmation form { display:flex; justify-content:flex-end; margin-top:1.25rem; }
     .sent-info { color:var(--success); font-weight:600; }
     .sr { position:absolute; overflow:hidden; width:1px; height:1px; clip-path:inset(50%); white-space:nowrap; }
     .preline { white-space:pre-wrap; overflow-wrap:anywhere; }
