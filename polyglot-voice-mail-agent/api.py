@@ -4,14 +4,14 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.types import Command
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from approval_links import (
     APPROVAL_PATH,
@@ -323,3 +323,62 @@ async def submit_approval(token: str, decision: Literal["approve", "reject"]):
         )
         text = "승인했습니다." if decision == "approve" else "거절했습니다."
         return HTMLResponse(text, headers=APPROVAL_RESPONSE_HEADERS)
+
+
+def require_recording_demo(request: Request):
+    require_operator(request)
+    if (
+        os.environ.get("SLACK_APPROVAL_WEBHOOK_URL")
+        or os.environ.get("APPROVAL_BASE_URL")
+        or not request.client
+        or not _local(request.client.host)
+        or not _local(request.url.hostname or "")
+    ):
+        raise HTTPException(403, "로컬 모의 발송 모드에서 사용할 수 있어요.")
+    if request.headers.get("X-Recording-UI") != "1" or request.headers.get("origin") != str(request.base_url).rstrip("/"):
+        raise HTTPException(403, "녹음 작성 화면을 다시 열어 주세요.")
+
+
+@app.get("/recording", response_class=HTMLResponse, include_in_schema=False)
+async def recording_page():
+    return FileResponse(
+        Path(__file__).with_name("templates") / "recording.html",
+        media_type="text/html", headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.post("/recording/analyze", dependencies=[Depends(require_recording_demo)])
+async def analyze_recording(request: Request, extension: Literal["wav", "mp3", "m4a"]):
+    thread_id = "recording-" + uuid4().hex
+    path = _audio_path(f"{thread_id}.{extension}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    size = 0
+    try:
+        with path.open("xb") as audio:
+            async for block in request.stream():
+                size += len(block)
+                if size > 20 * 1024 * 1024:
+                    raise HTTPException(413, "20 MB 이하의 파일을 선택해 주세요.")
+                audio.write(block)
+        if not size:
+            raise HTTPException(422, "빈 파일입니다.")
+        result = await process(ProcessRequest(thread_id=thread_id, audio_path=path.name))
+        return {"thread_id": thread_id, **result}
+    finally:
+        path.unlink(missing_ok=True)
+
+
+class RecordingDecision(BaseModel):
+    checkpoint_id: UUID
+    approved: StrictBool
+
+
+@app.post("/recording/{thread_id}/decision", dependencies=[Depends(require_recording_demo)])
+async def recording_decision(thread_id: ThreadId, payload: RecordingDecision):
+    if not thread_id.startswith("recording-"):
+        raise HTTPException(404, "녹음 작업을 찾을 수 없어요.")
+    graph = app.state.mail_graph
+    async with _thread_lock(thread_id):
+        current = await _snapshot(graph, thread_id)
+        _expect(current, payload.checkpoint_id, "approval")
+        return await _advance(graph, thread_id, Command(resume=payload.approved), _config(thread_id))
