@@ -196,6 +196,7 @@
   dialog.addEventListener("close", () => { if (!dialog.open) pending = null; });
 
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const serverVoice = {{ server_voice|default(false)|tojson }};
   function idle() {
     window.clearTimeout(stopTimeout);
     active = null;
@@ -219,7 +220,25 @@
     event.preventDefault();
     if (!active) preview(command.value);
   });
-  if (Recognition && window.isSecureContext) {
+  if (serverVoice && window.isSecureContext) {
+    byId("voice-privacy").textContent = "녹음한 구간을 OpenAI에서 한국어로 받아써요.";
+    mic.addEventListener("click", () => {
+      if (reviewOpen() || dialog.open) return;
+      if (active) { active.finish(); return; }
+      const session = commandRecorder({
+        endpoint:"/mail/transcribe", csrf:meeting.elements.namedItem("csrf").value,
+        onReady() { mic.textContent="말하기 마치기"; status.textContent="듣고 있어요."; },
+        onUpload() { status.textContent="말한 내용을 확인하고 있어요."; },
+        onText(transcript) { if (active !== session) return; idle(); command.value=transcript; preview(transcript); },
+        onError(message) { if (active !== session) return; idle(); status.textContent=message; }
+      });
+      active=session;
+      byId("voice-review").disabled=true;
+      session.start();
+    });
+    meeting.addEventListener("submit", abort);
+    window.addEventListener("pagehide", abort);
+  } else if (Recognition && window.isSecureContext) {
     mic.addEventListener("click", () => {
       if (reviewOpen() || dialog.open) return;
       if (active) {

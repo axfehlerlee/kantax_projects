@@ -127,7 +127,13 @@ def _save_event(flow, account, identity, environ):
 
 def _action(flow, fields, account, identity, environ):
     action = fields.get("action", "")
-    if flow.stage == "recipient" and action == "recipient":
+    if action == "change_recipient" and flow.stage in {"purpose", "draft"}:
+        flow.candidates = dashboard_contacts()
+        flow.contact = None
+        flow.purpose = flow.subject = flow.body = ""
+        flow.demo = demo_mode()
+        flow.advance("recipient")
+    elif flow.stage == "recipient" and action == "recipient":
         chosen = next((c for c in flow.candidates if c.key == fields.get("key")), None)
         if chosen is None:
             raise ValueError("표시된 주소록에서 수신자를 선택해 주세요.")
@@ -244,6 +250,9 @@ def mail_request(path, fields, environ, account, workspace, identity, templates)
             flow.calendar_oauth_state = ""
         elif fields.get("rev") != flow.rev:
             return view("409 Conflict", "이미 처리했거나 다른 탭에서 바뀐 초안이에요. 현재 내용을 확인해 주세요.")
+        if fields.get("action") == "cancel_draft" and flow.stage in {"clarify", "recipient", "purpose", "draft"}:
+            workspace.mail = None
+            return "303 See Other", [("Location", "/")], ""
         if flow.stage == "clarify":
             if fields.get("action") == "dismiss_request":
                 workspace.mail = None

@@ -153,5 +153,6 @@
       });
     }
   </script>
+  {% if server_voice %}<script>{% include "command_recorder.js" %}</script>{% endif %}
   <script>{% include "meeting_voice.js" %}</script>
 {% endblock %}

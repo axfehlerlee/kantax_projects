@@ -1,0 +1,13 @@
+{% set subject = 'Demande de réunion concernant l’expédition' if purpose == "time" else 'Articles supplémentaires pour l’expédition' %}
+{% macro body() -%}
+Bonjour {{ contact.name }},
+
+{% if purpose == "time" %}je souhaiterais convenir d’une réunion afin de discuter de l’expédition.{% else %}je souhaiterais discuter de l’ajout d’articles à l’expédition lors de notre réunion.
+{% if cargo %}Pourriez-vous confirmer si les articles suivants peuvent être inclus ?
+{{ cargo }}{% else %}Pourriez-vous nous préciser les articles et les quantités supplémentaires souhaités ?{% endif %}{% endif %}
+{% if slot %}Seriez-vous disponible au créneau suivant : {{ slot }} ?{% elif purpose == "time" %}Pourriez-vous nous proposer quelques dates et horaires qui vous conviendraient ?{% endif %}
+
+Je vous remercie pour votre aide.
+Cordialement,
+L’équipe expédition
+{%- endmacro %}

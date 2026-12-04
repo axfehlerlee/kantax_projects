@@ -17,7 +17,9 @@
     ],
     "country": "JP",
     "nationality": "JP",
-    "ja_name": "佐藤 優希"
+    "ja_name": "佐藤 優希",
+    "given_name": "유키",
+    "family_name": "사토"
   },
   {
     "name": "Yuki Sato",
@@ -38,7 +40,9 @@
     ],
     "country": "JP",
     "nationality": "JP",
-    "ja_name": "佐藤 由紀"
+    "ja_name": "佐藤 由紀",
+    "given_name": "유키",
+    "family_name": "사토"
   },
   {
     "name": "한서윤",
@@ -54,7 +58,9 @@
       "솔빛"
     ],
     "country": "KR",
-    "nationality": "KR"
+    "nationality": "KR",
+    "given_name": "서윤",
+    "family_name": "한"
   },
   {
     "name": "류도현",
@@ -70,7 +76,9 @@
       "노을"
     ],
     "country": "KR",
-    "nationality": "KR"
+    "nationality": "KR",
+    "given_name": "도현",
+    "family_name": "류"
   },
   {
     "name": "Avery Brooks",
@@ -85,7 +93,9 @@
       "노스키"
     ],
     "country": "US",
-    "nationality": "US"
+    "nationality": "US",
+    "given_name": "Avery",
+    "family_name": "Brooks"
   },
   {
     "name": "Morgan Reed",
@@ -100,7 +110,9 @@
       "시더피어"
     ],
     "country": "US",
-    "nationality": "US"
+    "nationality": "US",
+    "given_name": "Morgan",
+    "family_name": "Reed"
   },
   {
     "name": "Lena Müller",
@@ -117,7 +129,9 @@
       "비르켄카이"
     ],
     "country": "DE",
-    "nationality": "DE"
+    "nationality": "DE",
+    "given_name": "Lena",
+    "family_name": "Müller"
   },
   {
     "name": "Felix Weber",
@@ -132,7 +146,9 @@
       "키젤브뤼케"
     ],
     "country": "DE",
-    "nationality": "DE"
+    "nationality": "DE",
+    "given_name": "Felix",
+    "family_name": "Weber"
   },
   {
     "name": "Camille Moreau",
@@ -147,7 +163,9 @@
       "리브클레르"
     ],
     "country": "FR",
-    "nationality": "FR"
+    "nationality": "FR",
+    "given_name": "Camille",
+    "family_name": "Moreau"
   },
   {
     "name": "Émile Laurent",
@@ -163,7 +181,9 @@
       "케블뢰"
     ],
     "country": "FR",
-    "nationality": "FR"
+    "nationality": "FR",
+    "given_name": "Émile",
+    "family_name": "Laurent"
   },
   {
     "name": "Lucía Vega",
@@ -179,7 +199,9 @@
       "브리사아술"
     ],
     "country": "ES",
-    "nationality": "ES"
+    "nationality": "ES",
+    "given_name": "Lucía",
+    "family_name": "Vega"
   },
   {
     "name": "Mateo Ríos",
@@ -195,6 +217,8 @@
       "푸에르토룸브레"
     ],
     "country": "ES",
-    "nationality": "ES"
+    "nationality": "ES",
+    "given_name": "Mateo",
+    "family_name": "Ríos"
   }
 ]

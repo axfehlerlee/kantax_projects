@@ -103,7 +103,7 @@ def meeting_page(
 ):
     return templates.get_template("meeting.html").render(
         account=account, google_configured=identity.configured, editor_page=not _editor_demo_mode(),
-        contacts=contacts,
+        contacts=contacts, server_voice=bool(owner_email()) and not demo_mode() and is_owner(account),
         values=values,
         dialog=dialog,
         times=times or {},

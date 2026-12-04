@@ -1,0 +1,13 @@
+{% set subject = 'Besprechungsanfrage zur Warensendung' if purpose == "time" else 'Zusätzliche Artikel für die Warensendung' %}
+{% macro body() -%}
+Guten Tag {{ contact.name }},
+
+{% if purpose == "time" %}ich würde gerne einen Termin vereinbaren, um die Warensendung mit Ihnen zu besprechen.{% else %}bei unserem Termin würde ich gerne die Aufnahme zusätzlicher Artikel in die Warensendung besprechen.
+{% if cargo %}Könnten Sie bitte bestätigen, ob die folgenden Artikel aufgenommen werden können?
+{{ cargo }}{% else %}Könnten Sie uns bitte die gewünschten zusätzlichen Artikel und Mengen mitteilen?{% endif %}{% endif %}
+{% if slot %}Würde Ihnen der Termin am {{ slot }} passen?{% elif purpose == "time" %}Könnten Sie uns bitte einige mögliche Termine und Uhrzeiten nennen?{% endif %}
+
+Vielen Dank für Ihre Unterstützung.
+Mit freundlichen Grüßen
+Versandteam
+{%- endmacro %}
