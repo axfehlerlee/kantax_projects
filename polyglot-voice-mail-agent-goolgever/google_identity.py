@@ -85,6 +85,15 @@ class _Session:
     pending: _Flow | None = None
 
 
+def owner_email():
+    return os.environ.get("VOICE_MAIL_OWNER_EMAIL", "").strip().casefold()
+
+
+def is_owner(account):
+    owner = owner_email()
+    return bool(owner and account.authenticated and account.email.casefold() == owner)
+
+
 def _valid_origin(uri):
     try:
         url = urlsplit(uri)
@@ -318,6 +327,9 @@ class GoogleIdentity:
                 not isinstance(subject, str) or not subject or len(subject) > 255 or
                 claims.get("email_verified") is not True or not isinstance(email, str) or not email):
             raise IdentityError("400 Bad Request", "Google 계정 정보를 확인할 수 없어요. 다시 로그인해 주세요.")
+        owner = owner_email()
+        if owner and email.casefold() != owner:
+            raise IdentityError("403 Forbidden", "이 대시보드에 등록된 Google 계정으로 로그인해 주세요.")
 
         with self._lock:
             now = monotonic()

@@ -1,130 +1,145 @@
-# Polyglot Voice Mail Agent · Google 연동판
+# Polyglot Voice Mail Agent · Google 버전
 
-한국어로 선적 미팅을 요청하면 주소록에서 수신자를 고르고 메일 초안을 작성할 수 있습니다. 초안을 확인한 뒤 Gmail로 보내고, 원하면 같은 계정의 Google 캘린더에 미팅을 저장합니다. 수신 국가가 일본이면 영문 본문에 일본어 경어 본문을 덧붙입니다.
+짧은 한국어 요청으로 수신자를 고르고 메일 초안을 작성하는 업무 대시보드입니다. 내용을 확인한 뒤 Gmail로 보내고, 원하면 같은 Google 계정의 기본 캘린더에 일정을 추가합니다.
 
-## 먼저 연습 모드로 실행하기
+[대시보드 열기](https://polyglot-voice-mail.fastapicloud.dev/) · [기본 워크플로 버전](../polyglot-voice-mail-agent/README.md)
 
-연습 모드에서는 예시 주소록을 사용하고 메일 발송과 일정 저장을 화면에서 체험합니다. Google 계정, API 키, 데이터베이스 없이 시작할 수 있습니다.
+배포된 대시보드는 서버에 등록한 Google 계정으로 로그인해야 사용할 수 있습니다. 다른 계정으로 실행하려면 아래 설정을 사용해 별도로 구동하세요.
 
-1. 저장소를 내려받고 최상위 폴더에서 터미널을 엽니다. `uv`가 없다면 먼저 설치하세요. [uv 설치 안내](https://docs.astral.sh/uv/getting-started/installation/)
-2. 아래 명령으로 Google 버전 폴더에 들어가 Python 3.14와 필요한 패키지를 설치합니다.
+## 사용 흐름
 
-   ```sh
-   cd polyglot-voice-mail-agent-goolgever
-   uv python install 3.14
-   uv sync --locked
-   ```
+마이크를 누르고 말한 뒤 잠시 멈추면 다음 화면으로 넘어갑니다. 마이크를 다시 눌러 녹음을 끝낼 수도 있습니다. 직접 입력과 화면 버튼도 사용할 수 있습니다.
 
-3. 같은 폴더에서 대시보드를 실행합니다.
-
-   **macOS · Linux**
-
-   ```sh
-   VOICE_MAIL_MODE=demo uv run --locked python web_preview.py
-   ```
-
-   **Windows PowerShell**
-
-   ```powershell
-   $env:VOICE_MAIL_MODE = "demo"
-   uv run --locked python web_preview.py
-   ```
-
-4. 브라우저에서 대시보드를 열고 **연습 모드 · 모의 발송 및 저장**이 보이는지 확인합니다. 터미널을 열어 둔 채 사용하고, 종료할 때는 `Ctrl+C`를 누르세요. [로컬 대시보드 열기](http://127.0.0.1:8000/)
-
-## 마이크로 메일 한 통 보내기
-
-[![대시보드 마이크를 사용하는 23초 시연](media/dashboard-voice-preview.jpg)](media/dashboard-voice-demo.mp4)
-
-[23초 시연 영상 보기](media/dashboard-voice-demo.mp4) · 연습 모드에서 합성 음성을 인식하고, 인식된 단어를 고쳐 메일과 일정을 만드는 예시입니다.
-
-대시보드의 마이크를 누르고 브라우저의 마이크 사용을 허용하세요. **듣고 있어요**가 보이면 말할 차례입니다. 첫 요청은 글로 입력할 수 있고, 이후 선택과 저장도 화면의 버튼으로 진행할 수 있습니다. 발송·저장 명령이 확정되지 않았다는 안내가 뜨면 다시 말하거나 해당 버튼을 누르세요.
-
-| 현재 화면 | 이렇게 말해 보세요 | 다음 동작 |
+| 화면 | 짧은 요청 예시 | 결과 |
 | --- | --- | --- |
-| 업무 대시보드 | “사토 유키에게 선적 미팅 메일 써 줘” | 새 메일 창에 주소록 후보가 표시됩니다. |
-| 수신자 선택 | “두 번째” | 목록의 두 번째 수신자를 선택합니다. 회사·직함·이메일을 먼저 확인하세요. |
-| 미팅 용건 | “추가 선적 물품” 또는 “약속 시간” | 선택한 용건에 맞는 제목과 본문이 열립니다. |
-| 메일 초안 | “보내줘” | 화면에 보이는 제목과 본문으로 발송하고 “일정표에도 넣을까요?”라고 묻습니다. |
-| 일정 추가 질문 | “응” 또는 “일정표에 넣어줘” | 새 일정 화면이 열립니다. “아니요”라고 하면 메일 발송으로 마칩니다. |
-| 새 일정 | “3월 18일 오전 10시, 45분” | 선택한 시간대를 기준으로 시작 시각은 10시, 소요 시간은 45분으로 입력됩니다. |
-| 입력 내용 확인 | “저장해줘” | 확인한 날짜와 시간으로 일정을 저장합니다. |
+| 대시보드 | “사토상에게 메일”, “사토상에게 선적 관련 메일을 보내줘” | 주소록의 회사·직함·이메일로 수신자 확인 |
+| 대시보드 | “주소록 보여줘” 또는 **주소록에서 선택** | 전체 주소록 표시 |
+| 수신자 선택 | “두 번째”, “호시 물류” | 해당 후보 선택 |
+| 용건 선택 | “약속 시간”, “물건을 조금 더 실어 줘” | 일정 조율 또는 추가 선적 양식으로 초안 작성 |
+| 메일 초안 | “보내줘”, “이대로 발송해 주세요” | 현재 초안 발송 후 일정 추가 질문 |
+| 일정 추가 | “응”, “달력에도 넣어 주세요” | 새 일정 화면 표시 |
+| 일정 입력 | “내일” → “오후 두 시 반” → “한 시간” | 날짜·시작 시각·소요 시간을 나눠 입력 |
+| 일정 확인 | “이대로 등록해 주세요” | 표시된 내용으로 저장 |
 
-품목이나 시간이 정해졌다면 용건을 고르기 전에 **정해진 시간이나 품목 입력**을 펼치세요. 품목명은 입력한 표기 그대로 본문에 들어갑니다. 제목과 본문은 발송 전에 수정할 수 있습니다. 일정에서 연도를 생략하면 선택한 시간대의 올해로 입력됩니다.
+첫 요청에 모든 정보를 담을 필요가 없습니다. “사토상”처럼 이름만 말해 시작할 수 있고, 동명이인은 다음 화면에서 구분합니다. 작성 의도가 불확실하면 먼저 작성 여부를 확인합니다. 주소록에서 찾지 못한 이름은 전체 목록에서 직접 선택합니다.
 
-## 실제 Gmail로 보내고 캘린더에 저장하기
+인식하는 표현은 현재 화면에 따라 달라집니다. 아직 대응하지 못하는 표현은 화면 안내와 버튼으로 이어갈 수 있습니다. 일정의 시각 기준은 서울 또는 도쿄 중 선택하며, 연도를 생략한 날짜는 선택한 시간대의 올해로 입력합니다. “내일”과 “모레”도 그 시간대를 기준으로 계산합니다.
 
-Google에서 발신 계정을 고르고, 앱이 그 계정으로 메일을 보내거나 일정을 저장하도록 허용하는 방식입니다. 이미 설정된 `.env`와 주소록이 있다면 3단계부터 진행하세요.
+## 메일과 일정
 
-### 1. Google Cloud에서 연결 준비
+- **초안** — 일정 조율·추가 선적 양식을 제공합니다. 제목과 본문은 발송 전에 수정할 수 있습니다. 일본 소재 연락처에는 영문과 일본어 경어 본문을 함께 작성합니다. 다른 국가의 초안은 영문입니다.
+- **품목** — **정해진 시간이나 품목 입력**에서 입력합니다. 품목 표기는 입력한 그대로 본문에 들어갑니다.
+- **발송** — 수신자와 초안 확인 후 발송 버튼 또는 명시적인 발송 명령으로 진행합니다. 처음이면 Gmail 연결을 요청합니다.
+- **일정** — 발송 후 일정 추가에 동의하면 새 일정을 작성합니다. 기본 캘린더에 저장하며 이 흐름에서는 참석자 초대 알림을 보내지 않습니다.
+- **미팅 편집기** — `/meeting`에서 서울·도쿄 시각 비교와 참석자 초대 선택을 사용할 수 있습니다.
 
-- 한 Google Cloud 프로젝트에서 **Gmail API**와 **Google Calendar API**를 사용 설정합니다. [Google API 사용 설정](https://developers.google.com/workspace/guides/enable-apis)
-- OAuth 동의 화면을 구성합니다. 외부 사용자용 앱을 테스트 상태로 운영한다면 사용할 Google 계정을 테스트 사용자에 추가하세요. [동의 화면 설정](https://developers.google.com/workspace/guides/configure-oauth-consent)
-- **웹 애플리케이션** 유형의 OAuth 클라이언트를 만들고 승인된 리디렉션 URI에 `http://127.0.0.1:8000/auth/google/callback`을 등록합니다. 발급된 클라이언트 ID와 보안 비밀번호를 다음 단계에서 사용합니다. [OAuth 클라이언트 만들기](https://developers.google.com/workspace/guides/create-credentials)
+## 6개국 연습 주소록
 
-### 2. 주소록과 설정 파일 준비
+[sample_contacts.json](sample_contacts.json)에 한국·일본·미국·독일·프랑스·스페인 국적의 합성 연락처를 두 명씩 제공합니다. 이름·회사·직함·이메일·호칭 별칭이 포함되며, 일본의 사토 유키 두 명은 회사로 구분합니다.
 
-실제 주소록은 저장소 밖의 `contacts.json`에 UTF-8로 저장합니다. 아래는 형식 예시입니다. 실제 발송할 때는 받을 수 있는 이메일 주소와 수신자의 정보로 바꾸세요.
+| 국적 | 합성 인물 |
+| --- | --- |
+| 한국 | 한서윤, 류도현 |
+| 일본 | Yuki Sato · Aoba Trading, Yuki Sato · Hoshi Logistics |
+| 미국 | Avery Brooks, Morgan Reed |
+| 독일 | Lena Müller, Felix Weber |
+| 프랑스 | Camille Moreau, Émile Laurent |
+| 스페인 | Lucía Vega, Mateo Ríos |
+
+연습 연락처는 화면에 표시됩니다. 선택하면 발송과 일정 저장은 모의로 처리됩니다. 실제 주소록을 연결한 서버에서도 연습 연락처를 함께 선택할 수 있습니다. 국적 표시는 합성 인물의 연습용 속성이며, 초안 언어는 연락처의 `country`를 기준으로 결정합니다.
+
+## 로컬에서 실행
+
+Python 3.14와 [uv](https://docs.astral.sh/uv/getting-started/installation/)를 준비합니다.
+
+```sh
+cd polyglot-voice-mail-agent-goolgever
+uv python install 3.14
+uv sync --locked
+VOICE_MAIL_MODE=demo uv run --locked python web_preview.py
+```
+
+Windows PowerShell에서는 마지막 명령 대신 아래를 실행합니다.
+
+```powershell
+$env:VOICE_MAIL_MODE = "demo"
+uv run --locked python web_preview.py
+```
+
+[로컬 대시보드](http://127.0.0.1:8000/)를 열면 연습 모드로 사용할 수 있습니다. 서버 종료는 `Ctrl+C`입니다. 연습 모드는 브라우저의 한국어 음성 인식 지원이 필요하며 직접 입력도 가능합니다.
+
+## 실제 계정과 OpenAI 음성 인식 연결
+
+Google Cloud에서 Gmail API와 Google Calendar API를 사용 설정하고 OAuth 동의 화면과 **웹 애플리케이션** 클라이언트를 만듭니다. 테스트 상태의 OAuth 앱은 사용할 Google 계정을 테스트 사용자로 등록해야 합니다. 리디렉션 URI는 실행 주소의 `/auth/google/callback`으로 등록합니다. [Google OAuth 설정](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+폴더의 로컬 `.env` 또는 호스팅 서비스의 비공개 설정에 다음 항목을 준비합니다.
+
+```dotenv
+VOICE_MAIL_MODE=live
+VOICE_MAIL_OWNER_EMAIL=owner@example.invalid
+OPENAI_API_KEY=replace_with_your_key
+GOOGLE_CLIENT_ID=replace_with_your_client_id
+GOOGLE_CLIENT_SECRET=replace_with_your_client_secret
+GOOGLE_REDIRECT_URI=http://127.0.0.1:8000/auth/google/callback
+```
+
+`VOICE_MAIL_OWNER_EMAIL`을 로그인할 본인 계정으로 바꾸세요. API 키는 `gpt-transcribe`를 사용할 수 있는 프로젝트에서 발급합니다. 모델 권한과 키의 오디오 요청 권한을 확인하세요. 설정을 호스팅에 저장한 뒤에는 재배포해야 적용됩니다.
+
+실제 주소록은 저장소 밖의 UTF-8 JSON 파일로 관리하고 `VOICE_MAIL_CONTACTS_FILE`에 경로를 지정합니다. 호스팅에서는 동일한 JSON 배열을 비공개 설정 `VOICE_MAIL_CONTACTS_JSON`으로 넣을 수 있습니다.
 
 ```json
 [
   {
-    "name": "Yuki Sato",
-    "company": "Aoba Trading",
-    "title": "무역 담당",
-    "email": "sato@example.com",
-    "aliases": ["사토 유키"],
-    "country": "JP",
-    "ja_name": "佐藤 由紀"
+    "name": "Alex Example",
+    "company": "Example Company",
+    "title": "Shipping coordinator",
+    "email": "alex@example.invalid",
+    "aliases": ["알렉스"],
+    "company_aliases": ["예시 회사"],
+    "country": "US"
   }
 ]
 ```
 
-`name`, `company`, `title`, `email`은 필수입니다. 한국어로 부를 이름은 `aliases`에, 회사 별칭은 `company_aliases`에 목록으로 적을 수 있습니다. `country`를 `JP`로 설정하면 일본어 본문도 생성되며, `ja_name`은 그 본문에서 사용할 수신자 이름입니다.
+위 주소는 형식 예시입니다. 실제 주소록에는 수신자의 정보를 넣으세요. `name`, `company`, `title`, `email`은 필수이고 별칭은 목록입니다. `country`는 국가 코드이며, 일본 수신자는 `ja_name`도 지정할 수 있습니다. `.env`와 실제 주소록은 Git에 포함하지 않습니다.
 
-Google 버전 폴더의 `.env`에 다음 값을 설정합니다. 기존 파일이 있으면 해당 항목만 추가하거나 수정하세요.
-
-```dotenv
-VOICE_MAIL_MODE=live
-GOOGLE_CLIENT_ID=발급받은_클라이언트_ID
-GOOGLE_CLIENT_SECRET=발급받은_클라이언트_보안_비밀번호
-GOOGLE_REDIRECT_URI=http://127.0.0.1:8000/auth/google/callback
-VOICE_MAIL_CONTACTS_FILE=~/.config/polyglot-mail/contacts.json
-```
-
-`VOICE_MAIL_CONTACTS_FILE`에는 앞에서 저장한 주소록의 실제 경로를 넣으세요. `.env`와 실제 주소록은 로컬에서 관리합니다.
-
-### 3. 발신 계정 선택과 결과 확인
-
-연습 서버를 `Ctrl+C`로 종료하고 **새 터미널**을 Google 버전 폴더에서 엽니다. 기존 환경 파일을 다른 곳에 보관한다면 아래 명령의 `.env` 자리에 그 경로를 넣으세요.
+로컬 실행은 다음과 같습니다.
 
 ```sh
 uv run --locked --env-file .env python web_preview.py
 ```
 
-1. **실제 발송 · 연결한 Google 계정 사용** 표시를 확인합니다. **Gmail 연결**을 눌러 발신 계정을 선택하고 메일 보내기 권한을 허용합니다. [로컬 대시보드 열기](http://127.0.0.1:8000/)
-2. 수신자와 초안을 확인하고 **보내기**를 누르거나 “보내줘”라고 말합니다. 발송한 메일은 선택한 계정의 Gmail **보낸편지함**에서 확인할 수 있습니다.
-3. 일정 추가에 동의하고 날짜·시간대·소요 시간을 확인한 뒤 저장합니다. 처음이면 **Google 캘린더 연결 후 일정 저장**에서 발신 계정으로 권한을 허용하세요. 일정은 그 계정의 **기본 캘린더**에 메일 제목으로 등록됩니다.
+## HTTPS 서버 배포
 
-## 다른 실행 방법
+서버의 `GOOGLE_REDIRECT_URI`와 Google에 등록한 URI를 배포한 HTTPS 주소의 `/auth/google/callback`으로 맞춥니다. 위 비공개 설정을 등록하고 다음 진입점으로 실행합니다.
 
-- **참석자에게 캘린더 초대도 보내기** — 대시보드의 **미팅 편집기 열기**에서 서울·도쿄의 시간을 비교하고, 개인 일정 저장 또는 참석자 초대를 선택할 수 있습니다. [미팅 편집기](http://127.0.0.1:8000/meeting)
-- **녹음 파일에서 초안 만들기** — WAV·MP3·M4A 파일을 Gemini로 분석하려면 `.env`에 `GOOGLE_API_KEY`를 설정합니다. 예를 들어 파일을 `uploads/sample.wav`에 두고 `uv run --locked --env-file .env python run_voice_mail.py uploads/sample.wav`를 실행합니다. 이 경로에서는 승인한 메일의 발송을 모의 처리합니다.
-- **작업 이력과 승인 API 사용하기** — PostgreSQL 데이터베이스를 준비하고 `.env`에 접속 주소 `VOICE_MAIL_DATABASE_URL`을 추가합니다. 아래 명령은 대시보드와 API를 함께 실행합니다. 녹음 분석, Slack 승인 링크, 이전 초안에서 다시 시작하는 방법은 기본판 문서에서 확인할 수 있습니다. [운영 API](../polyglot-voice-mail-agent/README.md#다른-프로그램에서-메일-작업-시작하기) · [이전 초안에서 재실행](../polyglot-voice-mail-agent/README.md#과거-초안-수정과-재실행) · [Slack 승인 링크](../polyglot-voice-mail-agent/README.md#slack에서-초안-승인하기)
+```sh
+uv run --locked --env-file .env uvicorn cloud_dashboard:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log
+```
 
-  ```sh
-  uv run --locked --env-file .env uvicorn api:app --host 127.0.0.1 --port 8001 --no-access-log
-  ```
+호스팅에서 환경변수를 직접 제공하면 `--env-file .env`를 생략합니다. 포트는 호스팅의 요구에 맞게 지정합니다. 세션과 작성 중인 초안은 메모리에 있으므로 프로세스와 인스턴스는 하나씩 사용합니다. 재시작·재배포 후에는 다시 로그인해야 하며 작성 중인 초안은 복구되지 않습니다. 상태 확인 경로는 `/health`입니다.
 
-  [API와 함께 실행한 대시보드](http://127.0.0.1:8001/) · [API 문서](http://127.0.0.1:8001/docs)
+HTTPS 실제 계정 화면은 브라우저에서 짧게 녹음한 뒤 서버가 OpenAI의 `gpt-transcribe`로 한국어를 받아씁니다. 앱은 받아쓴 문장과 현재 화면을 바탕으로 다음 동작을 선택합니다. 음성 사용료는 연결한 OpenAI 프로젝트에 청구됩니다. [OpenAI 음성 인식](https://developers.openai.com/api/docs/guides/speech-to-text)
 
-  로컬 연습 모드에서는 대시보드의 **녹음 파일로 메일 작성**에서 파일을 올려 분석할 수도 있습니다. [녹음 화면 실행 조건](../polyglot-voice-mail-agent/README.md#내-컴퓨터에서-앱-열기)
+## 다른 진입점
 
-## 실행 중 막힐 때
+- **녹음 파일 분석** — `GOOGLE_API_KEY`를 설정한 뒤 `uv run --locked --env-file .env python run_voice_mail.py uploads/sample.wav`로 Gemini 분석과 승인 후 모의 발송 흐름을 실행합니다.
+- **작업·승인 API** — `VOICE_MAIL_DATABASE_URL`에 PostgreSQL 접속 주소를 설정하고 `uv run --locked --env-file .env uvicorn api:app --port 8001 --no-access-log`로 실행합니다. [기본 워크플로 실행 안내](../polyglot-voice-mail-agent/README.md)
+- **시연 영상** — [23초 연습 모드 영상](media/dashboard-voice-demo.mp4)은 이전 화면에서 합성 음성으로 작동을 시연합니다. 현재 화면의 음성 입력은 위 설명을 기준으로 사용하세요.
 
-| 화면이나 메시지 | 확인할 곳 |
+## 문제 해결
+
+| 증상 | 확인할 항목 |
 | --- | --- |
-| 마이크가 보이지 않거나 짧은 응답을 놓침 | Chrome에서 대시보드의 마이크 권한을 확인하세요. **한국어 음성 인식 설치** 버튼이 보이면 누르세요. “응”은 “일정표에 넣어줘”로도 말할 수 있습니다. |
-| `Address already in use` | 같은 포트에서 실행 중인 대시보드가 있다면 그 화면을 사용하세요. 모드를 바꿀 때는 기존 서버를 실행한 터미널에서 `Ctrl+C`로 종료한 뒤 다시 실행하세요. |
-| Google 로그인에서 `redirect_uri_mismatch` | Google에 등록한 리디렉션 URI와 `GOOGLE_REDIRECT_URI`가 경로까지 정확히 같은지 확인하세요. 대시보드도 그 주소의 호스트와 포트로 여세요. |
-| 발송 결과를 확인하라는 안내 | 같은 계정의 보낸편지함에서 수신자와 제목을 먼저 확인하세요. 서버를 다시 시작했거나 연결이 만료됐다면 대시보드에서 Google 계정을 다시 연결하세요. |
+| 로그인 후 접근 거절 | 로그인 계정과 `VOICE_MAIL_OWNER_EMAIL` 일치 여부 |
+| Google의 `redirect_uri_mismatch` | 승인된 URI, `GOOGLE_REDIRECT_URI`, 브라우저 접속 주소의 호스트·포트·경로 |
+| 마이크 열기 실패 | 브라우저와 운영체제의 마이크 권한, 입력 장치, HTTPS 연결 |
+| OpenAI 사용 권한 안내 | 서버 키의 소속 프로젝트, `gpt-transcribe` 허용, 오디오 요청 권한, 변경 후 재배포 |
+| OpenAI 사용 한도 안내 | 프로젝트 잔액과 요청 한도 |
+| 이름을 못 찾음 | 한국어 별칭과 회사명 확인 또는 **주소록에서 선택** 사용 |
+| 발송 결과 확인 안내 | 같은 계정의 Gmail 보낸편지함에서 수신자와 제목 확인 |
+| 서버 재시작 후 로그인 화면 | 다시 로그인하고 새 초안 작성 |
+
+## 검증 범위
+
+한국어 실제 마이크 입력의 운영 서버 받아쓰기 성공과 짧은 사토 호칭의 주소록 후보 전환을 확인했습니다. 합성 주소록 12명은 운영 화면에서도 확인했습니다. 표현별 화면 전환, 나눠 말하는 일정 입력, 발송·저장 호출은 합성 음성과 모의 외부 응답으로 검사했습니다. 새 표현 전체의 실제 발음·기기별 인식률과 실제 Gmail·Calendar 연동 결과는 별도 확인이 필요합니다.

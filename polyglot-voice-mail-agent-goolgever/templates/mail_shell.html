@@ -96,11 +96,12 @@
     <form method="post" action="/auth/google/logout"><input type="hidden" name="csrf" value="{{ account.csrf }}"><button class="link-button" type="submit">로그아웃</button></form>
   </div>{% endif %}
 </div></nav>
-<main data-mail-stage="{% block stage %}{% endblock %}">
+<main data-mail-stage="{% block stage %}{% endblock %}"{% if server_voice and not locked %} data-voice-url="/mail/transcribe"{% endif %}>
   {% block heading %}{% endblock %}
   {% if notice %}<p class="alert" role="alert">{{ notice }}</p>{% endif %}
   {% block content %}{% endblock %}
 </main>
+{% if server_voice and not locked %}<script>{% include 'command_recorder.js' %}</script>{% endif %}
 <script>{% include 'mail_voice.js' %}</script>
 </body>
 </html>

@@ -10,19 +10,21 @@
       if (!raw) return false;
       const saved = JSON.parse(raw);
       const age = Date.now() - saved.at;
-      return saved.stage === stage && age >= 0 && age < 45000;
+      return (saved.stage === stage || (saved.stage === "recipient" && stage === "clarify")) && age >= 0 && age < 45000;
     } catch { return false; }
   }
   const resume = takeNextTurn();
   if (!mic || !status) return;
 
+  const voiceUrl = document.querySelector("main").dataset.voiceUrl;
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition || !window.isSecureContext) {
-    if (stage === "dashboard") status.textContent = "이 브라우저에서는 요청을 직접 입력해 주세요.";
+  const supported = voiceUrl ? navigator.mediaDevices?.getUserMedia && window.MediaRecorder : Recognition;
+  if (!supported || !window.isSecureContext) {
+    status.textContent = "마이크를 사용하려면 HTTPS 주소를 Chrome이나 Safari에서 열어 주세요.";
     return;
   }
   let localKoreanAvailable = false;
-  if (typeof Recognition.available === "function") {
+  if (!voiceUrl && typeof Recognition.available === "function") {
     Promise.resolve().then(() => Recognition.available({langs: ["ko-KR"], processLocally: true}))
       .then(state => {
         localKoreanAvailable = state === "available";
@@ -47,11 +49,12 @@
   }
   const micLabel = mic.getAttribute("aria-label");
   const tips = {
-    dashboard: "받는 사람과 용건을 말해 주세요.",
-    recipient: "회사 이름이나 후보 번호를 말해 주세요.",
+    clarify: "메일로 작성하려면 네, 취소하려면 아니요라고 말해 주세요.",
+    dashboard: "받는 사람부터 말해 주세요.",
+    recipient: "“두 번째” 또는 회사 이름을 말해 주세요.",
     purpose: "약속 시간 또는 추가 선적 물품이라고 말해 주세요.",
     draft: "보내려면 ‘보내 줘’라고 말해 주세요.",
-    calendar: "날짜, 시작 시각, 소요 시간을 말하거나 내용을 확인한 뒤 저장해줘라고 말해 주세요.",
+    calendar: "날짜, 시각, 소요 시간 중 하나만 말해도 돼요.",
     sent: "일정을 추가하려면 ‘응’ 또는 ‘그래’, 마치려면 ‘아니’라고 말해 주세요."
   };
   let active;
@@ -86,10 +89,15 @@
     return true;
   }
   const compact = value => value.normalize("NFKC").toLowerCase().replace(/[\s.,!?。]+/gu, "");
-  const purposeWords = words => words === "추가선정물품" ? "추가선적물품" : words;
+  const purposeWords = words => words.replace("추가선정물품", "추가선적물품");
   function matchContact(words) {
     const options = [...document.querySelectorAll("[data-contact]")];
-    const choice = words.replace(/(?:에게|한테|께|으로|로)?(?:보내줘요?|보내주세요|선택해줘요?|선택해주세요|해줘)$/u, "");
+    if (/말고|취소|말아|지마|아니|않/u.test(words)) return null;
+    const cleaned = words.replace(/^(?:그럼|그러면|음|저기)/u,"")
+      .replace(/(?:사람|분|후보|연락처)(?:이요|이야|입니다|으로|로)?(?:골라줘|선택해줘|부탁해요?|할게요?|해주세요)?$/u,"")
+      .replace(/(?:분|사람)?(?:으로|로)(?:골라줘|할게요?|하자|부탁해요?|해주세요)$/u,"")
+      .replace(/(?:걸로|걸루)(?:해줘|할게요?)?$/u,"");
+    const choice = cleaned.replace(/(?:에게|한테|께|으로|로)?(?:보내줘요?|보내주세요|선택해줘요?|선택해주세요|해줘)$/u, "");
     const ordinal = choice.match(/^(?:(\d+|일|이|삼|사|오)(?:번째|번)|((?:다섯|첫|한|두|세|네)번째|첫째|둘째|셋째|넷째|다섯째))(.*)$/u);
     if (ordinal) {
       const ordinals = {첫번째:1, 한번째:1, 첫째:1, 두번째:2, 둘째:2, 세번째:3, 셋째:3, 네번째:4, 넷째:4, 다섯번째:5, 다섯째:5};
@@ -98,7 +106,7 @@
         : ordinals[ordinal[2]];
       const option = options[number - 1];
       if (!option) return null;
-      const name = ordinal[3].replace(/(?:이요|요|으로|로)$/u, "").replace(/(?:상|씨|님|さん|様)$/u, "");
+      const name = ordinal[3].replace(/(?:이요|이야|예요|요|번으로|으로|로)$/u, "").replace(/(?:상|씨|님|さん|様)$/u, "");
       if (!name) return option;
       const names = JSON.parse(option.dataset.names).flatMap(alias => [alias, ...alias.split(/\s+/u)]);
       return names.some(alias => compact(alias) === name) ? option : null;
@@ -107,42 +115,93 @@
     const matches = options.filter(option => {
       const company = compact(option.dataset.company);
       const aliases = JSON.parse(option.dataset.aliases || "[]");
-      return [company, option.dataset.email, ...aliases].some(alias => reference === compact(alias));
+      const names = JSON.parse(option.dataset.names).filter(Boolean);
+      const bare = reference.replace(/(?:에게|한테|께)$/u,"").replace(/(?:상|씨|님)$/u,"");
+      return [company, option.dataset.email, ...aliases, ...names].some(alias => reference === compact(alias)) ||
+        names.some(name => [name,...name.split(/\s+/u)].some(part => part && bare === compact(part)));
     });
     return matches.length === 1 ? matches[0] : null;
   }
-  const sendRequest = /^(?:(?:이|작성한)?(?:이메일|메일)(?:을)?)?(?:보내|보내줘|보내줘요|보내주세요|보내세요|발송해줘|발송해주세요|발송해)$/u;
+  // 현재 초안에 대한 명시적 발송 지시
+  const sendRequest = /^(?:(?:그래|응|네|좋아|그럼|이제|바로|지금|그대로|이대로|그내용으로|이내용으로|확인했어|확인했습니다))*(?:(?:이|작성한|작성된)?(?:이메일|메일|초안)(?:을|를)?)?(?:지금|바로|그대로|이대로)?(?:보내(?:줘요?|주실래요?|주십시오|주세요|세요|자|라)?|(?:전송|발송)(?:해(?:줘요?|주세요|주실래요?|주십시오|라)?|하자|부탁(?:해요?|드립니다|드려요)))$/u;
   let awaitingRecipient = false;
+  function confirmation(words) {
+    if (/^(?:네|넵|예|응|그래|좋아|좋습니다|맞아|맞습니다|그렇게|그걸로|부탁해|진행해)(?:요|요네|해줘|해주세요|할게|부탁해)?$/u.test(words)) return "yes";
+    if (/^(?:아니|아니요|아니오|아뇨|괜찮아|됐어|취소|그만)(?:요|해줘)?$/u.test(words)) return "no";
+    return null;
+  }
   function calendarChoice(words) {
-    const yes = /^(그래|그래줘|응|네|예|좋아|추가해줘|(?:일정(?:표)?(?:에|에도)?)(?:넣어줘|추가해줘|저장해줘))$/u.test(words);
-    const no = /^(아니|아니요|아니오|괜찮아|됐어|넣지마|추가하지마)$/u.test(words);
+    const yes = confirmation(words) === "yes" || /^(그래|그래줘|응|네|예|좋아|추가해줘|(?:(?:내|구글)?(?:일정표?|달력|캘린더|스케줄)(?:에|에도)?)(?:잡아|넣어|추가해|등록해|기록해|올려|저장해)(?:줘요?|주세요|주실래요?)?)$/u.test(words);
+    const no = confirmation(words) === "no" || /^(아니|아니요|아니오|괜찮아|됐어|다음에|나중에|메일만|건너뛰어|넣지마|추가하지마)$/u.test(words);
     if (!yes && !no) return null;
     return document.querySelector(`button[value="calendar_${yes ? "yes" : "no"}"]`);
   }
-  const saveSchedule = /^(?:(?:이)?일정(?:을)?)?저장(?:해줘요?|해주세요)$/u;
-  function parseSchedule(words) {
-    const parts = words.match(/^(?:(\d{4})년)?(\d{1,2})월(\d{1,2})일(오전|오후)(\d{1,2}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두)시(?:(\d{1,2})분)?(?:동안|소요시간)?(\d{1,4})분(?:동안|간)?$/u);
-    if (!parts) return null;
-    const [, spokenYear, month, day, period, hourText, minutes, length] = parts;
+  const saveSchedule = /^(?:응|네|그래|좋아)?(?:이대로|그대로|지금|바로)?(?:(?:이|새)?(?:일정|약속|스케줄|달력|캘린더|일정표)(?:을|를|에|에도)?)?(?:저장|등록|추가|기록)(?:해(?:줘요?|주세요|주실래요?|주십시오)?|하자|부탁해요?|부탁드립니다)$/u;
+  function parseSchedule(transcript) {
+    const words = compact(transcript.replace(/[,，]/gu,"|"));
     const zone = document.querySelector('[name=zone]').value;
-    if (!zone || spokenYear === "0000") return null;
-    const year = spokenYear || new Intl.DateTimeFormat("en", {year:"numeric", timeZone:zone}).format(new Date());
-    const pad = value => String(Number(value)).padStart(2, "0");
-    const date = year + "-" + pad(month) + "-" + pad(day);
-    const checked = new Date(date + "T00:00:00Z");
-    const hours = ["한","두","세","네","다섯","여섯","일곱","여덟","아홉","열","열한","열두"];
-    const hour = Number(hourText) || hours.indexOf(hourText) + 1;
-    if (!Number.isFinite(+checked) || !checked.toISOString().startsWith(date) || hour < 1 || hour > 12 ||
-        Number(minutes || 0) > 59 || Number(length) < 1 || Number(length) > 1440) return null;
-    const time = pad(hour % 12 + (period === "오후" ? 12 : 0)) + ":" + pad(minutes || 0);
-    return {date, time, duration:String(Number(length))};
+    if (!zone) return null;
+    const parts = new Intl.DateTimeFormat("en-CA", {timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+    const today = Object.fromEntries(parts.map(p => [p.type,p.value]));
+    const pad = number => String(Number(number)).padStart(2,"0");
+    const output = {};
+    let rest = words.replace(/^(?:날짜는|시간은|시작은|소요시간은|미팅은|일정은)/u,"")
+      .replace(/(?:으로해줘|로해줘|으로부탁해|으로|예요|이에요|이요|요)$/u,"");
+    const relative = rest.match(/^(오늘|내일|모레)/u);
+    const monthDay = rest.match(/^(?:(이번|다음)달)?(\d{1,2})일/u);
+    const date = rest.match(/^(?:(\d{4})년)?(\d{1,2})월(\d{1,2})일/u);
+    if (relative) {
+      const day = new Date(Date.UTC(+today.year,+today.month-1,+today.day+{오늘:0,내일:1,모레:2}[relative[1]]));
+      output.date=day.toISOString().slice(0,10);
+      rest=rest.slice(relative[0].length);
+    } else if (date) {
+      const iso=(date[1] || today.year)+"-"+pad(date[2])+"-"+pad(date[3]);
+      const day=new Date(iso+"T00:00:00Z");
+      if (date[1]==="0000" || !Number.isFinite(+day) || !day.toISOString().startsWith(iso)) return null;
+      output.date=iso;
+      rest=rest.slice(date[0].length);
+    }
+    if (!output.date && monthDay) {
+      const first=new Date(Date.UTC(+today.year,+today.month-1+(monthDay[1]==="다음" ? 1 : 0),1));
+      const d=Number(monthDay[2]); first.setUTCDate(d);
+      if (d<1 || first.getUTCDate()!==d) return null;
+      output.date=first.toISOString().slice(0,10);
+      rest=rest.slice(monthDay[0].length);
+    }
+    rest=rest.replace(/^에/u,"").replace(/^\|/u,"");
+    const hours=["한","두","세","네","다섯","여섯","일곱","여덟","아홉","열","열한","열두"];
+    const time=rest.match(/^(오전|오후|아침|저녁|낮)?(\d{1,2}|열두|열한|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)시(?!간)/u);
+    if (time) {
+      const h=/^\d+$/u.test(time[2]) ? Number(time[2]) : hours.indexOf(time[2])+1;
+      if (h>23 || (time[1] && (h<1 || h>12)) || (!time[1] && h>=1 && h<=12)) return null;
+      const hour=time[1] ? h%12+(/오후|저녁|낮/u.test(time[1]) ? 12 : 0) : h;
+      rest=rest.slice(time[0].length);
+      let minute=0;
+      const split=rest.match(/^(\d{1,2})분(?=$|부터|에|소요|\||\d+분|한시간)/u);
+      if (rest.startsWith("반")) { minute=30; rest=rest.slice(1); }
+      else if (split) { minute=Number(split[1]); rest=rest.slice(split[0].length); }
+      if (minute>59) return null;
+      output.time=pad(hour)+":"+pad(minute);
+    }
+    rest=rest.replace(/^(?:부터|에)/u,"").replace(/^\|/u,"").replace(/^(?:동안|소요시간(?:은)?)/u,"");
+    if (rest) {
+      const length=rest.match(/^(?:(한|두|세|\d+)시간)?(?:(반)|(\d+)분)?(?:동안|간|정도|짜리)?$/u);
+      if (!length || !(length[1] || length[2] || length[3])) return null;
+      const h={한:1,두:2,세:3}[length[1]] || Number(length[1] || 0);
+      const total=h*60+(length[2] ? 30 : Number(length[3] || 0));
+      if (total<1 || total>1440) return null;
+      output.duration=String(total);
+    }
+    return Object.keys(output).length ? output : null;
   }
   function act(transcript) {
     const words = compact(transcript);
     if (stage === "dashboard") {
+      if (/^(?:주소록|연락처)(?:을|를)?(?:보여줘요?|열어줘요?|보기|목록|에서선택)?$/u.test(words))
+        return submit(document.querySelector('button[value=choose_recipient]'));
       if (sendRequest.test(words)) {
         awaitingRecipient = true;
-        const question = "선적 미팅 메일을 누구에게 쓸까요? 수신자 이름을 말해 주세요.";
+        const question = "누구에게 쓸까요?";
         status.textContent = question;
         promptThenListen(question);
         return true;
@@ -160,6 +219,11 @@
       document.getElementById("mail-start").requestSubmit();
       return true;
     }
+    if (stage === "clarify") {
+      const answer = confirmation(words);
+      if (!answer) return false;
+      return submit(document.querySelector(answer === "yes" ? 'button[value=confirm_request]' : 'button[value=dismiss_request]'));
+    }
     if (stage === "calendar") {
       if (saveSchedule.test(words)) {
         const button = document.querySelector('button[value=calendar_save],button[value=connect_calendar]');
@@ -171,17 +235,22 @@
         status.textContent = "시각의 기준에서 서울 또는 도쿄를 선택해 주세요.";
         return true;
       }
-      const fields = parseSchedule(words);
+      const fields = parseSchedule(transcript);
       if (!fields) return false;
       for (const [name, value] of Object.entries(fields)) document.querySelector(`[name="${name}"]`).value = value;
-      promptThenListen(fields.date + " " + fields.time + ", " + fields.duration + "분으로 입력했어요. 맞으면 저장해줘라고 말해 주세요.");
+      const day = document.querySelector('[name=date]').value;
+      const clock = document.querySelector('[name=time]').value;
+      const length = document.querySelector('[name=duration]').value;
+      promptThenListen(!day ? "미팅 날짜는 언제인가요?" : !clock ? "몇 시에 시작할까요?" :
+        day + " " + clock + ", " + length + "분이에요. 바꾸거나 저장해 달라고 말해 주세요.");
       return true;
     }
     if (stage === "recipient") return submit(matchContact(words));
     if (stage === "purpose") {
+      if (/말고|취소|지마|지말|않|안해/u.test(words)) return false;
       const keywords = [
-        ["time", /(?:약속시간|미팅시간|시간조율|일정조율)/u],
-        ["cargo", /(?:추가선적물품|추가선적|추가물품|선적품목)/u]
+        ["time", /(?:약속시간|미팅시간|회의시간|일정조율|시간조율|약속잡|날짜|스케줄|시간(이요|요)?$|가능한시간|시간.{0,5}(잡|맞|정|조율)|일정.{0,5}(잡|맞|정|조율)|언제.{0,8}(만나|괜찮|가능))/u],
+        ["cargo", /(?:추가.{0,6}(물품|상품|선적|품목|화물|짐)|선적품목|추가화물|(?:품목|물품|짐|추가물량)(이요|요)?$|더보낼(?:물건|품목)|(?:물건|물량|물품|상품|화물|짐|품목).{0,8}(추가|더실|더싣|더보내|더넣)|(?:더실|더싣|더넣).{0,6}(물건|물품|짐|품목)|더실을)/u]
       ];
       const matched = keywords.filter(([, pattern]) => pattern.test(purposeWords(words)));
       if (matched.length === 1) return submit(document.querySelector(`button[name=purpose][value="${matched[0][0]}"]`));
@@ -207,6 +276,36 @@
       return;
     }
     if (document.visibilityState !== "visible") return;
+    if (voiceUrl) {
+      const session = commandRecorder({
+        endpoint: voiceUrl, csrf: document.querySelector('input[name=csrf]').value,
+        onReady() {
+          following = true;
+          mic.setAttribute("aria-label", "말하기 마치기");
+          mic.title = "말하기 마치기";
+          status.textContent = "듣고 있어요. " + tips[stage] + " 말한 뒤 잠시 멈추거나 마이크를 눌러 주세요.";
+        },
+        onUpload() { status.textContent = "OpenAI에서 한국어를 받아쓰고 있어요…"; },
+        onText(transcript) {
+          if (active !== session) return;
+          reset();
+          if (document.visibilityState !== "visible") return;
+          if (!act(transcript)) status.textContent = "‘" + transcript + "’ · " + tips[stage];
+        },
+        onError(message) {
+          if (active !== session) return;
+          following = false;
+          reset();
+          status.textContent = message;
+        }
+      });
+      active = session;
+      finishListening = session.finish;
+      mic.setAttribute("aria-pressed", "true");
+      status.textContent = "마이크를 여는 중이에요…";
+      session.start();
+      return;
+    }
     const session = new Recognition();
     active = session;
     session.lang = "ko-KR";
@@ -250,7 +349,7 @@
         const completeSend = stage === "draft" && sendRequest.test(words)
           && /(?:줘요?|주세요|세요|발송해)$/u.test(words);
         const save = stage === "calendar" && saveSchedule.test(words);
-        const calendarInput = stage === "calendar" && parseSchedule(words);
+        const calendarInput = stage === "calendar" && parseSchedule(transcript);
         unconfirmedWrite = completeSend || save;
         if (dashboardRequest || calendarInput || matchesOption || unconfirmedWrite || (stage === "sent" && calendarChoice(words))) {
           if (!unconfirmedWrite) heardCandidate = transcript;
@@ -302,7 +401,7 @@
   document.addEventListener("submit", event => {
     stop();
     if (!following || !["/mail/start", "/mail/action"].includes(event.target.getAttribute("action"))) return;
-    const actions = {send:"sent", draft:"draft", recipient:"purpose", calendar_yes:"calendar"};
+    const actions = {confirm_request:"recipient", send:"sent", draft:"draft", recipient:"purpose", calendar_yes:"calendar"};
     const action = event.submitter?.name === "action" ? event.submitter.value : event.target.querySelector('input[name="action"]')?.value;
     const next = event.target.id === "mail-start" ? "recipient" : actions[action];
     if (!next) return;
@@ -317,10 +416,11 @@
   });
   function promptThenListen(question) {
     const prompts = {
+      clarify: "이 내용으로 새 메일을 작성할까요?",
       recipient: "어느 회사의 수신자에게 보낼까요?",
       purpose: "선적 미팅에서 무엇을 논의할까요? 약속 시간 또는 추가 선적 물품을 선택해 주세요.",
       draft: "메일 초안을 작성했어요. 내용을 확인한 뒤 보내 줘라고 말해 주세요.",
-      calendar: "새 일정이에요. 날짜, 시작 시각, 소요 시간을 순서대로 말해 주세요.",
+      calendar: "새 일정이에요. 날짜부터 말해 주세요.",
       sent: "일정표에도 넣을까요?"
     };
     const synth = window.speechSynthesis;

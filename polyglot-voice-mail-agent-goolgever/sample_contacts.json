@@ -1,0 +1,200 @@
+[
+  {
+    "name": "Yuki Sato",
+    "company": "Aoba Trading",
+    "title": "무역 담당",
+    "email": "yuki@aoba.example",
+    "aliases": [
+      "사토 유키",
+      "유키 사토",
+      "Sato Yuki",
+      "サトウ ユキ"
+    ],
+    "company_aliases": [
+      "아오바",
+      "아오바무역",
+      "Aoba"
+    ],
+    "country": "JP",
+    "nationality": "JP",
+    "ja_name": "佐藤 優希"
+  },
+  {
+    "name": "Yuki Sato",
+    "company": "Hoshi Logistics",
+    "title": "물류 담당",
+    "email": "sato@hoshi.example",
+    "aliases": [
+      "사토 유키",
+      "유키 사토",
+      "Sato Yuki",
+      "サトウ ユキ"
+    ],
+    "company_aliases": [
+      "호시",
+      "호시물류",
+      "호시로지스틱스",
+      "Hoshi"
+    ],
+    "country": "JP",
+    "nationality": "JP",
+    "ja_name": "佐藤 由紀"
+  },
+  {
+    "name": "한서윤",
+    "company": "솔빛무역",
+    "title": "수출 담당",
+    "email": "seoyun@solbit.example",
+    "aliases": [
+      "한 서윤",
+      "서윤",
+      "Seoyun Han"
+    ],
+    "company_aliases": [
+      "솔빛"
+    ],
+    "country": "KR",
+    "nationality": "KR"
+  },
+  {
+    "name": "류도현",
+    "company": "노을물류",
+    "title": "운송 기획자",
+    "email": "dohyeon@noeul.example",
+    "aliases": [
+      "류 도현",
+      "도현",
+      "Dohyeon Ryu"
+    ],
+    "company_aliases": [
+      "노을"
+    ],
+    "country": "KR",
+    "nationality": "KR"
+  },
+  {
+    "name": "Avery Brooks",
+    "company": "North Quay Supply",
+    "title": "구매 담당",
+    "email": "avery@northquay.example",
+    "aliases": [
+      "에이버리 브룩스",
+      "에이버리"
+    ],
+    "company_aliases": [
+      "노스키"
+    ],
+    "country": "US",
+    "nationality": "US"
+  },
+  {
+    "name": "Morgan Reed",
+    "company": "Cedar Pier Freight",
+    "title": "선적 담당",
+    "email": "morgan@cedarpier.example",
+    "aliases": [
+      "모건 리드",
+      "모건"
+    ],
+    "company_aliases": [
+      "시더피어"
+    ],
+    "country": "US",
+    "nationality": "US"
+  },
+  {
+    "name": "Lena Müller",
+    "company": "Birkenkai Handel",
+    "title": "무역 담당",
+    "email": "lena@birkenkai.example",
+    "aliases": [
+      "레나 뮐러",
+      "레나",
+      "Lena Mueller",
+      "Lena Muller"
+    ],
+    "company_aliases": [
+      "비르켄카이"
+    ],
+    "country": "DE",
+    "nationality": "DE"
+  },
+  {
+    "name": "Felix Weber",
+    "company": "Kieselbrücke Logistik",
+    "title": "운송 담당",
+    "email": "felix@kieselbruecke.example",
+    "aliases": [
+      "펠릭스 베버",
+      "펠릭스"
+    ],
+    "company_aliases": [
+      "키젤브뤼케"
+    ],
+    "country": "DE",
+    "nationality": "DE"
+  },
+  {
+    "name": "Camille Moreau",
+    "company": "Comptoir Rive Claire",
+    "title": "수출 담당",
+    "email": "camille@riveclaire.example",
+    "aliases": [
+      "카미유 모로",
+      "카미유"
+    ],
+    "company_aliases": [
+      "리브클레르"
+    ],
+    "country": "FR",
+    "nationality": "FR"
+  },
+  {
+    "name": "Émile Laurent",
+    "company": "Transit Quai Bleu",
+    "title": "물류 담당",
+    "email": "emile@quaibleu.example",
+    "aliases": [
+      "에밀 로랑",
+      "에밀",
+      "Emile Laurent"
+    ],
+    "company_aliases": [
+      "케블뢰"
+    ],
+    "country": "FR",
+    "nationality": "FR"
+  },
+  {
+    "name": "Lucía Vega",
+    "company": "Carga Brisa Azul",
+    "title": "선적 담당",
+    "email": "lucia@brisaazul.example",
+    "aliases": [
+      "루시아 베가",
+      "루시아",
+      "Lucia Vega"
+    ],
+    "company_aliases": [
+      "브리사아술"
+    ],
+    "country": "ES",
+    "nationality": "ES"
+  },
+  {
+    "name": "Mateo Ríos",
+    "company": "Puerto Lumbre",
+    "title": "구매 담당",
+    "email": "mateo@puertolumbre.example",
+    "aliases": [
+      "마테오 리오스",
+      "마테오",
+      "Mateo Rios"
+    ],
+    "company_aliases": [
+      "푸에르토룸브레"
+    ],
+    "country": "ES",
+    "nationality": "ES"
+  }
+]

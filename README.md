@@ -1,8 +1,8 @@
 # KANT AX Projects
 
-KANT AX 트랙에서 학습한 Python, 프론트엔드, 백엔드, 데이터 분석 및 AI 개발 과제를 정리한 저장소입니다.
+Python, 프론트엔드, 백엔드, 데이터 분석 및 AI 애플리케이션을 모은 저장소입니다.
 
-단순한 기능 구현을 넘어 **설계 → 구현 → 검증 → 개선** 과정을 기록합니다.
+각 프로젝트 폴더에서 기능과 실행 방법을 확인할 수 있습니다.
 
 ## Tech Stack
 
@@ -46,7 +46,7 @@ KANT AX 트랙에서 학습한 Python, 프론트엔드, 백엔드, 데이터 분
 | 프로젝트 | 기술 스택 | 주요 구현 |
 |---|---|---|
 | [Polyglot Voice Mail Agent](./polyglot-voice-mail-agent/README.md) | Python, Gemini, LangGraph, FastAPI, PostgreSQL | 음성 메모로 영문 메일 작성, 수신자 확인, 초안 보완 및 승인 후 모의 발송 |
-| [Polyglot Voice Mail Agent · Google 버전](./polyglot-voice-mail-agent-goolgever/README.md) · [시연 영상](./polyglot-voice-mail-agent-goolgever/media/dashboard-voice-demo.mp4) | Python, Google OAuth, Google Calendar API, Web Speech API | 대시보드 음성 요청으로 수신자·용건을 골라 메일 작성, Gmail 발송 후 선택한 미팅을 Google 캘린더에 저장 |
+| [Polyglot Voice Mail Agent · Google 버전](./polyglot-voice-mail-agent-goolgever/README.md) · [시연 영상](./polyglot-voice-mail-agent-goolgever/media/dashboard-voice-demo.mp4) | Python 3.14, OpenAI 음성 인식, Google OAuth, Gmail·Calendar API | 짧은 음성 요청, 6개국 합성 주소록, 수신자 확인과 메일 작성, 발송 후 일정 추가 |
 | [Enterprise RAG API](./rag-enterprise-api/) | FastAPI, LangChain, PGVector, BM25, RAGAS | 규정 챗봇·상품 추천·정량 평가 및 회귀 비교 |
 | [Board API Assignment](./board_api_assignment/) | FastAPI, Python, PostgreSQL, SQLAlchemy, JWT, Jinja2 | DDD 기반 게시판 API 및 웹 UI |
 | [Next.js Todo](./react_next_application/chapter07-2/) | Next.js, TypeScript, Supabase | 할 일 CRUD, 이메일 인증, 사용자별 RLS |

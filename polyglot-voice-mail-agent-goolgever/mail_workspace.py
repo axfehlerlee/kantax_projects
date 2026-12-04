@@ -7,9 +7,9 @@ from secrets import token_urlsafe
 from urllib.parse import parse_qs, urlsplit
 
 from google_events import CalendarError, create_calendar_event
-from google_identity import IdentityError
+from google_identity import IdentityError, is_owner, owner_email
 from google_mail import MailError, send_google_mail
-from shipping_mail import MailContact, contact_candidates, make_draft, purpose_labels
+from shipping_mail import MailContact, interpret_mail_request, dashboard_contacts, dashboard_example, make_draft, purpose_labels
 
 
 @dataclass
@@ -17,6 +17,8 @@ class MailFlow:
     candidates: list[MailContact]
     demo: bool
     stage: str = "recipient"
+    original_request: str = ""
+    directory_fallback: bool = False
     rev: str = field(default_factory=lambda: token_urlsafe(18))
     contact: MailContact | None = None
     purpose: str = ""
@@ -129,6 +131,7 @@ def _action(flow, fields, account, identity, environ):
         chosen = next((c for c in flow.candidates if c.key == fields.get("key")), None)
         if chosen is None:
             raise ValueError("표시된 주소록에서 수신자를 선택해 주세요.")
+        flow.demo = flow.demo or bool(chosen.sample_nationality)
         flow.contact = chosen
         flow.advance("purpose")
     elif flow.stage == "purpose" and action == "draft":
@@ -194,8 +197,15 @@ def _action(flow, fields, account, identity, environ):
 
 
 def mail_request(path, fields, environ, account, workspace, identity, templates):
-    common = dict(account=account, google_configured=identity.configured, integrated="asgi.scope" in environ)
+    private = bool(owner_email())
+    common = dict(
+        account=account, google_configured=identity.configured,
+        integrated="asgi.scope" in environ and not environ.get("voice_mail.dashboard_only"),
+        locked=private and not is_owner(account), server_voice=private and not demo_mode(),
+    )
     dashboard = templates.get_template("work_dashboard.html")
+    if path in {"/", "/mail/start"} and private and is_owner(account):
+        common["command_example"] = dashboard_example()
     if path == "/":
         return _page(dashboard, demo=demo_mode(), **common)
     with workspace.lock:
@@ -204,12 +214,18 @@ def mail_request(path, fields, environ, account, workspace, identity, templates)
             try:
                 if len(command) > 500:
                     raise ValueError("메일 요청을 500자 안에 입력해 주세요.")
-                candidates = contact_candidates(command)
-                if not candidates:
-                    raise ValueError("이름과 일치하는 주소록 항목이 없어요. 수신자 이름을 확인해 주세요.")
+                if fields.get("action") == "choose_recipient":
+                    book = matches = dashboard_contacts()
+                    explicit = True
+                    command = ""
+                else:
+                    book, matches, explicit = interpret_mail_request(command)
+                if not book:
+                    raise ValueError("주소록이 비어 있어요. 수신자를 등록해 주세요.")
             except ValueError as error:
                 return _page(dashboard, "422 Unprocessable Content", demo=demo_mode(), command=command, notice=str(error), **common)
-            workspace.mail = MailFlow(candidates=candidates, demo=demo_mode())
+            workspace.mail = MailFlow(candidates=matches or book, demo=demo_mode(), original_request=command,
+                                      directory_fallback=not matches, stage="recipient" if explicit else "clarify")
             return _back()
         flow = workspace.mail
         if not flow:
@@ -228,6 +244,13 @@ def mail_request(path, fields, environ, account, workspace, identity, templates)
             flow.calendar_oauth_state = ""
         elif fields.get("rev") != flow.rev:
             return view("409 Conflict", "이미 처리했거나 다른 탭에서 바뀐 초안이에요. 현재 내용을 확인해 주세요.")
+        if flow.stage == "clarify":
+            if fields.get("action") == "dismiss_request":
+                workspace.mail = None
+                return "303 See Other", [("Location", "/")], ""
+            if fields.get("action") == "confirm_request":
+                flow.advance("recipient")
+                return _back()
         try:
             if returning_from_consent:
                 return _save_event(flow, account, identity, environ)
