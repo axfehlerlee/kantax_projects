@@ -23,5 +23,7 @@ class VoiceMailState(TypedDict, total=False):
     feedback: str | None
 
     # 발송 승인 여부와 최종 처리 결과
+    draft_version: int
+    approved_version: int | None
     approved: bool | None
     send_status: str | None

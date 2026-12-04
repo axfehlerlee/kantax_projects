@@ -1,5 +1,5 @@
-from pipeline.routing import route_after_critique
-from pipeline.voice_mail_state import VoiceMailState
+from domain.routing import route_after_critique
+from domain.voice_mail_state import VoiceMailState
 
 
 # 2-5 · 검증된 메일의 콘솔 출력 및 모의 발송 상태 기록

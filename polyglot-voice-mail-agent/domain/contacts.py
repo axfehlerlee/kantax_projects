@@ -1,9 +1,9 @@
 from email.errors import HeaderParseError, NonASCIILocalPartDefect
 from email.policy import default
 
-from pipeline.voice_mail_state import VoiceMailState
-from mail.drafts import make_drafts
-from meetings.meeting_time import meeting_times, resolve_time_zone, seoul, tokyo
+from domain.voice_mail_state import VoiceMailState
+from domain.drafts import make_drafts
+from domain.meeting_time import meeting_times, resolve_time_zone, seoul, tokyo
 
 contacts = [
     ("Yuki Sato", "Aoba Trading", "yuki@aoba.example"),

@@ -1,36 +1,37 @@
+from application.mail_flow import MailFlow
+from domain.approval import decide
 from typing import Literal
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
-from mail.contacts import sync_contacts
-from pipeline.critique_draft import critique_draft
-from pipeline.process_audio import process_audio
-from pipeline.refine_draft import refine_draft
-from pipeline.routing import route_after_critique
-from mail.send_email import send_email
-from pipeline.voice_mail_state import VoiceMailState
+from domain.contacts import sync_contacts
+from domain.routing import route_after_critique
+from domain.voice_mail_state import VoiceMailState
 
 
 # 3 · 초안 평가와 보완 반복, 모의 발송 연결
-def build_review_graph(checkpointer=None):
+def build_review_graph(flow: MailFlow, checkpointer=None):
     """단독 평가·보완 확인용 콘솔 모의 그래프. CLI와 API는 build_mail_graph 사용."""
     graph = StateGraph(VoiceMailState)
-    graph.add_node("critique_draft", critique_draft)
-    graph.add_node("refine_draft", refine_draft)
-    graph.add_node("send_email", send_email)
+    graph.add_node("critique_draft", flow.review)
+    graph.add_node("refine_draft", flow.refine)
+    graph.add_node("send_email", flow.send)
 
     graph.add_edge(START, "critique_draft")
-    graph.add_conditional_edges("critique_draft", route_after_critique)
+    graph.add_node("request_approval", request_approval)
+    graph.add_conditional_edges("critique_draft", route_after_critique,
+                                {"refine_draft": "refine_draft", "send_email": "request_approval"})
+    graph.add_conditional_edges("request_approval", _after_approval)
     graph.add_edge("refine_draft", "critique_draft")
     graph.add_edge("send_email", END)
     return graph.compile(checkpointer=checkpointer)
 
 
 # 2-1·2-2 · 녹음 분석과 수신자 후보 조회 연결
-def build_intake_graph():
+def build_intake_graph(flow: MailFlow):
     graph = StateGraph(VoiceMailState)
-    graph.add_node("process_audio", process_audio)
+    graph.add_node("process_audio", flow.create)
     graph.add_node("sync_contacts", sync_contacts)
 
     graph.add_edge(START, "process_audio")
@@ -78,9 +79,9 @@ def request_approval(state: VoiceMailState) -> dict:
     while True:
         approved = interrupt(payload)
         if approved is True:
-            return {"approved": True}
+            return decide(state, True)
         if approved is False:
-            return {"approved": False, "send_status": "발송 거절"}
+            return decide(state, False)
         payload = {**payload, "error": "발송 승인 여부를 선택해 주세요."}
 
 
@@ -88,24 +89,17 @@ def _after_approval(state: VoiceMailState) -> Literal["send_email", "__end__"]:
     return "send_email" if state.get("approved") is True else END
 
 
-def dispatch_approved_email(state: VoiceMailState) -> VoiceMailState:
-    """체크포인트에서 재개한 모의 발송의 승인 상태 재확인."""
-    if state.get("approved") is not True:
-        raise ValueError("모의 발송 전에 최종 초안 승인이 필요합니다.")
-    return send_email(state)
-
-
-def build_mail_graph(checkpointer):
+def build_mail_graph(flow: MailFlow, checkpointer):
     """체크포인트 기반 음성 분석, 수신자 확정, 초안 보완 및 승인 후 모의 발송."""
     graph = StateGraph(VoiceMailState)
-    graph.add_node("process_audio", process_audio)
+    graph.add_node("process_audio", flow.create)
     graph.add_node("sync_contacts", sync_contacts)
     graph.add_node("select_recipient", select_recipient)
     graph.add_node("unresolved_recipient", lambda _: {"send_status": "수신자 확인 불가"})
-    graph.add_node("critique_draft", critique_draft)
-    graph.add_node("refine_draft", refine_draft)
+    graph.add_node("critique_draft", flow.review)
+    graph.add_node("refine_draft", flow.refine)
     graph.add_node("request_approval", request_approval)
-    graph.add_node("send_email", dispatch_approved_email)
+    graph.add_node("send_email", flow.send)
 
     graph.add_edge(START, "process_audio")
     graph.add_edge("process_audio", "sync_contacts")
