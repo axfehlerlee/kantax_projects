@@ -4,6 +4,7 @@ from pathlib import Path
 from langchain.chat_models import init_chat_model
 from pydantic import BaseModel
 
+from prompts import AUDIO_INSTRUCTION
 from voice_mail_state import VoiceMailState
 
 
@@ -44,16 +45,10 @@ def build_audio_input(state: VoiceMailState) -> dict:
 
 def build_audio_message(state: VoiceMailState) -> dict:
     # 녹음과 메일 작성 지시를 한 메시지로 구성
-    instruction = (
-        "녹음을 원래 언어로 받아쓰고 수신자 이름을 찾아 주세요. "
-        "녹음 내용을 바탕으로 영어 메일 제목과 본문을 작성해 주세요. "
-        "녹음에서 수신자의 이메일 주소를 직접 말한 경우에만 spoken_email에 넣어 주세요. "
-        "주소를 말하지 않았거나 불분명하면 spoken_email은 null로 반환해 주세요."
-    )
     return {
         "role": "user",
         "content": [
-            {"type": "text", "text": instruction},
+            {"type": "text", "text": AUDIO_INSTRUCTION},
             build_audio_input(state),
         ],
     }
@@ -69,13 +64,15 @@ async def process_audio(state: VoiceMailState) -> VoiceMailState:
     message = build_audio_message(state)
     model = build_audio_model().with_structured_output(AudioDraft, method="json_schema")
     draft = await model.ainvoke([message])
-    # 새 녹음에 대한 이전 평가 및 수신자 선택 초기화
-    updated_state = state.copy()
-    updated_state.pop("quality_score", None)
-    updated_state.pop("feedback", None)
+    # 새 녹음의 수신자, 평가 및 승인 상태 초기화
     return {
-        **updated_state,
+        **state,
         **draft.model_dump(),
         "contact_candidates": [],
         "recipient_email": None,
+        "iteration_count": 0,
+        "quality_score": None,
+        "feedback": None,
+        "approved": None,
+        "send_status": None,
     }

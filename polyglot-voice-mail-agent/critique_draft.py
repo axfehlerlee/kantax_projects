@@ -1,6 +1,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from process_audio import build_audio_model
+from prompts import CRITIQUE_INPUT, CRITIQUE_INSTRUCTION
 from voice_mail_state import VoiceMailState
 
 
@@ -22,16 +23,10 @@ async def critique_draft(state: VoiceMailState) -> VoiceMailState:
     model = build_audio_model().with_structured_output(
         DraftReview, method="json_schema"
     )
-    instruction = (
-        "영문 업무 메일을 평가하세요. 공손한 어조, 마감 기한의 명확성, "
-        "요청의 간결성을 보고 종합 점수 1~5점을 주세요. "
-        "구체적인 근거나 개선점 한 가지를 한국어로 쓰세요. "
-        "기한이 빠졌다면 그 점을 짚고 임의의 날짜를 제안하지 마세요."
-    )
     review = await model.ainvoke(
         [
-            ("system", instruction),
-            ("user", f"제목: {subject}\n본문: {body}"),
+            ("system", CRITIQUE_INSTRUCTION),
+            ("user", CRITIQUE_INPUT.format(subject=subject, body=body)),
         ]
     )
     return {**state, **review.model_dump()}
