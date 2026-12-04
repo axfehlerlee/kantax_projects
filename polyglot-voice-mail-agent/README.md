@@ -1,66 +1,83 @@
 # Polyglot Voice Mail Agent
 
-업무용 음성 메모를 영문 메일 초안으로 바꾸는 에이전트입니다. 받는 사람과 내용을 확인하고 승인하면 콘솔에 **모의 발송** 결과를 기록합니다. FastAPI로 시작한 작업은 서버를 재시작해도 `thread_id`로 이력을 읽고 대기 중인 작업을 이어갈 수 있습니다.
+한국어로 남긴 녹음을 영문 메일 초안으로 바꿔 주는 앱입니다. 예를 들어 “사토 유키에게 선적 미팅을 요청해 줘”라고 녹음하면, 앱이 주소록에서 받는 사람을 찾고 영어로 제목과 본문을 씁니다. 마지막에 내가 내용을 확인하고 승인합니다.
+
+기본판은 **모의 발송**까지 체험할 수 있습니다. 화면에 발송 완료가 표시되어도 상대방에게 실제 이메일이 가지 않습니다.
 
 ## 앱 시연 · 22초
 
-[![시연 영상 열기 · 녹음에서 찾은 수신자 후보를 보여 주는 앱 화면](media/recording-preview.jpg)](media/recording-demo.mp4)
+[![녹음 파일을 고르고 영문 메일을 승인하는 시연 영상 열기](media/recording-preview.jpg)](media/recording-demo.mp4)
 
-[영상 보기 (MP4)](media/recording-demo.mp4) · 한국어 녹음 선택 → 동명이인 중 수신자 선택 → 영문 초안 확인 → 승인 후 모의 발송
+[22초 영상 보기](media/recording-demo.mp4)
 
-## 기본 구현 범위
+## 앱은 이렇게 사용해요
 
-| 단계 | 동작 |
-| --- | --- |
-| 1. 상태와 저장 | `VoiceMailState`에 전사문, 수신자, 주소록, 초안, 평가·승인 결과를 담습니다. API에서는 LangGraph가 PostgreSQL에 단계별 상태를 저장합니다. |
-| 2. 음성 분석과 수신자 확인 | Gemini가 WAV·MP3·M4A 녹음에서 수신자, 영문 제목과 본문을 추출합니다. 주소록에서 한 명만 일치하면 자동 확정하고, 동명이인이면 소속과 주소를 보여 주고 선택을 기다립니다. 이름과 이메일이 모두 미등록이고 녹음에 유효한 이메일이 명시되면 해당 작업의 주소록에 추가합니다. |
-| 3. 평가·보완과 승인 | 공손한 어조, 마감 기한의 명확성, 요청의 간결성을 1~5점으로 평가합니다. 4점 이상이거나 두 번 보완하면 최종 승인을 기다립니다. 승인하면 모의 발송하고, 거절하면 종료합니다. |
-| 4. 실행과 이력 조회 | `POST /v1/voice-mail/process`로 작업을 시작하고 `GET /v1/voice-mail/{thread_id}/history`에서 최종 초안, 갱신된 주소록과 각 체크포인트를 조회합니다. |
+1. **녹음을 고릅니다.** WAV, MP3, M4A 파일 중 하나를 선택하고 **녹음 분석하기**를 누릅니다. 최대 크기는 20 MB입니다.
+2. **받는 사람을 확인합니다.** 주소록에 같은 이름이 둘 이상이면 회사와 이메일 주소를 보고 고릅니다. 한 명만 일치하면 바로 초안으로 넘어갑니다.
+3. **영문 초안을 읽습니다.** 받는 사람, 제목, 본문을 확인합니다. 앱은 요청이 분명한지, 말투가 공손한지, 기한이 잘 드러나는지 살펴보고 필요하면 최대 두 번 고쳐 씁니다.
+4. **승인하거나 거절합니다.** **승인하고 모의 발송**을 누르면 결과가 표시됩니다. **거절**을 누르면 그 작업이 끝납니다.
 
-음성 분석·평가·보완 지시문은 한 파일에서 관리합니다. API의 승인 요청은 Slack 링크로 전달할 수 있습니다. 과거 체크포인트에서 제목·본문 또는 보완 피드백을 바꿔 재실행하는 **Time Travel**은 원래 이력을 보존하며, 수정된 초안에는 새 승인이 필요합니다. [프롬프트](./pipeline/prompts.py) · [그래프 흐름](./pipeline/workflow.py)
+## 내 컴퓨터에서 앱 열기
 
-## 폴더 구조
+**처음 한 번 준비할 것**은 Python 설치 도구 `uv`, 녹음을 분석할 Gemini API 키, 작업 내용을 저장할 PostgreSQL 데이터베이스입니다. 아래 명령은 이 README가 있는 폴더에서 실행합니다.
 
-- `pipeline/` 음성 분석, 프롬프트, 초안 평가·보완과 그래프 상태
-- `mail/` 주소록, 메일 초안, 승인과 모의 발송
-- `meetings/` 미팅 시간과 시간대 처리
-- `templates/` 웹 화면 양식
-
-루트의 `api.py`, `web_preview.py`, `run_voice_mail.py`에서 API, 웹 미리보기, CLI를 각각 실행합니다.
-
-## 실행
-
-프로젝트 디렉터리에서 Python 3.14와 잠긴 의존성을 설치합니다. 음성 처리에는 `GOOGLE_API_KEY`가 필요합니다. 아래 CLI·API 예시는 프로젝트의 로컬 `.env`에서 환경 변수를 읽습니다.
+**1. 앱에 필요한 프로그램을 설치합니다.**
 
 ```sh
 uv python install 3.14
 uv sync --locked
 ```
 
-터미널에서 바로 실행하려면 녹음 파일을 지정합니다. 동명이인이 있으면 후보 번호를 선택하고, 수신자·제목·본문을 확인한 다음 `y`로 승인합니다. `n` 또는 Enter는 거절입니다. CLI의 체크포인트는 해당 프로세스의 메모리에 보관됩니다.
+**2. 같은 폴더의 `.env` 파일에 연결 정보를 적습니다.** 아래 값은 예시입니다. 자신의 API 키와 데이터베이스 접속 주소로 바꿉니다.
 
-```sh
-uv run --locked --env-file .env python run_voice_mail.py uploads/sample.wav
+```dotenv
+GOOGLE_API_KEY=여기에_Gemini_API_키
+VOICE_MAIL_DATABASE_URL=postgresql://사용자:비밀번호@localhost:5432/데이터베이스이름
 ```
 
-API는 PostgreSQL에 작업 상태와 초안 이력을 저장합니다. `VOICE_MAIL_DATABASE_URL`에 접속 문자열을 설정합니다. 접속 역할에는 데이터베이스 연결, 대상 스키마 사용, 체크포인트 테이블·인덱스 생성, 기존 테이블 마이그레이션 및 읽기·쓰기 권한이 필요합니다. 전용 데이터베이스와 그 소유 역할을 사용할 수 있습니다. 서버가 시작할 때 체크포인트 스키마를 초기화합니다.
+데이터베이스는 미리 만들어 두세요. 앱이 처음 열릴 때 필요한 표를 만들기 때문에, 접속 계정에는 표를 만들고 수정할 권한이 필요합니다. 내 컴퓨터에서 녹음 화면을 쓸 때는 `VOICE_MAIL_API_TOKEN`, `APPROVAL_BASE_URL`, `SLACK_APPROVAL_WEBHOOK_URL`을 비워 둡니다.
+
+**3. 앱을 실행합니다.** 아래 명령을 실행한 터미널은 열어 둡니다.
 
 ```sh
-mkdir -p uploads
 uv run --locked --env-file .env uvicorn api:app --host 127.0.0.1 --port 8001
 ```
 
-### 브라우저에서 미팅 초안 보기
+**4. 브라우저에서 녹음 화면을 엽니다.** 녹음을 고르고 분석 버튼을 누르면 파일을 Gemini로 보내 분석합니다. 분석 요청이 끝나면 앱이 만든 업로드 사본을 지웁니다. [내 컴퓨터에서 녹음 화면 열기](http://127.0.0.1:8001/recording)
 
-다음 명령을 실행하면 브라우저에서 수신자·주제·기준 시간대·미팅 시각을 직접 입력할 수 있습니다. 확인 화면에는 서울과 도쿄의 시작·종료 시각, 일정 초안과 영문 메일 초안이 표시됩니다. 이 화면은 초안 미리보기까지 제공합니다. [로컬 미리보기 열기](http://127.0.0.1:8000)
+## 다른 방법으로 써 보기
 
-```sh
-uv run --locked python web_preview.py
-```
+- **터미널에서 메일 작성하기** — `uploads/sample.wav`에 녹음을 넣고 아래 명령을 실행합니다. 초안을 읽고 `y`를 입력하면 모의 발송합니다. `n`이나 Enter를 누르면 거절합니다. 터미널 방식의 작업 기록은 프로그램을 닫을 때 사라집니다.
 
-## 운영 API
+  ```sh
+  uv run --locked --env-file .env python run_voice_mail.py uploads/sample.wav
+  ```
 
-WAV·MP3·M4A 파일을 서버의 녹음 폴더에 넣고 상대 경로를 전달합니다. 기본 폴더는 `uploads`이며 `VOICE_MAIL_AUDIO_DIR`로 바꿀 수 있습니다. `VOICE_MAIL_API_TOKEN`을 설정하면 모든 운영 요청에 `Authorization: Bearer <토큰>`이 필요합니다. 토큰과 `APPROVAL_BASE_URL`이 모두 비어 있으면 서버가 루프백에서 받은 루프백 호스트 요청만 허용합니다.
+- **미팅 시간 직접 입력하기** — 아래 명령을 실행하고 미리보기를 엽니다. 받는 사람과 시간을 입력하면 서울·도쿄 시각, 일정 초안, 영문 메일을 함께 볼 수 있습니다. [미팅 미리보기 열기](http://127.0.0.1:8000)
+
+  ```sh
+  uv run --locked python web_preview.py
+  ```
+
+## 코드는 어디에 있나요?
+
+| 궁금한 내용 | 폴더 |
+| --- | --- |
+| 녹음을 어떻게 분석하고 초안을 고치나요? | [pipeline](./pipeline/) |
+| 받는 사람을 어떻게 고르고 발송을 승인하나요? | [mail](./mail/) |
+| 서울과 도쿄의 미팅 시간을 어떻게 계산하나요? | [meetings](./meetings/) |
+| 브라우저에 보이는 화면은 어디에 있나요? | [templates](./templates/) |
+
+## 개발자를 위한 설정
+
+브라우저에서 쓰는 앱은 작업마다 번호를 붙여 PostgreSQL에 진행 상황을 저장합니다. 서버를 다시 켜도 이 번호로 초안을 찾아 이어서 처리할 수 있습니다. 과거 초안을 수정하면 새 버전이 생기고, 수정한 내용은 다시 승인해야 합니다.
+
+<details>
+<summary>API 사용법, 이전 초안 수정, Slack 승인 설정 펼치기</summary>
+
+### 다른 프로그램에서 메일 작업 시작하기
+
+WAV·MP3·M4A 파일을 서버의 녹음 폴더에 넣고 상대 경로를 전달합니다. 기본 폴더는 `uploads`이며 `VOICE_MAIL_AUDIO_DIR`로 바꿀 수 있습니다. `VOICE_MAIL_API_TOKEN`을 설정하면 모든 운영 요청에 `Authorization: Bearer <토큰>`이 필요합니다. 토큰과 `APPROVAL_BASE_URL`이 모두 비어 있으면 서버가 같은 컴퓨터에서 로컬 주소로 보낸 요청만 받습니다.
 
 아래 예시에서 토큰을 사용한다면 `curl`을 실행하는 셸에도 `VOICE_MAIL_API_TOKEN`을 설정하세요. 로컬에서 토큰 없이 실행할 때는 `Authorization` 헤더를 생략할 수 있습니다.
 
@@ -79,7 +96,7 @@ curl --request POST 'http://127.0.0.1:8001/v1/voice-mail/process' \
 | `GET /{thread_id}/history` | 없음 | `latest`와 체크포인트 목록 `history`를 가져옵니다. 각 이력에는 `next`와 `parent_checkpoint_id`가 있습니다. |
 | `POST /{thread_id}/recipient` | JSON `{"checkpoint_id":"<현재 ID>","email":"recipient@example.com"}` | `awaiting_recipient`일 때 `pending.candidates`에 있는 실제 후보 주소를 선택합니다. |
 | `POST /{thread_id}/notify?checkpoint_id=<현재 ID>` | 본문 없음 | 현재 승인 대기 건의 Slack 알림을 다시 요청합니다. |
-| `POST /{thread_id}/time-travel` | 아래 JSON 예시 | 선택한 과거 초안에서 새 분기를 실행합니다. |
+| `POST /{thread_id}/time-travel` | 아래 JSON 예시 | 선택한 과거 초안에서 새 버전을 만듭니다. |
 
 ### 과거 초안 수정과 재실행
 
@@ -95,16 +112,16 @@ curl --request POST 'http://127.0.0.1:8001/v1/voice-mail/process' \
 {"checkpoint_id":"<보완 직전 ID>","expected_head":"<현재 ID>","feedback":"요청할 작업과 기한을 첫 문장에 명시"}
 ```
 
-새 분기는 다시 최종 승인을 받습니다. 최신 체크포인트가 바뀌었으면 서버가 `409`를 반환하므로 이력을 다시 조회합니다.
+수정한 초안은 다시 승인해야 합니다. 최신 체크포인트가 바뀌었으면 서버가 `409`를 반환하므로 이력을 다시 조회합니다.
 
-## Slack 승인 링크
+### Slack에서 초안 승인하기
 
 Slack으로 승인 요청을 전달하려면 다음 환경 변수를 API 서버에 설정합니다.
 
 | 변수 | 값 |
 | --- | --- |
 | `SLACK_APPROVAL_WEBHOOK_URL` | 승인 담당자가 보는 채널의 Slack Incoming Webhook URL |
-| `APPROVAL_BASE_URL` | 승인자가 접근할 공개 HTTPS 원점. 경로와 쿼리를 제외한 주소 |
+| `APPROVAL_BASE_URL` | 승인자가 접근할 승인자가 열 수 있는 HTTPS 주소. 도메인까지만 입력 |
 | `APPROVAL_SIGNING_SECRET` | 서명에 사용할 32바이트 이상의 별도 비밀값 |
 | `APPROVAL_LINK_TTL_SECONDS` | 유효 시간(초). 기본값 900, 허용 범위 1~86400 |
 | `VOICE_MAIL_API_TOKEN` | 운영 API에 사용할 별도 Bearer 토큰 |
@@ -115,10 +132,8 @@ Slack으로 승인 요청을 전달하려면 다음 환경 변수를 API 서버�
 
 만료된 링크에는 `410`, 이미 처리되었거나 이전 분기에 속한 링크에는 `409`가 반환됩니다. 링크가 만료되면 작업 이력에서 현재 승인 대기를 확인한 뒤 `/notify`로 새 링크를 받습니다. 같은 체크포인트에 링크를 다시 발급하면 먼저 발급한 링크도 원래 만료 시각 또는 해당 승인 처리 시점까지 유효합니다.
 
-## 검증 범위
+</details>
 
-기본 구현은 합성 입력과 실제 PostgreSQL을 사용한 로컬 테스트 42개를 통과했습니다. 서버 프로세스를 다시 시작한 뒤 승인 대기 중인 초안을 열고 모의 발송 결과와 주소록을 조회했습니다. 만료된 링크, 수정 전 링크, 중복 승인도 검사했습니다. 이 검증에서는 Gemini 응답과 Slack 전송을 테스트 대역으로 처리했습니다. 실제 Slack 채널에서 공개 HTTPS 승인 페이지를 여는 흐름은 운영 설정 후 확인할 항목입니다. [기본 구현 PR #19](https://github.com/axfehlerlee/kantax_projects/pull/19)
+## 확인한 동작
 
-## 녹음 파일로 메일 작성
-
-로컬 API 서버를 실행한 뒤 브라우저에서 `http://127.0.0.1:8000/recording`을 엽니다. 이 화면은 로컬 운영자 모드에서 사용하며 `VOICE_MAIL_API_TOKEN`, `APPROVAL_BASE_URL`, `SLACK_APPROVAL_WEBHOOK_URL`은 미설정 상태여야 합니다. WAV, MP3 또는 M4A 파일(최대 20 MB)을 선택하면 Gemini 분석이 시작됩니다. 필요한 경우 수신자를 고른 뒤 영문 초안을 승인하면 모의 발송 결과를 확인할 수 있습니다. 업로드 사본은 분석 요청이 끝나면 삭제됩니다.
+기본판 테스트 42개에서 예시 입력과 PostgreSQL을 사용해 작업 복구, 초안 수정, 만료된 승인 링크, 중복 승인 처리를 확인했습니다. 이 테스트에서는 Gemini와 Slack의 응답을 대신 만들어 사용했습니다. 실제 Slack 채널에서 승인 링크를 여는 과정은 별도 확인이 필요합니다. [검증 내용 보기](https://github.com/axfehlerlee/kantax_projects/pull/19)
