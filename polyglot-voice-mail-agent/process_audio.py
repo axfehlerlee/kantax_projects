@@ -2,7 +2,7 @@ from base64 import b64encode
 from pathlib import Path
 
 from langchain.chat_models import init_chat_model
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from prompts import AUDIO_INSTRUCTION
 from voice_mail_state import VoiceMailState
@@ -10,12 +10,14 @@ from voice_mail_state import VoiceMailState
 
 # 전사 원문·수신자 정보·메일 제목·본문의 응답 형식
 class AudioDraft(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     # 2-2 연계 · 녹음에 명시된 수신자 이메일
     spoken_email: str | None = None
-    transcript: str
-    recipient_name: str
-    subject: str
-    body: str
+    transcript: str = Field(min_length=1)
+    recipient_name: str = Field(min_length=1)
+    subject: str = Field(min_length=1)
+    body: str = Field(min_length=1)
 
 
 def read_audio(state: VoiceMailState) -> bytes:

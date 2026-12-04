@@ -36,7 +36,7 @@ ThreadId = Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[\w-]+$
 class ProcessRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    audio_path: str = Field(min_length=1)
+    audio_path: str = Field(min_length=1, max_length=4096, pattern=r"^[^\x00-\x1f\x7f]+$")
     thread_id: ThreadId
 
 
@@ -127,7 +127,10 @@ async def _thread_lock(thread_id: str):
 
 def _audio_path(value: str) -> Path:
     root = Path(os.environ.get("VOICE_MAIL_AUDIO_DIR", "uploads")).resolve()
-    path = (root / value).resolve()
+    try:
+        path = (root / value).resolve(strict=False)
+    except (OSError, ValueError, RuntimeError):
+        raise HTTPException(422, "사용할 수 없는 녹음 경로입니다.") from None
     if not path.is_relative_to(root) or path.suffix.lower() not in {".mp3", ".m4a", ".wav"}:
         raise HTTPException(422, "녹음 폴더 안의 WAV, MP3 또는 M4A 파일이 필요합니다.")
     return path
@@ -187,7 +190,14 @@ async def _notify(thread_id, checkpoint_id):
 
 
 async def _advance(graph, thread_id, input_data, config):
-    await graph.ainvoke(input_data, config=config, durability="sync")
+    try:
+        await graph.ainvoke(input_data, config=config, durability="sync")
+    except psycopg.Error:
+        raise HTTPException(503, "체크포인트 저장소에 연결할 수 없습니다.") from None
+    except FileNotFoundError:
+        raise HTTPException(404, "녹음 파일을 찾을 수 없습니다.") from None
+    except Exception:
+        raise HTTPException(502, "작업을 완료할 수 없습니다. 실행 이력을 확인한 뒤 다시 시도해 주세요.") from None
     state = await _snapshot(graph, thread_id)
     result = _summary(state)
     if result["status"] == "awaiting_approval":

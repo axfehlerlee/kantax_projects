@@ -14,6 +14,7 @@ from voice_mail_state import VoiceMailState
 
 # 3 · 초안 평가와 보완 반복, 모의 발송 연결
 def build_review_graph(checkpointer=None):
+    """단독 평가·보완 확인용 콘솔 모의 그래프. CLI와 API는 build_mail_graph 사용."""
     graph = StateGraph(VoiceMailState)
     graph.add_node("critique_draft", critique_draft)
     graph.add_node("refine_draft", refine_draft)
