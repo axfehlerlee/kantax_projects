@@ -28,7 +28,10 @@ def find_contacts(recipient_name: str, address_book=None) -> list[tuple[str, str
         address_book = contacts
 
     name = _name_key(recipient_name)
-    return [contact for contact in address_book if _name_key(contact[0]) == name]
+    return [
+        contact for contact in address_book
+        if name and _name_key(contact[0]) == name and _is_single_mailbox(contact[2])
+    ]
 
 
 def _is_single_mailbox(email: str) -> bool:
@@ -88,10 +91,12 @@ def sync_contacts(
     if selected_email is not None and selected_email not in emails:
         raise ValueError("수신자 후보에 없는 이메일입니다.")
 
-    # 새로 고른 주소 또는 이전에 확정한 주소 사용
+    # 유일한 후보의 자동 확정 및 동명이인 선택 유지
     email = (
         selected_email if selected_email is not None else state.get("recipient_email")
     )
+    if len(candidates) == 1:
+        email = candidates[0][2]
     return {
         **state,
         "contacts_db": book,

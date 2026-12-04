@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}메일 초안 승인{% endblock %}
+{% block content %}
+  <div class="stack">
+    <dl class="group">
+      {% if recipient %}
+        <div class="info-row"><dt>받는 사람</dt><dd>{{ recipient }}</dd></div>
+      {% endif %}
+      <div class="info-row"><dt>제목</dt><dd>{{ subject }}</dd></div>
+    </dl>
+    <section>
+      <h2 class="group-label">본문</h2>
+      <pre class="group draft">{{ body }}</pre>
+    </section>
+    <form method="post" action="{{ action }}" class="review-actions">
+      <button type="submit" class="primary" formaction="{{ action }}?decision=approve">이 초안 승인</button>
+      <button type="submit" class="text-action" formaction="{{ action }}?decision=reject">반려</button>
+    </form>
+  </div>
+{% endblock %}
