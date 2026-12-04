@@ -1,8 +1,8 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from pipeline.process_audio import build_audio_model
-from pipeline.prompts import CRITIQUE_INPUT, CRITIQUE_INSTRUCTION
-from pipeline.voice_mail_state import VoiceMailState
+from adapters.outbound.process_audio import build_audio_model
+from adapters.outbound.prompts import CRITIQUE_INPUT, CRITIQUE_INSTRUCTION
+from domain.voice_mail_state import VoiceMailState
 
 
 # 2-3 · 메일 초안 평가 결과

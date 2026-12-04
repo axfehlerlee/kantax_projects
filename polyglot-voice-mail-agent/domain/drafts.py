@@ -1,4 +1,4 @@
-from mail.email_topics import english_email_topic, english_title_input
+from domain.email_topics import english_email_topic, english_title_input
 
 
 def build_drafts(recipient, email, topic, start, end, *, email_subject=None):
@@ -33,7 +33,7 @@ def make_drafts(recipient, email, topic, start, end):
 
 
 if __name__ == "__main__":
-    from meetings.meeting_time import meeting_times, tokyo
+    from domain.meeting_time import meeting_times, tokyo
 
     start, end = meeting_times(tokyo)
     make_drafts(

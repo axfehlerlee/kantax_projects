@@ -61,12 +61,16 @@ uv run --locked --env-file .env uvicorn api:app --host 127.0.0.1 --port 8001
 
 ## 코드는 어디에 있나요?
 
-| 궁금한 내용 | 폴더 |
+메일을 보내려면 **지금 보고 있는 버전의 초안**을 승인해야 합니다. 승인 후 제목이나 본문을 고치면 다시 승인을 받습니다. 이 규칙을 앱 중심에 두고, 화면과 외부 서비스를 바깥에 연결한 방식을 **헥사고날 구조**라고 합니다.
+
+| 위치 | 맡은 일 |
 | --- | --- |
-| 녹음을 어떻게 분석하고 초안을 고치나요? | [pipeline](./pipeline/) |
-| 받는 사람을 어떻게 고르고 발송을 승인하나요? | [mail](./mail/) |
-| 서울과 도쿄의 미팅 시간을 어떻게 계산하나요? | [meetings](./meetings/) |
-| 브라우저에 보이는 화면은 어디에 있나요? | [templates](./templates/) |
+| [domain](./domain/) | 주소록에서 사람을 찾고, 초안 버전과 승인 버전이 일치하는지 판단합니다. |
+| [application](./application/) | 초안 작성·보완·발송을 조율합니다. 모델과 발송 함수를 바꿔 연결할 수 있습니다. |
+| [adapters/inbound](./adapters/inbound/) | 브라우저와 터미널에서 받은 요청을 처리합니다. |
+| [adapters/workflow](./adapters/workflow/) | LangGraph로 단계를 연결하고, 사람의 선택이 필요할 때 기다렸다가 이어 갑니다. |
+| [adapters/outbound](./adapters/outbound/) | Gemini 분석, Slack 알림, 모의 발송 등 외부 작업을 담당합니다. |
+| [composition.py](./composition.py) | 앱이 사용할 모델과 발송 함수를 연결합니다. |
 
 ## 개발자를 위한 설정
 
