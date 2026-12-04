@@ -69,9 +69,12 @@ async def process_audio(state: VoiceMailState) -> VoiceMailState:
     message = build_audio_message(state)
     model = build_audio_model().with_structured_output(AudioDraft, method="json_schema")
     draft = await model.ainvoke([message])
-    # 새 녹음 분석 결과 반영 및 이전 수신자 선택 초기화
+    # 새 녹음에 대한 이전 평가 및 수신자 선택 초기화
+    updated_state = state.copy()
+    updated_state.pop("quality_score", None)
+    updated_state.pop("feedback", None)
     return {
-        **state,
+        **updated_state,
         **draft.model_dump(),
         "contact_candidates": [],
         "recipient_email": None,

@@ -15,3 +15,7 @@ class VoiceMailState(TypedDict, total=False):
     recipient_email: str | None
     subject: str
     body: str
+
+    # 2-3 · 초안 품질 점수와 개선 피드백
+    quality_score: int
+    feedback: str
