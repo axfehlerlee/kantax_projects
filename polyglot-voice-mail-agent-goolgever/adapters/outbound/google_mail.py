@@ -10,23 +10,10 @@ from email.utils import formatdate
 from http.client import HTTPException, HTTPSConnection
 import json
 
-from contacts import _is_single_mailbox
+from domain.contacts import _is_single_mailbox
 
 
-_MESSAGES = {
-    "invalid": "실제 수신자 주소와 메일 제목·본문을 확인해 주세요.",
-    "reconnect": "Gmail 계정을 다시 연결해 주세요.",
-    "permission": "Gmail API 사용 설정과 메일 전송 권한을 확인해 주세요.",
-    "rejected": "Gmail에서 발송 요청을 거절했어요. 발송 계정과 요청 내용을 확인해 주세요.",
-    "uncertain": "Gmail 발송 결과를 확인할 수 없어요. 보낸편지함에서 확인해 주세요.",
-}
-
-
-class MailError(Exception):
-    def __init__(self, code: str):
-        self.code = code
-        super().__init__(_MESSAGES[code])
-
+from domain.errors import MailError
 
 def deliverable_mailbox(address: str) -> bool:
     """실제 전송용 단일 메일 주소와 예약 도메인 검사."""

@@ -67,7 +67,7 @@
 
 ## 6개국 연습 주소록
 
-[sample_contacts.json](sample_contacts.json)에 한국·일본·미국·독일·프랑스·스페인 국적의 합성 연락처를 두 명씩 제공합니다. 이름·회사·직함·이메일·호칭 별칭이 포함되며, 일본의 사토 유키 두 명은 회사로 구분합니다.
+[data/sample_contacts.json](data/sample_contacts.json)에 한국·일본·미국·독일·프랑스·스페인 국적의 합성 연락처를 두 명씩 제공합니다. 이름·회사·직함·이메일·호칭 별칭이 포함되며, 일본의 사토 유키 두 명은 회사로 구분합니다.
 
 | 국적 | 합성 인물 |
 | --- | --- |
@@ -79,6 +79,55 @@
 | 스페인 | Lucía Vega, Mateo Ríos |
 
 연습 연락처는 화면에 표시됩니다. 선택하면 발송과 일정 저장은 모의로 처리됩니다. 실제 주소록을 연결한 서버에서도 연습 연락처를 함께 선택할 수 있습니다. 국적 표시는 합성 인물의 연습용 속성이며, 초안 언어는 연락처의 `country`를 기준으로 결정합니다.
+
+## 헥사고날 구조
+
+도메인 규칙은 표준 라이브러리만 사용합니다. 애플리케이션 유스케이스는 외부 기능을 포트로 요청하고, 실행 시 bootstrap.py가 실제 어댑터를 연결합니다.
+
+```text
+polyglot-voice-mail-agent-goolgever/
+├── domain/                         # 메일·연락처·일정·상태와 검증 규칙
+│   ├── mail_flow.py
+│   ├── shipping.py
+│   ├── contacts.py
+│   ├── calendar.py
+│   └── errors.py
+├── application/                    # 유스케이스와 외부 포트
+│   ├── ports.py                    # 주소록·양식·메일·일정·음성 계약
+│   ├── shipping_mail.py            # 주소록 검색과 다국어 초안 작성
+│   ├── mail_actions.py             # 선택·작성·발송·일정 저장
+│   └── transcription.py            # 음성 전사와 응답 검증
+├── adapters/
+│   ├── inbound/
+│   │   ├── web/                    # HTTP 요청·OAuth 흐름·화면 응답
+│   │   └── cli/                    # 녹음 파일 실행과 콘솔 입력
+│   └── outbound/                   # Google·OpenAI·Gemini·LangGraph·파일 구현
+├── data/
+│   └── sample_contacts.json        # 6개국 합성 주소록
+├── templates/
+│   └── email/                      # 6개 언어 이메일 양식
+├── bootstrap.py                    # 포트와 운영 구현의 연결
+├── web_preview.py                  # 로컬 웹 실행 진입점
+├── cloud_dashboard.py              # 클라우드 웹 실행 진입점
+├── api.py                          # 통합 API 실행 진입점
+├── run_voice_mail.py                # 녹음 파일 CLI 실행 진입점
+├── pyproject.toml
+└── uv.lock
+```
+
+```mermaid
+flowchart LR
+    Web[웹·API·CLI 입력 어댑터] --> UseCase[애플리케이션 유스케이스]
+    UseCase --> Domain[도메인 규칙·상태]
+    UseCase --> Port[포트 계약]
+    Out[외부 서비스·파일 어댑터] -. 구현 .-> Port
+    Bootstrap[bootstrap.py] --> UseCase
+    Bootstrap --> Out
+```
+
+예를 들어 발송 요청은 웹 어댑터에서 계정·동의·요청 버전을 확인한 뒤 MailActions.send로 전달합니다. 유스케이스는 도메인 상태를 갱신하고 MailSender 포트로 발송을 요청합니다. 운영에서는 Gmail 구현이 연결되고, 회귀 검사에서는 모의 구현으로 교체합니다. 실제 호출은 유스케이스에서 주입받은 어댑터로 이어지며, 코드 의존성은 어댑터에서 내부 계약을 향합니다.
+
+도메인과 애플리케이션은 Google·OpenAI·FastAPI·Jinja2를 직접 가져오지 않습니다. HTTP 상태 코드 변환·로그인 콜백은 입력 어댑터가, 외부 요청·파일 읽기·양식 렌더링은 출력 어댑터가 담당합니다. 실행 파일 이름과 위 실행 명령은 그대로 사용할 수 있습니다.
 
 ## 로컬에서 실행
 

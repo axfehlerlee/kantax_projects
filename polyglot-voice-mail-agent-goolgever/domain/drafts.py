@@ -1,4 +1,4 @@
-from email_topics import english_email_topic, english_title_input
+from domain.email_topics import english_email_topic, english_title_input
 
 
 def build_drafts(recipient, email, topic, start, end, *, email_subject=None):
@@ -12,9 +12,9 @@ def build_drafts(recipient, email, topic, start, end, *, email_subject=None):
         "Contract review": "the contract",
         "Quotation": "the quotation",
     }.get(subject, subject)
-    # 2-1 연계 · 미팅 주제와 시각으로 일정·메일 초안 작성
+    # 미팅 주제와 시각으로 일정·메일 초안 작성
     calendar = f"[일정] {topic}\n{start} – {end}"
-    # 2-3 연계 · 정중한 미팅 요청 문구와 맺음말 적용
+    # 정중한 미팅 요청 문구와 맺음말 적용
     mail = (
         f"[메일] {subject}\n"
         f"To: {email}\n"
@@ -25,21 +25,3 @@ def build_drafts(recipient, email, topic, start, end, *, email_subject=None):
         "Shipping Team"
     )
     return calendar, mail
-
-
-def make_drafts(recipient, email, topic, start, end):
-    calendar, mail = build_drafts(recipient, email, topic, start, end)
-    print(calendar, mail, sep="\n\n")
-
-
-if __name__ == "__main__":
-    from meeting_time import meeting_times, tokyo
-
-    start, end = meeting_times(tokyo)
-    make_drafts(
-        "Yuki Sato",
-        "yuki@aoba.example",
-        "Shipping schedule",
-        start,
-        end,
-    )

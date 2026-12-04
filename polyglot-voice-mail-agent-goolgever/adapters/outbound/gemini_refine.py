@@ -1,11 +1,11 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from process_audio import build_audio_model
-from prompts import REFINE_INPUT, REFINE_INSTRUCTION
-from voice_mail_state import VoiceMailState
+from adapters.outbound.gemini_audio import build_audio_model
+from adapters.outbound.model_prompts import REFINE_INPUT, REFINE_INSTRUCTION
+from domain.voice_mail_state import VoiceMailState
 
 
-# 2-4 · 보완한 영문 메일의 응답 형식
+# 보완한 영문 메일의 응답 형식
 class ReviseDraft(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
@@ -13,7 +13,7 @@ class ReviseDraft(BaseModel):
     body: str = Field(min_length=1)
 
 
-# 2-4 · 평가 피드백 반영 및 보완 횟수 증가
+# 평가 피드백 반영 및 보완 횟수 증가
 async def refine_draft(state: VoiceMailState) -> VoiceMailState:
     subject = state.get("subject", "").strip()
     body = state.get("body", "").strip()

@@ -3,16 +3,16 @@ from typing import Literal
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
-from contacts import sync_contacts
-from critique_draft import critique_draft
-from process_audio import process_audio
-from refine_draft import refine_draft
-from routing import route_after_critique
-from send_email import send_email
-from voice_mail_state import VoiceMailState
+from domain.contacts import sync_contacts
+from adapters.outbound.gemini_critique import critique_draft
+from adapters.outbound.gemini_audio import process_audio
+from adapters.outbound.gemini_refine import refine_draft
+from domain.routing import route_after_critique
+from adapters.outbound.console_mail import send_email
+from domain.voice_mail_state import VoiceMailState
 
 
-# 3 · 초안 평가와 보완 반복, 모의 발송 연결
+# 초안 평가와 보완 반복, 모의 발송 연결
 def build_review_graph(checkpointer=None):
     """단독 평가·보완 확인용 콘솔 모의 그래프. CLI와 API는 build_mail_graph 사용."""
     graph = StateGraph(VoiceMailState)
@@ -27,7 +27,7 @@ def build_review_graph(checkpointer=None):
     return graph.compile(checkpointer=checkpointer)
 
 
-# 2-1·2-2 · 녹음 분석과 수신자 후보 조회 연결
+# 녹음 분석과 수신자 후보 조회 연결
 def build_intake_graph():
     graph = StateGraph(VoiceMailState)
     graph.add_node("process_audio", process_audio)

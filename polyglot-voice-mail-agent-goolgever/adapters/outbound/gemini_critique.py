@@ -1,11 +1,11 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from process_audio import build_audio_model
-from prompts import CRITIQUE_INPUT, CRITIQUE_INSTRUCTION
-from voice_mail_state import VoiceMailState
+from adapters.outbound.gemini_audio import build_audio_model
+from adapters.outbound.model_prompts import CRITIQUE_INPUT, CRITIQUE_INSTRUCTION
+from domain.voice_mail_state import VoiceMailState
 
 
-# 2-3 · 메일 초안 평가 결과
+# 메일 초안 평가 결과
 class DraftReview(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
@@ -13,7 +13,7 @@ class DraftReview(BaseModel):
     feedback: str = Field(min_length=1)
 
 
-# 2-3 · 영문 메일 초안 평가 및 결과 저장
+# 영문 메일 초안 평가 및 결과 저장
 async def critique_draft(state: VoiceMailState) -> VoiceMailState:
     subject = state.get("subject", "").strip()
     body = state.get("body", "").strip()
