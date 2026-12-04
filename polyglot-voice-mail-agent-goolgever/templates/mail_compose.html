@@ -119,7 +119,10 @@
         try {
           if (sessionStorage.getItem(key)) return;
           dialog.showModal();
-          dialog.addEventListener("close", () => sessionStorage.setItem(key, "seen"), {once:true});
+          const remember = () => { try { sessionStorage.setItem(key, "seen"); } catch {} };
+          dialog.querySelector("form").addEventListener("submit", remember, {once:true});
+          dialog.addEventListener("cancel", remember, {once:true});
+          dialog.addEventListener("close", remember, {once:true});
         } catch { if (!dialog.open && dialog.showModal) dialog.showModal(); }
       })();
     </script>

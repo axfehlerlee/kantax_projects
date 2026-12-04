@@ -2,7 +2,7 @@
 
 짧은 한국어 요청으로 수신자를 고르고 메일 초안을 작성하는 업무 대시보드입니다. 내용을 확인한 뒤 Gmail로 보내고, 원하면 같은 Google 계정의 기본 캘린더에 일정을 추가합니다.
 
-[대시보드 열기](https://polyglot-voice-mail.fastapicloud.dev/) · [기본 워크플로 버전](../polyglot-voice-mail-agent/README.md)
+**클라우드 대시보드 — [polyglot-voice-mail.fastapicloud.dev](https://polyglot-voice-mail.fastapicloud.dev/)** · [기본 워크플로 버전](../polyglot-voice-mail-agent/README.md)
 
 배포된 대시보드는 서버에 등록한 Google 계정으로 로그인해야 사용할 수 있습니다. 다른 계정으로 실행하려면 아래 설정을 사용해 별도로 구동하세요.
 
