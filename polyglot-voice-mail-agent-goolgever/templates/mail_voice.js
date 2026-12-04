@@ -55,10 +55,12 @@
     sent: "일정을 추가하려면 ‘응’ 또는 ‘그래’, 마치려면 ‘아니’라고 말해 주세요."
   };
   let active;
+  let finishListening;
   let prompt;
   let following = resume;
   const reset = () => {
     active = null;
+    finishListening = null;
     mic.setAttribute("aria-pressed", "false");
     mic.setAttribute("aria-label", micLabel);
     mic.title = micLabel;
@@ -123,6 +125,7 @@
     if (!parts) return null;
     const [, spokenYear, month, day, period, hourText, minutes, length] = parts;
     const zone = document.querySelector('[name=zone]').value;
+    if (!zone || spokenYear === "0000") return null;
     const year = spokenYear || new Intl.DateTimeFormat("en", {year:"numeric", timeZone:zone}).format(new Date());
     const pad = value => String(Number(value)).padStart(2, "0");
     const date = year + "-" + pad(month) + "-" + pad(day);
@@ -164,6 +167,10 @@
         status.textContent = button ? "저장할 날짜와 시각을 확인해 주세요." : "저장하려면 Google 캘린더 연결 설정이 필요해요.";
         return true;
       }
+      if (!document.querySelector('[name=zone]').value) {
+        status.textContent = "시각의 기준에서 서울 또는 도쿄를 선택해 주세요.";
+        return true;
+      }
       const fields = parseSchedule(words);
       if (!fields) return false;
       for (const [name, value] of Object.entries(fields)) document.querySelector(`[name="${name}"]`).value = value;
@@ -196,7 +203,7 @@
     if (prompt) stop();
     if (active) {
       status.textContent = "말한 내용을 확인하고 있어요.";
-      try { active.stop(); } catch { cancelListening(); }
+      finishListening();
       return;
     }
     if (document.visibilityState !== "visible") return;
@@ -207,21 +214,34 @@
     if (stage === "sent" && session.processLocally && "phrases" in session && window.SpeechRecognitionPhrase) {
       session.phrases = ["응", "네", "그래", "아니", "아니요"].map(word => new SpeechRecognitionPhrase(word, 5));
     }
-    const choosingOption = ["recipient", "purpose", "sent", "calendar"].includes(stage);
     let candidateTimer;
+    let previousWords = null;
     let heardCandidate = "";
-    session.interimResults = choosingOption || stage === "draft";
+    let unconfirmedWrite = false;
+    let finishRequested = false;
+    finishListening = () => {
+      if (active !== session) return;
+      finishRequested = true;
+      try { session.stop(); } catch { cancelListening(); }
+    };
+    session.interimResults = true;
     session.continuous = false;
     session.onresult = event => {
       if (active !== session) return;
       const results = Array.from(event.results);
-      if (!results.length) return;
       const transcript = results.map(result => result[0].transcript.trim()).join(" ").trim();
+      const words = compact(transcript);
+      const isFinal = results.length > 0 && results.every(result => result.isFinal);
+      if (!isFinal && words === previousWords) return;
       clearTimeout(candidateTimer);
+      previousWords = words;
       heardCandidate = "";
-      if (!transcript) return;
-      if (!results.every(result => result.isFinal)) {
-        const words = compact(transcript);
+      unconfirmedWrite = false;
+      finishRequested = false;
+      if (!words) return;
+      if (!isFinal) {
+        const dashboardRequest = stage === "dashboard" && (awaitingRecipient || sendRequest.test(words) ||
+          (/(?:메일|e-?mail)/u.test(words) && /(?:줘요?|주세요|작성해|보내|써|열어|띄워)$/u.test(words)));
         const matchesOption = stage === "recipient"
           ? matchContact(words)
           : stage === "purpose" && [...document.querySelectorAll("button[name=purpose]")]
@@ -229,12 +249,12 @@
         // 초안 발송은 중간 발화 ‘보내’와 구분되는 완결된 요청만 처리
         const completeSend = stage === "draft" && sendRequest.test(words)
           && /(?:줘요?|주세요|세요|발송해)$/u.test(words);
-        const calendarCommand = stage === "calendar" && (parseSchedule(words) || saveSchedule.test(words));
-        if (calendarCommand || matchesOption || completeSend || (stage === "sent" && calendarChoice(words))) {
-          heardCandidate = transcript;
-          candidateTimer = setTimeout(() => {
-            if (active === session) session.stop();
-          }, 1200);
+        const save = stage === "calendar" && saveSchedule.test(words);
+        const calendarInput = stage === "calendar" && parseSchedule(words);
+        unconfirmedWrite = completeSend || save;
+        if (dashboardRequest || calendarInput || matchesOption || unconfirmedWrite || (stage === "sent" && calendarChoice(words))) {
+          if (!unconfirmedWrite) heardCandidate = transcript;
+          candidateTimer = setTimeout(finishListening, 1200);
         }
         return;
       }
@@ -260,8 +280,10 @@
       if (active !== session) return;
       reset();
       if (document.visibilityState !== "visible") return;
-      if (heardCandidate && act(heardCandidate)) return;
-      status.textContent = "들은 내용이 없어요. 다시 말하려면 마이크를 눌러 주세요.";
+      if (finishRequested && heardCandidate && act(heardCandidate)) return;
+      status.textContent = unconfirmedWrite
+        ? "음성 명령이 확정되지 않았어요. 다시 말하거나 화면의 버튼을 눌러 주세요."
+        : "들은 내용이 없어요. 다시 말하려면 마이크를 눌러 주세요.";
     };
     try {
       session.start();

@@ -38,7 +38,7 @@
 
 [23초 시연 영상 보기](media/dashboard-voice-demo.mp4) · 연습 모드에서 합성 음성을 인식하고, 인식된 단어를 고쳐 메일과 일정을 만드는 예시입니다.
 
-대시보드의 마이크를 누르고 브라우저의 마이크 사용을 허용하세요. **듣고 있어요**가 보이면 말할 차례입니다. 첫 요청은 글로 입력할 수 있고, 이후 선택과 저장도 화면의 버튼으로 진행할 수 있습니다.
+대시보드의 마이크를 누르고 브라우저의 마이크 사용을 허용하세요. **듣고 있어요**가 보이면 말할 차례입니다. 첫 요청은 글로 입력할 수 있고, 이후 선택과 저장도 화면의 버튼으로 진행할 수 있습니다. 발송·저장 명령이 확정되지 않았다는 안내가 뜨면 다시 말하거나 해당 버튼을 누르세요.
 
 | 현재 화면 | 이렇게 말해 보세요 | 다음 동작 |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ uv run --locked --env-file .env python web_preview.py
 
 - **참석자에게 캘린더 초대도 보내기** — 대시보드의 **미팅 편집기 열기**에서 서울·도쿄의 시간을 비교하고, 개인 일정 저장 또는 참석자 초대를 선택할 수 있습니다. [미팅 편집기](http://127.0.0.1:8000/meeting)
 - **녹음 파일에서 초안 만들기** — WAV·MP3·M4A 파일을 Gemini로 분석하려면 `.env`에 `GOOGLE_API_KEY`를 설정합니다. 예를 들어 파일을 `uploads/sample.wav`에 두고 `uv run --locked --env-file .env python run_voice_mail.py uploads/sample.wav`를 실행합니다. 이 경로에서는 승인한 메일의 발송을 모의 처리합니다.
-- **작업 이력과 승인 API 사용하기** — PostgreSQL 데이터베이스를 준비하고 `.env`에 접속 주소 `VOICE_MAIL_DATABASE_URL`을 추가합니다. 아래 명령은 대시보드와 API를 함께 실행합니다. 녹음 분석, Slack 승인 링크, 이전 초안에서 다시 시작하는 방법은 기본판 문서에서 확인할 수 있습니다. [운영 API](../polyglot-voice-mail-agent/README.md#운영-api) · [이전 초안에서 재실행](../polyglot-voice-mail-agent/README.md#과거-초안-수정과-재실행) · [Slack 승인 링크](../polyglot-voice-mail-agent/README.md#slack-승인-링크)
+- **작업 이력과 승인 API 사용하기** — PostgreSQL 데이터베이스를 준비하고 `.env`에 접속 주소 `VOICE_MAIL_DATABASE_URL`을 추가합니다. 아래 명령은 대시보드와 API를 함께 실행합니다. 녹음 분석, Slack 승인 링크, 이전 초안에서 다시 시작하는 방법은 기본판 문서에서 확인할 수 있습니다. [운영 API](../polyglot-voice-mail-agent/README.md#다른-프로그램에서-메일-작업-시작하기) · [이전 초안에서 재실행](../polyglot-voice-mail-agent/README.md#과거-초안-수정과-재실행) · [Slack 승인 링크](../polyglot-voice-mail-agent/README.md#slack에서-초안-승인하기)
 
   ```sh
   uv run --locked --env-file .env uvicorn api:app --host 127.0.0.1 --port 8001 --no-access-log
@@ -118,7 +118,7 @@ uv run --locked --env-file .env python web_preview.py
 
   [API와 함께 실행한 대시보드](http://127.0.0.1:8001/) · [API 문서](http://127.0.0.1:8001/docs)
 
-  로컬 연습 모드에서는 대시보드의 **녹음 파일로 메일 작성**에서 파일을 올려 분석할 수도 있습니다. [녹음 화면 실행 조건](../polyglot-voice-mail-agent/README.md#녹음-파일로-메일-작성)
+  로컬 연습 모드에서는 대시보드의 **녹음 파일로 메일 작성**에서 파일을 올려 분석할 수도 있습니다. [녹음 화면 실행 조건](../polyglot-voice-mail-agent/README.md#내-컴퓨터에서-앱-열기)
 
 ## 실행 중 막힐 때
 
