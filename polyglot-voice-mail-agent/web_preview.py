@@ -4,14 +4,14 @@ from pathlib import Path
 from socketserver import ThreadingMixIn
 from urllib.parse import parse_qs
 from wsgiref.simple_server import WSGIServer, make_server
-from voice_mail_state import VoiceMailState
+from pipeline.voice_mail_state import VoiceMailState
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from contacts import contact_from_choice, contacts
-from drafts import build_drafts
-from email_topics import english_email_topic, english_title_input
-from meeting_time import meeting, meeting_times, seoul, tokyo
+from mail.contacts import contact_from_choice, contacts
+from mail.drafts import build_drafts
+from mail.email_topics import english_email_topic, english_title_input
+from meetings.meeting_time import meeting, meeting_times, seoul, tokyo
 
 templates = Environment(
     loader=FileSystemLoader(Path(__file__).with_name("templates")),

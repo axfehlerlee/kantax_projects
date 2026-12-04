@@ -13,7 +13,7 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from approval_links import (
+from mail.approval_links import (
     APPROVAL_PATH,
     APPROVAL_RESPONSE_HEADERS,
     ApprovalConfigurationError,
@@ -26,7 +26,7 @@ from approval_links import (
     send_slack_approval_link,
     verify_approval_token,
 )
-from workflow import build_mail_graph
+from pipeline.workflow import build_mail_graph
 
 
 ThreadId = Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[\w-]+$")]

@@ -1,8 +1,8 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from process_audio import build_audio_model
-from prompts import REFINE_INPUT, REFINE_INSTRUCTION
-from voice_mail_state import VoiceMailState
+from pipeline.process_audio import build_audio_model
+from pipeline.prompts import REFINE_INPUT, REFINE_INSTRUCTION
+from pipeline.voice_mail_state import VoiceMailState
 
 
 # 2-4 · 보완한 영문 메일의 응답 형식
