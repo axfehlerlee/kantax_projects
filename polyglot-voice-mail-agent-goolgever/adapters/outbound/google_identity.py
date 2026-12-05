@@ -300,6 +300,8 @@ class GoogleIdentity:
                 "nonce": flow.nonce, "code_challenge_method": "S256",
                 "code_challenge": urlsafe_b64encode(sha256(flow.verifier.encode()).digest()).rstrip(b"=").decode(),
             }
+            if not scope:
+                params["prompt"] = "select_account"
             if scope:
                 params.update({
                     "scope": "openid email " + scope, "prompt": "consent",
