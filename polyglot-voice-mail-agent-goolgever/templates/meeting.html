@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 {% block title %}미팅 초안{% endblock %}
 
-{% macro recipient_list(values) %}{# 2-2 연계 · 회사와 이메일로 동명이인 선택 #}
+{% macro recipient_list(values) %}{# 실제 주소록의 회사·직함·이메일로 수신자 선택 #}
   <div class="group">
-    {% for name, company, email in contacts %}
+    {% for contact in contacts %}
       <label class="contact-option">
         <span class="avatar" aria-hidden="true"></span>
-        <span><strong>{{ name }}</strong><span class="detail">{{ company }}</span><span class="detail">{{ email }}</span></span>
-        <input type="radio" name="recipient" value="{{ loop.index }}" {% if values.get('recipient') == loop.index|string %}checked{% endif %} required>
+        <span><strong>{{ contact.name }}</strong><span class="detail">{{ contact.company }} · {{ contact.title }}{% if contact.sample_nationality %} · 연습 연락처{% endif %}</span><span class="detail">{{ contact.email }}</span></span>
+        <input type="radio" name="recipient" value="{{ contact.key }}" {% if values.get('recipient') == contact.key %}checked{% endif %} required>
       </label>
-    {% endfor %}
+    {% else %}<p class="message">등록된 실제 수신자가 없어요. 주소록 설정을 확인해 주세요.</p>{% endfor %}
   </div>
 {% endmacro %}
 
@@ -80,11 +80,11 @@
           {{ meeting_fields(values, editing, 'review-') }}
         {% elif dialog.kind == 'confirm' %}
           <dl class="group">
-            {% for name, company, email in contacts %}
-              {% if loop.index|string == values.get('recipient') %}
+            {% for contact in contacts %}
+              {% if contact.key == values.get('recipient') %}
                 <div class="info-row">
                   <dt>수신자</dt>
-                  <dd><strong>{{ name }}</strong> · {{ company }}<span class="detail">{{ email }}</span></dd>
+                  <dd><strong>{{ contact.name }}</strong> · {{ contact.company }} · {{ contact.title }}<span class="detail">{{ contact.email }}</span></dd>
                 </div>
               {% endif %}
             {% endfor %}

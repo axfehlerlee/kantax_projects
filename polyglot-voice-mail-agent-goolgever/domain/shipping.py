@@ -114,14 +114,20 @@ def interpret_mail_request(command: str, book: list[MailContact]):
                     (matches and outreach))
     return book, matches, explicit
 
+def _spoken_name_mentioned(alias, text):
+    # 한 글자 성과 일반 단어 '이메일'의 오인식 방지
+    ending = (r"(?=$|[.!?,]|\s*(?:상|씨|님|에게|한테|께|さん|様)|\s+(?:메일|이메일|선적|관련))"
+              if len(alias) == 1 else r"(?=$|[.!?,]|\s*(?:상|씨|님|에게|한테|께|さん|様|메일|이메일|선적|관련))")
+    return re.search(r"(?<![\w])" + re.escape(alias.casefold()) + ending, text) is not None
+
+
 def _matching_contacts(book, text):
     matched = [entry for entry in book if any(
         _mentioned(alias, text) for alias in (entry.name, entry.ja_name, entry.email, *entry.aliases)
     )]
     if not matched:
         matched = [entry for entry in book if any(
-            re.search(r"(?<![\w])" + re.escape(alias.casefold())
-                      + r"(?=$|[.!?,]|\s*(?:상|씨|님|에게|한테|께|さん|様|메일|이메일|선적|관련))", text)
+            _spoken_name_mentioned(alias, text)
             for alias in entry.spoken_names
         )]
     companies = [entry for entry in matched if any(

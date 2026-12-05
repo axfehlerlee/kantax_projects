@@ -3,12 +3,18 @@
 from application.mail_actions import MailActions
 from application.shipping_mail import ShippingMail
 from application.transcription import Transcription
+from application.activity_journal import ActivityJournal
+from application.calendar_view import CalendarView
 from adapters.outbound.file_contacts import _address_book
 from adapters.outbound.jinja_mail_templates import render_mail
 from adapters.outbound.google_mail import send_google_mail
-from adapters.outbound.google_events import create_calendar_event
+from adapters.outbound.google_events import create_calendar_event, list_calendar_events, count_duplicate_events
 from adapters.outbound.openai_transcription import transcribe_audio
+from adapters.outbound.sql_activity import SqlActivityRepository
 
 shipping = ShippingMail(contacts=_address_book, templates=render_mail)
-mail_actions = MailActions(shipping=shipping, send_mail=send_google_mail, create_event=create_calendar_event)
+activity_repository = SqlActivityRepository()
+activity_journal = ActivityJournal(activity_repository)
+mail_actions = MailActions(shipping=shipping, send_mail=send_google_mail, create_event=create_calendar_event, journal=activity_journal, calendar_duplicates=count_duplicate_events)
 transcription = Transcription(transcriber=transcribe_audio)
+calendar_view = CalendarView(reader=list_calendar_events)

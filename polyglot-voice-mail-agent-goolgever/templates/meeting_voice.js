@@ -9,9 +9,7 @@
   const mic = byId("voice-mic");
   const status = byId("voice-status");
   const apply = byId("voice-apply");
-  const book = {{ contacts|tojson }}.map(([name, company, email], i) => ({
-    name, company, email, value: String(i + 1)
-  }));
+  const book = {{ voice_contacts|tojson }};
   const fieldLabels = {
     zone: "기준 지역", date: "날짜", time: "시작 시각",
     duration: "소요 시간", topic: "미팅 주제", recipient: "수신자"
@@ -24,13 +22,10 @@
 
   const compact = (text) => text.toLowerCase().replace(/\s+/g, "");
   function findRecipients(input) {
-    const words = compact(input);
-    return book.filter(({name, company, email}) => {
-      const names = [compact(name)];
-      if (names[0] === "yukisato") names.push("사토유키", "유키사토", "satoyuki");
-      const companies = [compact(company)];
-      if (companies[0] === "hoshilogistics") companies.push("호시", "호시로지스틱스", "호시물류", "hoshi");
-      if (companies[0] === "aobatrading") companies.push("아오바", "아오바트레이딩", "아오바무역", "aoba");
+    const words = compact(input).replace(/(?:상|씨|님|さん|様)$/u, "");
+    return book.filter(({name, company, email, names:aliases, company_aliases}) => {
+      const names = [name, ...aliases].filter(Boolean).map(compact);
+      const companies = [company, ...company_aliases].filter(Boolean).map(compact);
       if ([...names, ...companies, compact(email)].includes(words)) return true;
       return companies.some((c) => names.some((n) =>
         [c + n, c + "의" + n, n + c, c + "소속" + n].includes(words)
@@ -197,7 +192,9 @@
 
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const serverVoice = {{ server_voice|default(false)|tojson }};
+  const feedback = window.voiceFeedback;
   function idle() {
+    feedback.close();
     window.clearTimeout(stopTimeout);
     active = null;
     mic.textContent = "마이크 켜기";
@@ -227,13 +224,14 @@
       if (active) { active.finish(); return; }
       const session = commandRecorder({
         endpoint:"/mail/transcribe", csrf:meeting.elements.namedItem("csrf").value,
-        onReady() { mic.textContent="말하기 마치기"; status.textContent="듣고 있어요."; },
-        onUpload() { status.textContent="말한 내용을 확인하고 있어요."; },
+        onReady() { feedback.show("listening", "바꾸고 싶은 항목을 한 가지씩 말해 주세요.", {finish:session.finish,cancel:abort}); mic.textContent="말하기 마치기"; status.textContent="듣고 있어요."; },
+        onUpload() { feedback.show("processing", "", {cancel:abort}); status.textContent="말한 내용을 확인하고 있어요."; },
         onText(transcript) { if (active !== session) return; idle(); command.value=transcript; preview(transcript); },
-        onError(message) { if (active !== session) return; idle(); status.textContent=message; }
+        onError(message, details) { if (active !== session) return; idle(); status.textContent=message; feedback.error(message, {retry:() => mic.click(),code:details?.code}); }
       });
       active=session;
       byId("voice-review").disabled=true;
+      feedback.show("opening", "", {cancel:abort});
       session.start();
     });
     meeting.addEventListener("submit", abort);
@@ -243,6 +241,7 @@
       if (reviewOpen() || dialog.open) return;
       if (active) {
         mic.disabled = true;
+        feedback.show("processing", "", {cancel:abort});
         status.textContent = "듣기를 마치고 있어요.";
         stopTimeout = window.setTimeout(() => {
           abort();
@@ -270,6 +269,7 @@
           status.textContent = ({"not-allowed": "마이크 권한을 확인하거나 직접 입력해 주세요.",
             "no-speech": "음성을 듣지 못했어요. 다시 말하거나 직접 입력해 주세요."})[event.error]
             || "음성 인식을 사용할 수 없어요. 직접 입력해 주세요.";
+          feedback.error(status.textContent, {retry:() => mic.click(),code:event.error === "not-allowed" || event.error === "service-not-allowed" ? "permission" : "recognition"});
         };
         recognition.onend = () => {
           if (active !== recognition) return;
@@ -287,9 +287,11 @@
         mic.textContent = "듣기 종료";
         status.textContent = "듣고 있어요. 한 가지 변경을 말해 주세요.";
         recognition.start();
+        feedback.show("listening", "바꾸고 싶은 항목을 한 가지씩 말해 주세요.", {finish:() => { feedback.show("processing", "", {cancel:abort}); recognition.stop(); },cancel:abort});
       } catch {
         idle();
         status.textContent = "마이크를 시작할 수 없어요. 직접 입력해 주세요.";
+        feedback.error(status.textContent, {retry:() => mic.click()});
       }
     });
     meeting.addEventListener("submit", abort);

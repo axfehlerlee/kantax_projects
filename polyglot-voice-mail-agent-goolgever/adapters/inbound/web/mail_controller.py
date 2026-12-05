@@ -1,13 +1,17 @@
 """대시보드의 새 메일 작성, 발송과 발송 후 개인 일정 등록."""
 
 from urllib.parse import parse_qs, urlsplit
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from domain.errors import CalendarError, MailError
 from domain.mail_flow import MailFlow, _schedule
 from domain.shipping import purpose_labels
+from domain.activity import ActivityUnavailable
+from domain.duplicates import DuplicateFound
 from adapters.outbound.google_identity import IdentityError
-from adapters.outbound.configuration import demo_mode, owner_email, is_owner
-from bootstrap import shipping, mail_actions
+from adapters.outbound.configuration import demo_mode, access_restricted, is_allowed_account
+from bootstrap import shipping, mail_actions, activity_repository, calendar_view
 
 
 def _page(template, status="200 OK", **context):
@@ -35,11 +39,11 @@ def _save_or_connect(flow, account, identity, environ):
     return status, headers, body
 
 
-def _save_event(flow, account, identity, environ):
+def _save_event(flow, account, identity, environ, approved=""):
     mail_actions.validate_save(flow, sender_id=account.subject)
     token = None if flow.demo else identity.calendar_token(environ, account.csrf)
     try:
-        mail_actions.save(flow, token=token, sender_id=account.subject)
+        mail_actions.save(flow, token=token, sender_id=account.subject, approved=approved)
     except CalendarError as error:
         if error.code == "reconnect":
             identity.forget_calendar_token(environ, token)
@@ -49,6 +53,29 @@ def _save_event(flow, account, identity, environ):
 
 def _action(flow, fields, account, identity, environ):
     action = fields.get("action", "")
+    if flow.duplicate:
+        if action == "duplicate_cancel":
+            flow.advance(flow.stage)
+            return _back()
+        if action != "duplicate_continue":
+            raise ValueError("중복 내용을 먼저 확인해 주세요.")
+        approved = flow.duplicate["fingerprint"]
+        if flow.duplicate["kind"] == "calendar":
+            if not account.calendar_connected:
+                flow.advance("calendar")
+                return _save_or_connect(flow, account, identity, environ)
+            return _save_event(flow, account, identity, environ, approved)
+        if not account.mail_connected:
+            flow.advance("draft")
+            return _connect(identity, environ, account, "mail")
+        token = identity.mail_token(environ, account.csrf)
+        try:
+            mail_actions.send(flow, token=token, sender_id=account.subject, sender_email=account.email, approved=approved)
+        except MailError as error:
+            if error.code == "reconnect":
+                identity.forget_mail_token(environ, token)
+            raise
+        return _back()
     if action == "change_recipient" and flow.stage in {"purpose", "draft"}:
         mail_actions.change_recipient(flow, demo=demo_mode())
     elif flow.stage == "recipient" and action == "recipient":
@@ -96,16 +123,37 @@ def _action(flow, fields, account, identity, environ):
 
 
 def mail_request(path, fields, environ, account, workspace, identity, templates):
-    private = bool(owner_email())
+    private = access_restricted()
     common = dict(
         account=account, google_configured=identity.configured,
         integrated="asgi.scope" in environ and not environ.get("voice_mail.dashboard_only"),
-        locked=private and not is_owner(account), server_voice=private and not demo_mode(),
+        locked=private and not is_allowed_account(account), server_voice=private and not demo_mode(),
     )
     dashboard = templates.get_template("work_dashboard.html")
-    if path in {"/", "/mail/start"} and private and is_owner(account):
+    if path in {"/", "/mail/start"} and private and is_allowed_account(account):
         common["command_example"] = shipping.dashboard_example()
     if path == "/":
+        if account.authenticated and not common["locked"] and not demo_mode():
+            try:
+                common["activity"] = activity_repository.recent(account.email)
+                for entry in common["activity"]["entries"]:
+                    entry["recorded_at"] = datetime.fromisoformat(entry["created_at"]).astimezone(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M KST")
+            except ActivityUnavailable as error:
+                common["activity_error"] = str(error)
+            if account.calendar_connected:
+                try:
+                    token = identity.calendar_token(environ, account.csrf)
+                    common["calendar_month"] = calendar_view.month(token, fields.get("month", ""), fields.get("day", ""))
+                except IdentityError as error:
+                    common["calendar_error"] = error.message
+                except CalendarError as error:
+                    if error.code == "reconnect":
+                        identity.forget_calendar_token(environ, token)
+                        common["account"], _ = identity.session(environ)
+                    common["calendar_error"] = ("Google 일정을 불러오지 못했어요. 잠시 후 다시 불러와 주세요."
+                                                if error.code in {"unavailable", "rejected", "conflict"} else str(error))
+                except ValueError as error:
+                    common["calendar_error"] = str(error)
         return _page(dashboard, demo=demo_mode(), **common)
     with workspace.lock:
         if path == "/mail/start":
@@ -160,8 +208,14 @@ def mail_request(path, fields, environ, account, workspace, identity, templates)
             if status.startswith(("4", "5")):
                 return view(status, content)
             return status, headers, content
+        except DuplicateFound as error:
+            flow.advance(flow.stage)
+            flow.duplicate = error.details
+            return _back()
         except IdentityError as error:
             return view(error.status, error.message)
+        except ActivityUnavailable as error:
+            return view("503 Service Unavailable", str(error))
         except MailError as error:
             if error.code == "reconnect":
                 common["account"], _ = identity.session(environ)

@@ -11,17 +11,20 @@ from domain.voice_mail_state import VoiceMailState
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from adapters.outbound.memory_workspaces import BrowserMeetings, ReviewedMeeting
-from domain.contacts import _is_single_mailbox, contact_from_choice, contacts
+from domain.contacts import _is_single_mailbox
 from domain.drafts import build_drafts
 from domain.email_topics import english_email_topic, english_title_input
 from adapters.outbound.google_events import CalendarError, create_calendar_event
-from adapters.outbound.google_identity import GoogleIdentity, IdentityError, PrivateRequestHandler, is_owner, owner_email
-from domain.meeting_time import meeting, meeting_times, seoul, tokyo
+from adapters.outbound.google_identity import GoogleIdentity, IdentityError, PrivateRequestHandler
+from domain.meeting_time import meeting_times, seoul, tokyo
 from adapters.inbound.web.mail_controller import mail_request
-from adapters.outbound.configuration import demo_mode
+from adapters.outbound.configuration import demo_mode, access_restricted, is_allowed_account
 from domain.errors import VoiceError
+from domain.activity import Activity, ActivityUnavailable
 from adapters.inbound.web.audio_request import read_command_audio
-from bootstrap import transcription
+from bootstrap import transcription, activity_journal, activity_repository, shipping
+from adapters.outbound.google_events import count_duplicate_events
+from domain.duplicates import content_fingerprint, require_duplicate_confirmation, DuplicateFound
 
 templates = Environment(
     loader=FileSystemLoader(Path(__file__).resolve().parents[3] / "templates"),
@@ -47,6 +50,43 @@ FORM_DEFAULTS = {
 def _editor_demo_mode():
     # 독립 미팅 편집기의 명시적 실행 모드
     return os.getenv("VOICE_MAIL_MODE", "").strip().lower() not in {"", "live"}
+
+
+def _editor_contacts():
+    return shipping.meeting_contacts(demo=_editor_demo_mode())
+
+
+def _editor_contact(value, book):
+    contact = next((entry for entry in book if entry.key == value), None)
+    if contact is None and _editor_demo_mode() and value.isascii() and value.isdecimal():
+        index = int(value) - 1
+        contact = book[index] if 0 <= index < len(book) else None
+    return contact
+
+
+def _saved_meeting_values(workspace, account, book):
+    """현재 선택과 계정별 실제 저장 이력의 미팅 입력값 복원."""
+    values = dict(FORM_DEFAULTS)
+    flow = workspace.mail
+    if flow and flow.contact and any(entry.key == flow.contact.key for entry in book):
+        return {**values, "recipient":flow.contact.key, "topic":flow.subject,
+                "date":flow.date, "time":flow.time, "zone":flow.zone, "duration":flow.duration,
+                "email_topic_source":flow.subject, "email_topic_en":flow.subject}
+    if account and account.authenticated and not _editor_demo_mode():
+        try:
+            entries = activity_repository.recent(account.email)["entries"]
+        except ActivityUnavailable:
+            entries = []
+        for entry in entries:
+            contact = next((person for person in book if person.email.casefold() == entry["recipient"].casefold()), None)
+            if entry["kind"] == "calendar" and entry["status"] == "succeeded" and contact:
+                return {**values, "recipient":contact.key, "topic":entry["title"],
+                        **{key:entry.get(key, values[key]) for key in ("date","time","zone","duration")},
+                        "email_topic_source":entry["title"],
+                        "email_topic_en":english_email_topic(entry["title"]) or english_title_input(entry["title"]) or ""}
+    if len(book) == 1:
+        values["recipient"] = book[0].key
+    return values
 
 
 def schedule_details(values, email_subject):
@@ -104,9 +144,13 @@ def meeting_page(
     values, *, dialog=None, times=None, reviewed_schedule="", email_subject=None, account=None,
     review_id="",
 ):
+    book = _editor_contacts()
     return templates.get_template("meeting.html").render(
         account=account, google_configured=identity.configured, editor_page=not _editor_demo_mode(),
-        contacts=contacts, server_voice=bool(owner_email()) and not demo_mode() and is_owner(account),
+        contacts=book, voice_contacts=[{"value":entry.key, "name":entry.name, "company":entry.company,
+                                      "email":entry.email, "names":entry.spoken_names,
+                                      "company_aliases":entry.company_aliases} for entry in book],
+        server_voice=access_restricted() and not demo_mode() and is_allowed_account(account),
         values=values,
         dialog=dialog,
         times=times or {},
@@ -146,29 +190,23 @@ def render_request(path, method, fields, *, account=None, workspace=None):
     values = {
         key: fields.get(key, default).strip() for key, default in FORM_DEFAULTS.items()
     }
+    book = _editor_contacts()
+    contact = _editor_contact(values["recipient"], book)
+    if contact:
+        values["recipient"] = contact.key
     if path in ("/meeting", "/edit"):
         if workspace is not None:
             with workspace.lock:
                 if path == "/meeting" and not fields and workspace.editor:
                     values = workspace.editor.copy()
+                elif path == "/meeting" and not fields:
+                    values = _saved_meeting_values(workspace, account, book)
                 elif path == "/edit" and _valid_csrf(account, fields):
                     workspace.editor = values.copy()
                     workspace.pending_review = ""
                     if workspace.reviewed:
                         workspace.reviewed.active = False
         return meeting_page(values, account=account)
-
-    legacy_preview = method == "GET" and path == "/preview"
-    if legacy_preview:
-        # 기존 수신자·지역 선택 링크의 예시 일정
-        values = {
-            **FORM_DEFAULTS,
-            "recipient": values["recipient"],
-            "zone": values["zone"],
-            "date": meeting.date().isoformat(),
-            "time": meeting.strftime("%H:%M"),
-            "topic": "Shipping schedule",
-        }
 
     topic = values["topic"]
     # 주제 변경 시 이전 영문 제목 초기화
@@ -179,14 +217,12 @@ def render_request(path, method, fields, *, account=None, workspace=None):
         values["email_topic_en"]
     )
     times, schedule_key, errors = schedule_details(values, email_subject)
-    # 화면에서 선택한 번호로 주소록 항목 조회
-    contact = contact_from_choice(values["recipient"])
     if not topic:
         errors["topic"] = "미팅 주제를 입력해 주세요."
     elif not email_subject:
         errors["email_topic_en"] = "상대에게 표시할 영문 제목을 입력해 주세요."
 
-    if not legacy_preview:
+    if method == "POST":
         dialog = review_dialog(contact, errors)
         confirmed = (
             path == "/preview"
@@ -214,12 +250,12 @@ def render_request(path, method, fields, *, account=None, workspace=None):
             )
 
     reviewed = None
-    if not legacy_preview and workspace is not None and _valid_csrf(account, fields):
+    if method == "POST" and workspace is not None and _valid_csrf(account, fields):
         with workspace.lock:
             if (not workspace.pending_review or workspace.pending_review != fields.get("review_id")
                     or values != workspace.editor):
                 raise StaleReview
-            if not workspace.reviewed or workspace.reviewed.values != values:
+            if not workspace.reviewed or workspace.reviewed.values != values or workspace.reviewed.recipient != contact:
                 workspace.reviewed = ReviewedMeeting(values.copy(), email_subject, contact, times)
             reviewed = workspace.reviewed
             reviewed.active = True
@@ -230,14 +266,16 @@ def render_request(path, method, fields, *, account=None, workspace=None):
 def preview_page(values, email_subject, contact, times, account, reviewed, notice=""):
     drafts = ()
     if contact and times and email_subject:
-        start, end = times[ZONE_LABELS[tokyo.key]]
+        recipient_zone = tokyo.key if contact.country == "JP" else values["zone"]
+        start, end = times[ZONE_LABELS[recipient_zone]]
         # 선택한 사람의 이름과 이메일을 수동 초안에 반영
         drafts = build_drafts(
-            contact[0], contact[2], values["topic"], start, end, email_subject=email_subject
+            contact.name, contact.email, values["topic"], start, end, email_subject=email_subject
         )
     return templates.get_template("preview.html").render(
-        account=account, google_configured=identity.configured, calendar_demo=_editor_demo_mode(), reviewed=reviewed, notice=notice,
+        account=account, google_configured=identity.configured, calendar_demo=_editor_demo_mode() or bool(contact and contact.sample_nationality), reviewed=reviewed, notice=notice,
         contact=contact,
+        server_voice=access_restricted() and not demo_mode() and is_allowed_account(account),
         zone_label=ZONE_LABELS.get(values["zone"]),
         times=times,
         drafts=drafts,
@@ -267,7 +305,7 @@ def _status_page(message, back="/"):
 
 def _current_page(draft, account, notice=""):
     return preview_page(draft.values, draft.email_subject, draft.recipient, draft.times,
-                        account, draft, notice)
+                        account, draft, notice or draft.history_notice)
 
 
 def _calendar_request(path, fields, environ, account, workspace):
@@ -276,6 +314,8 @@ def _calendar_request(path, fields, environ, account, workspace):
         if not draft or not draft.active:
             return "409 Conflict", [], _status_page("미팅 정보를 다시 확인한 뒤 일정을 저장해 주세요.")
         if path == "/calendar/review":
+            if not account.calendar_connected:
+                draft.duplicate = None
             return "200 OK", [], _current_page(draft, account)
         if not _valid_csrf(account, fields):
             return "403 Forbidden", [], _status_page("페이지를 다시 열어 저장해 주세요.")
@@ -284,13 +324,16 @@ def _calendar_request(path, fields, environ, account, workspace):
         if draft.saved:
             return "303 See Other", [("Location", "/calendar/review")], ""
 
-        demo = _editor_demo_mode()
+        demo = _editor_demo_mode() or bool(draft.recipient.sample_nationality)
         token = None if demo else identity.calendar_token(environ, fields.get("csrf"))
+        if draft.duplicate and fields.get("duplicate_action") == "cancel":
+            draft.duplicate = None
+            return "303 See Other", [("Location", "/calendar/review")], ""
         choice = fields.get("invite")
         if choice not in {"none", "send"}:
             return "400 Bad Request", [], _current_page(draft, account, "초대 알림 여부를 선택해 주세요.")
         invite = choice == "send"
-        email = fields.get("guest_email", "").strip() if invite else draft.recipient[2]
+        email = fields.get("guest_email", "").strip() if invite else draft.recipient.email
         if invite and (not _is_single_mailbox(email) or (not demo and email.lower().endswith(".example"))):
             return "422 Unprocessable Content", [], _current_page(draft, account, "초대를 받을 실제 이메일 주소를 입력해 주세요.")
         booking = (account.subject, invite, email)
@@ -298,14 +341,31 @@ def _calendar_request(path, fields, environ, account, workspace):
             return "409 Conflict", [], _current_page(draft, account, "이전 저장 요청과 같은 계정과 초대 선택으로 다시 시도해 주세요.")
         values = draft.values
         uncertain_retry = draft.booking is not None
-        draft.booking = booking
         if demo:
+            draft.booking = booking
             draft.saved = True
             return "303 See Other", [("Location", "/calendar/review")], ""
         try:
-            create_calendar_event(token, intent_id=draft.intent_id, topic=values["topic"],
-                                  zone=values["zone"], date=values["date"], time=values["time"],
-                                  duration=values["duration"], recipient_email=email, invite=invite)
+            fingerprint = content_fingerprint(account.subject, values, invite, email.casefold())
+            approved = (draft.duplicate["fingerprint"] if draft.duplicate and fields.get("duplicate_action") == "continue" else "")
+            count = count_duplicate_events(token, intent_id=draft.intent_id, topic=values["topic"], zone=values["zone"],
+                                           date=values["date"], time=values["time"], duration=values["duration"], recipient_email=email, invite=invite)
+            require_duplicate_confirmation("calendar", fingerprint, count, approved)
+            draft.duplicate = None
+            draft.booking = booking
+            entry = Activity(account.email, "calendar", draft.intent_id, values["topic"], email,
+                             draft.recipient.name, values["date"], values["time"], values["zone"], values["duration"])
+            result = activity_journal.perform(entry, lambda: create_calendar_event(
+                token, intent_id=draft.intent_id, topic=values["topic"], zone=values["zone"],
+                date=values["date"], time=values["time"], duration=values["duration"],
+                recipient_email=email, invite=invite).event_id, retry_safe=True)
+            if result.history_pending:
+                draft.history_notice = "일정은 저장됐지만 이력 저장 확인이 필요해요."
+        except DuplicateFound as error:
+            draft.duplicate = {**error.details, "invite":choice, "email":email}
+            return "303 See Other", [("Location", "/calendar/review")], ""
+        except ActivityUnavailable as error:
+            return "503 Service Unavailable", [], _current_page(draft, account, str(error))
         except CalendarError as error:
             if not uncertain_retry and error.code not in {"unavailable", "conflict"}:
                 draft.booking = None
@@ -384,11 +444,14 @@ def _dispatch(environ):
     }:
         return "404 Not Found", [], _status_page("페이지를 찾을 수 없어요.")
     account, headers = identity.session(environ)
-    if owner_email() and not is_owner(account) and path != "/":
+    if access_restricted() and not is_allowed_account(account) and path != "/":
         return "403 Forbidden", headers, _status_page("대시보드에서 실습용 Google 계정으로 로그인해 주세요.")
     if method == "POST" and origin != local_origin:
         headers = []
     workspace = meetings.for_owner(account.owner)
+    if method == "GET" and path == "/preview":
+        target = "/calendar/review" if workspace.reviewed and workspace.reviewed.active else "/meeting"
+        return "303 See Other", headers + [("Location", target)], ""
     if path == "/" or path.startswith("/mail/"):
         if method == "POST" and not _valid_csrf(account, fields):
             return "403 Forbidden", headers, _status_page("작성 화면을 다시 열어 주세요.")
@@ -404,6 +467,8 @@ def _dispatch(environ):
         page = render_request(path, method, fields, account=account, workspace=workspace)
     except StaleReview:
         return "409 Conflict", headers, _status_page("미팅 정보가 변경됐어요. 최신 내용을 다시 확인해 주세요.")
+    except ValueError as error:
+        return "503 Service Unavailable", headers, _status_page(str(error), "/")
     return "200 OK", headers, page
 
 
@@ -416,7 +481,7 @@ def _voice_request(environ):
             or environ.get("HTTP_SEC_FETCH_SITE") == "cross-site"):
         return "403 Forbidden", [], {"error": "대시보드를 다시 열어 주세요."}
     account, _ = identity.session(environ)
-    if demo_mode() or not is_owner(account):
+    if demo_mode() or not is_allowed_account(account):
         return "403 Forbidden", [], {"error": "실습용 Google 계정으로 로그인해 주세요."}
     if not _valid_csrf(account, {"csrf": environ.get("HTTP_X_CSRF_TOKEN", "")}):
         return "403 Forbidden", [], {"error": "화면을 새로 열고 다시 말해 주세요."}

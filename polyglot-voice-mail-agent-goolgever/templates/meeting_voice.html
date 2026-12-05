@@ -34,7 +34,7 @@
         <li>날짜를 2027년 1월 15일로 바꿔 줘</li>
         <li>소요 시간 45분</li>
         <li>주제를 선적 미팅으로 바꿔 줘</li>
-        <li>수신자는 호시 로지스틱스 사토 유키</li>
+        {% if contacts %}<li>수신자는 {{ contacts[0].company }} {{ contacts[0].name }}</li>{% endif %}
       </ul>
     </details>
   </form>

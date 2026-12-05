@@ -88,6 +88,23 @@
     .save-confirmation p { overflow-wrap:anywhere; }
     .save-confirmation form { display:flex; justify-content:flex-end; margin-top:1.25rem; }
     .sent-info { color:var(--success); font-weight:600; }
+    .calendar-card { scroll-margin-top:1rem; }
+    .calendar-card h3 { margin:0; font-size:1rem; }
+    .calendar-nav { background:transparent; border:0; display:flex; align-items:center; justify-content:space-between; }
+    .calendar-nav a { display:grid; place-items:center; width:2.75rem; height:2.75rem; border-radius:50%; font-size:1.7rem; background:var(--tint); }
+    .month-grid { width:100%; table-layout:fixed; border-spacing:.2rem; }
+    .month-grid th { color:var(--muted); font-size:.8rem; font-weight:500; padding:.4rem 0; }
+    .month-grid td { padding:0; vertical-align:top; }
+    .calendar-day { display:flex; flex-direction:column; gap:.2rem; min-height:5.4rem; padding:.3rem; color:var(--ink); border:1px solid var(--line); border-radius:.6rem; text-decoration:none; }
+    a.calendar-day:hover { background:var(--tint); text-decoration:none; }
+    .calendar-day.selected { border:2px solid var(--accent); padding:calc(.3rem - 1px); background:var(--tint); }
+    .day-number { width:1.6rem; height:1.6rem; display:grid; place-items:center; font-size:.8rem; border-radius:50%; }
+    .day-number.today { color:var(--on-accent); background:var(--accent); font-weight:700; }
+    .outside { opacity:.35; }
+    .calendar-event { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:.65rem; border-radius:.2rem; background:var(--tint); color:var(--accent); padding:0 .15rem; }
+    .calendar-more { font-size:.65rem; color:var(--muted); }
+    .calendar-agenda { display:grid; grid-template-columns:minmax(6.8rem,auto) 1fr; gap:.8rem; padding:.65rem 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+    @media(max-width:34rem) { .calendar-day { min-height:4.6rem; padding:.15rem; } .calendar-day.selected { padding:calc(.15rem - 1px); } .calendar-event { font-size:.56rem; } }
     .sr { position:absolute; overflow:hidden; width:1px; height:1px; clip-path:inset(50%); white-space:nowrap; }
     .preline { white-space:pre-wrap; overflow-wrap:anywhere; }
     @media(max-width:34rem) { .account { font-size:.8rem; } .entry { grid-template-columns:1fr; }
@@ -106,6 +123,7 @@
   {% if notice %}<p class="alert" role="alert">{{ notice }}</p>{% endif %}
   {% block content %}{% endblock %}
 </main>
+<script>{% include 'voice_feedback.js' %}</script>
 {% if server_voice and not locked %}<script>{% include 'command_recorder.js' %}</script>{% endif %}
 <script>{% include 'mail_voice.js' %}</script>
 </body>
