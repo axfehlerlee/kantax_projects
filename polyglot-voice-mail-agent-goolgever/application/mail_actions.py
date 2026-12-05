@@ -100,12 +100,12 @@ class MailActions:
     def save(self, flow: MailFlow, *, token, sender_id, approved=""):
         booking = self.validate_save(flow, sender_id=sender_id)
         if not flow.demo:
+            if self.calendar_duplicates:
+                fingerprint = content_fingerprint(flow.subject, flow.date, flow.time, flow.zone, flow.duration, False)
+                count = self.calendar_duplicates(token, intent_id=flow.event_id, topic=flow.subject, zone=flow.zone,
+                                                 date=flow.date, time=flow.time, duration=flow.duration, recipient_email=flow.contact.email, invite=False)
+                require_duplicate_confirmation("calendar", fingerprint, count, approved)
             try:
-                if self.calendar_duplicates:
-                    fingerprint = content_fingerprint(flow.subject, flow.date, flow.time, flow.zone, flow.duration, False)
-                    count = self.calendar_duplicates(token, intent_id=flow.event_id, topic=flow.subject, zone=flow.zone,
-                                                     date=flow.date, time=flow.time, duration=flow.duration, recipient_email=flow.contact.email, invite=False)
-                    require_duplicate_confirmation("calendar", fingerprint, count, approved)
                 def create():
                     return self.create_event(token, intent_id=flow.event_id, topic=flow.subject, zone=flow.zone,
                                              date=flow.date, time=flow.time, duration=flow.duration,
