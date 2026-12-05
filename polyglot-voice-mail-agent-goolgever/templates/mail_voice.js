@@ -10,7 +10,7 @@
       if (!raw) return false;
       const saved = JSON.parse(raw);
       const age = Date.now() - saved.at;
-      return (saved.stage === stage || (saved.stage === "recipient" && stage === "clarify")) && age >= 0 && age < 45000;
+      return (saved.stage === stage || (saved.stage === "recipient" && stage === "clarify") || (saved.stage === "sent" && stage === "duplicate_mail") || (saved.stage === "done" && stage === "duplicate_calendar")) && age >= 0 && age < 45000;
     } catch { return false; }
   }
   const resume = takeNextTurn();
@@ -49,6 +49,8 @@
   }
   const micLabel = mic.getAttribute("aria-label");
   const tips = {
+    duplicate_mail: "그래도 보내줘 또는 취소라고 말해 주세요.",
+    duplicate_calendar: "그래도 저장해줘 또는 취소라고 말해 주세요.",
     clarify: "메일로 작성하려면 네, 취소하려면 아니요라고 말해 주세요.",
     dashboard: "받는 사람부터 말해 주세요.",
     recipient: "“두 번째” 또는 회사 이름을 말해 주세요.",
@@ -61,7 +63,9 @@
   let finishListening;
   let prompt;
   let following = resume;
+  const feedback = window.voiceFeedback;
   const reset = () => {
+    feedback.close();
     active = null;
     finishListening = null;
     mic.setAttribute("aria-pressed", "false");
@@ -197,6 +201,13 @@
   }
   function act(transcript) {
     const words = compact(transcript);
+    if (stage.startsWith("duplicate_")) {
+      if (/^(?:취소|아니요?|돌아가|다시확인)(?:해줘|주세요)?$/u.test(words))
+        return submit(document.querySelector('button[value=duplicate_cancel]'));
+      const explicit = stage === "duplicate_mail" ? /^(?:그래도|중복이어도)(?:메일)?(?:보내줘|보내주세요|발송해줘)$/u : /^(?:그래도|중복이어도)(?:일정)?(?:저장해줘|저장해주세요|추가해줘)$/u;
+      if (explicit.test(words)) return submit(document.querySelector('button[value=duplicate_continue]'));
+      return false;
+    }
     if (/^(?:작성|메일작성|초안)?(?:취소|취소해줘|그만|그만할래)$/u.test(words))
       return submit(document.querySelector('button[value=cancel_draft],button[value=calendar_no]'));
     if (/^(?:수신자|받는사람)(?:를|을)?(?:다시선택|다시골라|바꿔|변경)(?:해줘|줘|주세요)?$/u.test(words))
@@ -320,28 +331,31 @@
         endpoint: voiceUrl, csrf: document.querySelector('input[name=csrf]').value,
         onReady() {
           following = true;
+          feedback.show("listening", tips[stage], {finish:finishListening,cancel:cancelListening});
           mic.setAttribute("aria-label", "말하기 마치기");
           mic.title = "말하기 마치기";
           status.textContent = "듣고 있어요. " + tips[stage] + " 말한 뒤 잠시 멈추거나 마이크를 눌러 주세요.";
         },
-        onUpload() { status.textContent = "OpenAI에서 한국어를 받아쓰고 있어요…"; },
+        onUpload() { feedback.show("processing", "", {cancel:cancelListening}); status.textContent = "OpenAI에서 한국어를 받아쓰고 있어요…"; },
         onText(transcript) {
           if (active !== session) return;
           reset();
           if (document.visibilityState !== "visible") return;
           if (!act(transcript)) status.textContent = "‘" + transcript + "’ · " + tips[stage];
         },
-        onError(message) {
+        onError(message, details) {
           if (active !== session) return;
           following = false;
           reset();
           status.textContent = message;
+          feedback.error(message, {retry:listen, code:details?.code});
         }
       });
       active = session;
       finishListening = session.finish;
       mic.setAttribute("aria-pressed", "true");
       status.textContent = "마이크를 여는 중이에요…";
+      feedback.show("opening", "", {cancel:cancelListening});
       session.start();
       return;
     }
@@ -360,6 +374,7 @@
     finishListening = () => {
       if (active !== session) return;
       finishRequested = true;
+      feedback.show("processing", "", {cancel:cancelListening});
       try { session.stop(); } catch { cancelListening(); }
     };
     session.interimResults = true;
@@ -412,6 +427,7 @@
         "no-speech": "목소리가 들리지 않았어요. 마이크를 누른 뒤 말해 주세요."
       };
       status.textContent = errors[event.error] || "음성 인식을 시작하지 못했어요. 마이크를 다시 눌러 주세요.";
+      feedback.error(status.textContent, {retry:listen, code:event.error === "not-allowed" || event.error === "service-not-allowed" ? "permission" : "recognition"});
     };
     session.onend = () => {
       clearTimeout(candidateTimer);
@@ -426,13 +442,15 @@
     try {
       session.start();
       following = true;
+      feedback.show("listening", tips[stage], {finish:finishListening,cancel:cancelListening});
       mic.setAttribute("aria-pressed", "true");
       mic.setAttribute("aria-label", "말하기 마치기");
       mic.title = "말하기 마치기";
       status.textContent = "듣고 있어요. " + (awaitingRecipient ? "수신자 이름을 말해 주세요." : tips[stage]);
     } catch {
       reset();
-      status.textContent = "말하려면 마이크를 눌러 주세요.";
+      status.textContent = "마이크를 시작하지 못했어요. 권한과 입력 장치를 확인해 주세요.";
+      feedback.error(status.textContent, {retry:listen});
     }
   }
   mic.hidden = false;
@@ -440,8 +458,9 @@
   document.addEventListener("submit", event => {
     stop();
     if (!["/mail/start", "/mail/action"].includes(event.target.getAttribute("action"))) return;
+    feedback.show("processing", "다음 화면을 준비하고 있어요. 잠시 기다려 주세요.");
     if (!following && !["change_purpose","change_recipient"].includes(event.submitter?.value)) return;
-    const actions = {confirm_request:"recipient", change_purpose:"purpose", change_recipient:"recipient", update:"draft", send:"sent", draft:"draft", recipient:"purpose", calendar_yes:"calendar"};
+    const actions = {confirm_request:"recipient", change_purpose:"purpose", change_recipient:"recipient", update:"draft", connect_mail:"draft", send:"sent", draft:"draft", recipient:"purpose", calendar_yes:"calendar",calendar_save:"done",connect_calendar:"done",duplicate_continue:stage === "duplicate_mail" ? "sent" : "done",duplicate_cancel:stage === "duplicate_mail" ? "draft" : "calendar"};
     const action = event.submitter?.name === "action" ? event.submitter.value : event.target.querySelector('input[name="action"]')?.value;
     const next = event.target.id === "mail-start" ? "recipient" : actions[action];
     if (!next) return;
@@ -456,6 +475,8 @@
   });
   function promptThenListen(question) {
     const prompts = {
+      duplicate_mail:"같은 메일 이력이 있어요. 그래도 보내려면 그래도 보내줘, 돌아가려면 취소라고 말해 주세요.",
+      duplicate_calendar:"같은 일정이 있어요. 그래도 저장하려면 그래도 저장해줘, 돌아가려면 취소라고 말해 주세요.",
       clarify: "이 내용으로 새 메일을 작성할까요?",
       recipient: "어느 회사의 수신자에게 보낼까요?",
       purpose: "선적 미팅에서 무엇을 논의할까요? 약속 시간 또는 추가 선적 물품을 선택해 주세요.",

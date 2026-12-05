@@ -9,3 +9,5 @@ uploads/
 .DS_Store
 .vscode/
 .env.*
+*.sqlite3
+*.sqlite3-*

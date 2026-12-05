@@ -1,0 +1,34 @@
+{% if account.calendar_connected or calendar_error %}
+<section class="card fields calendar-card" id="calendar-view" aria-labelledby="calendar-title">
+  <div class="voice-head"><h2 id="calendar-title">Google 캘린더</h2><a href="/#calendar-view">이번 달</a></div>
+  <p class="note">{{ account.email }}의 기본 캘린더 · 서울 시간 기준</p>
+  {% if calendar_error %}
+  <p role="status" class="alert">{{ calendar_error }}</p><a href="/#calendar-view">다시 불러오기</a>
+  {% elif calendar_month is defined %}
+  <nav class="calendar-nav" aria-label="달력 월 이동">
+    <a href="/?month={{ calendar_month.previous }}#calendar-view" aria-label="이전 달">‹</a>
+    <h3>{{ calendar_month.title }}</h3>
+    <a href="/?month={{ calendar_month.next }}#calendar-view" aria-label="다음 달">›</a>
+  </nav>
+  <table class="month-grid" aria-label="{{ calendar_month.title }} 월간 일정">
+    <thead><tr>{% for label in ['일','월','화','수','목','금','토'] %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for week in calendar_month.weeks %}<tr>{% for day in week %}
+      <td class="{{ 'outside' if not day.in_month else '' }}">
+      {% if day.in_month %}<a class="calendar-day {{ 'selected' if day.selected else '' }}" href="/?month={{ calendar_month.month }}&amp;day={{ day.iso }}#calendar-view" aria-label="{{ day.iso }}, 일정 {{ day.events|length }}개{{ ', 선택됨' if day.selected else '' }}">
+        <span class="day-number {{ 'today' if day.today else '' }}">{{ day.number }}</span>
+        {% for event in day.events[:2] %}<span class="calendar-event" title="{{ event.time }} {{ event.title }}">{{ event.title }}</span>{% endfor %}
+        {% if day.events|length > 2 %}<span class="calendar-more">+{{ day.events|length - 2 }}</span>{% endif %}
+      </a>{% else %}<span class="calendar-day"><span class="day-number">{{ day.number }}</span></span>{% endif %}
+      </td>
+    {% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+  <div class="fields" aria-labelledby="selected-day-title">
+    <h3 id="selected-day-title">{{ calendar_month.selected_label }} 일정 · {{ calendar_month.events|length }}개</h3>
+    {% for event in calendar_month.events %}<div class="calendar-agenda"><span class="note">{{ event.time }}</span><strong>{{ event.title }}</strong></div>
+    {% else %}<p class="note">이 날짜에는 일정이 없어요.</p>{% endfor %}
+  </div>
+  {% if calendar_month.truncated %}<p role="status" class="note">일정이 많아 이 달의 일부만 표시했어요. 전체 일정은 Google 캘린더에서 확인해 주세요.</p>{% endif %}
+  <p class="note">날짜를 누르면 그날의 일정을 볼 수 있어요. 화면을 새로 열 때 Google의 최신 일정을 불러옵니다.</p>
+  {% endif %}
+</section>
+{% endif %}

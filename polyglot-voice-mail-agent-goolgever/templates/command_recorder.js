@@ -17,10 +17,10 @@ function commandRecorder({endpoint, csrf, onReady, onUpload, onText, onError}) {
     if (recorder?.state === "recording") recorder.stop();
     release();
   }
-  function fail(message) {
+  function fail(message, code = "recording") {
     if (cancelled) return;
     abort();
-    onError(message);
+    onError(message, {code});
   }
   function finish() {
     if (cancelled || finished) return;
@@ -108,11 +108,11 @@ function commandRecorder({endpoint, csrf, onReady, onUpload, onText, onError}) {
       }, 18000);
     } catch (error) {
       const messages = {
-        NotAllowedError:"마이크 권한이 꺼져 있어요. 이 사이트의 마이크 사용을 허용해 주세요.",
+        NotAllowedError:"이 브라우저에서 마이크가 차단됐어요. 사이트의 마이크 권한을 허용한 뒤 다시 눌러 주세요. 내장 브라우저에서 계속 막히면 이 주소를 Chrome에서 열어 주세요.",
         NotFoundError:"마이크를 찾지 못했어요. 입력 장치를 연결해 주세요.",
         NotReadableError:"마이크를 열 수 없어요. 사용 중인 앱과 입력 장치를 확인해 주세요."
       };
-      fail(messages[error.name] || "녹음을 시작할 수 없어요. 브라우저의 마이크 권한을 확인해 주세요.");
+      fail(messages[error.name] || "녹음을 시작할 수 없어요. 브라우저의 마이크 권한을 확인해 주세요.", error.name === "NotAllowedError" || error.name === "SecurityError" ? "permission" : "recording");
     }
   }
   return {start, finish, abort};

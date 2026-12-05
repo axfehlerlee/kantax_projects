@@ -14,11 +14,51 @@ from urllib.parse import urlencode
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from domain.contacts import _is_single_mailbox
+from domain.calendar_view import CalendarAppointment
 
 
 EVENTS_PATH = "/calendar/v3/calendars/primary/events"
 INTENT_PROPERTY = "polyglotCalendarIntent"
 from domain.errors import CalendarError
+
+
+def list_calendar_events(access_token, *, start, end):
+    """기본 캘린더의 조회 범위 내 반복·종일 일정 읽기.
+
+    https://developers.google.com/workspace/calendar/api/v3/reference/events/list
+    """
+    if not isinstance(access_token, str) or not access_token or not access_token.isascii() or not access_token.isprintable() or " " in access_token:
+        raise CalendarError("reconnect")
+    result, page = [], ""
+    for _ in range(10):
+        query = {"timeMin":start, "timeMax":end, "timeZone":"Asia/Seoul", "singleEvents":"true",
+                 "orderBy":"startTime", "maxResults":"250", "showDeleted":"false",
+                 "fields":"items(summary,start,end,status),nextPageToken"}
+        if page:
+            query["pageToken"] = page
+        status, payload = _request(access_token, "GET", EVENTS_PATH + "?" + urlencode(query))
+        _require_success(status, payload)
+        items = payload.get("items", [])
+        if not isinstance(items, list):
+            raise CalendarError("unavailable")
+        for item in items:
+            if not isinstance(item, dict) or item.get("status") == "cancelled":
+                continue
+            first, last = item.get("start"), item.get("end")
+            title = item.get("summary", "제목 없는 일정")
+            if not isinstance(first, dict) or not isinstance(last, dict) or not isinstance(title, str):
+                continue
+            all_day = "date" in first
+            key = "date" if all_day else "dateTime"
+            if not isinstance(first.get(key), str) or not isinstance(last.get(key), str):
+                continue
+            result.append(CalendarAppointment(title[:500], first[key], last[key], all_day))
+        page = payload.get("nextPageToken", "")
+        if not page:
+            return result, False
+        if not isinstance(page, str):
+            raise CalendarError("unavailable")
+    return result, True
 
 @dataclass(frozen=True)
 class CalendarEventResult:
@@ -145,3 +185,40 @@ def create_calendar_event(
     if resource.get("id") != event_id:
         raise CalendarError("unavailable")
     return CalendarEventResult(event_id, reconciled=False)
+
+
+def count_duplicate_events(access_token, *, intent_id, topic, zone, date, time, duration, recipient_email, invite):
+    """같은 제목·시각·참석자·설명·장소의 기존 일정 확인."""
+    start, end = _event_times(zone, date, time, duration)
+    own_id = sha256(("polyglot-calendar-v1/" + intent_id).encode()).hexdigest()
+    expected_guests = {recipient_email.casefold()} if invite else set()
+    page, count = "", 0
+    for _ in range(10):
+        query = {"timeMin":start["dateTime"], "timeMax":end["dateTime"], "singleEvents":"true",
+                 "showDeleted":"false", "maxResults":"250",
+                 "fields":"items(id,summary,start,end,attendees(email),attendeesOmitted,description,location,status),nextPageToken"}
+        if page:
+            query["pageToken"] = page
+        status, payload = _request(access_token, "GET", EVENTS_PATH + "?" + urlencode(query))
+        _require_success(status, payload)
+        items = payload.get("items", [])
+        if not isinstance(items, list):
+            raise CalendarError("unavailable")
+        for item in items:
+            if not isinstance(item, dict) or item.get("id") == own_id or item.get("status") == "cancelled":
+                continue
+            try:
+                matching = (item.get("summary") == topic and not item.get("description") and not item.get("location")
+                            and not item.get("attendeesOmitted")
+                            and datetime.fromisoformat(item["start"]["dateTime"]) == datetime.fromisoformat(start["dateTime"])
+                            and datetime.fromisoformat(item["end"]["dateTime"]) == datetime.fromisoformat(end["dateTime"])
+                            and {guest["email"].casefold() for guest in item.get("attendees", [])} == expected_guests)
+            except (KeyError, TypeError, ValueError, AttributeError):
+                matching = False
+            count += bool(matching)
+        page = payload.get("nextPageToken", "")
+        if not page:
+            return count
+        if not isinstance(page, str):
+            raise CalendarError("unavailable")
+    raise CalendarError("unavailable")

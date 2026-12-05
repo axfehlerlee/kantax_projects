@@ -1,13 +1,15 @@
 {% extends 'mail_shell.html' %}
 {% from 'mail_controls.html' import mic,voice_status,state_fields,schedule %}
 {% block title %}새 메일 작성{% endblock %}
-{% block stage %}{{ flow.stage }}{% endblock %}
+{% block stage %}{{ "duplicate_" + flow.duplicate.kind if flow.duplicate else flow.stage }}{% endblock %}
 {% block heading %}
 <header class="page-head"><h1>{% if flow.sent %}보낸 메일{% else %}새 메일 작성{% endif %}</h1>
 {% if flow.demo %}<span class="demo">연습 모드 · 모의 발송 및 저장</span>{% endif %}</header>
 {% endblock %}
 {% block content %}
+{% if flow.duplicate %}{% include "duplicate_notice.html" %}{% else %}
 <article class="card fields" aria-label="메일 작성">
+  {% if flow.history_notice %}<p role="status" class="alert">{{ flow.history_notice }}</p>{% endif %}
   <div class="row"><span class="row-label">받는 사람</span>
     {% if flow.contact %}<div><strong>{{ flow.contact.name }}</strong> · {{ flow.contact.company }}
       {% if flow.contact.title %}<span class="secondary">{{ flow.contact.title }}</span>{% endif %}
@@ -68,13 +70,13 @@
         {% if flow.demo or account.mail_connected %}
           <button class="primary" type="submit" name="action" value="send" id="send-mail">{% if flow.demo %}모의 보내기{% else %}보내기{% endif %}</button>
         {% elif google_configured %}
-          <button class="primary" type="submit" name="action" value="connect_mail" id="connect-mail">Gmail 연결</button>
+          <button class="primary" type="submit" name="action" value="connect_mail" id="connect-mail">Google에서 메일 발송 권한 허용</button>
         {% endif %}
         <button class="link-button" name="action" value="change_purpose" type="submit" formnovalidate>용건 다시 선택</button>
         {{ mic('발송 명령 말하기') }}
       </div>
       {% if not flow.demo and not account.mail_connected %}<p class="secondary">
-      {% if google_configured %}현재 초안은 Gmail 연결 후에도 이어서 작성할 수 있어요.{% else %}발송하려면 Google 연결 설정이 필요해요.{% endif %}</p>{% endif %}
+      {% if google_configured %}로그인은 완료됐어요. 메일을 보내려면 별도의 발송 권한이 필요해요. Google 승인 화면으로 이동하며, 돌아온 뒤 이 초안을 확인하고 보내 주세요.{% else %}발송하려면 Google 연결 설정이 필요해요.{% endif %}</p>{% endif %}
       {{ voice_status() }}
     </form>
 
@@ -87,6 +89,7 @@
         <button class="quiet" name="action" value="calendar_no" type="submit">아니요</button></div>
       {{ voice_status() }}
     </form>
+    <a href="/">메일 발송 이력 보기</a>
 
   {% elif flow.stage == 'calendar' %}
     <div><p class="sent-info">{% if flow.demo %}모의 발송을 마쳤어요.{% else %}메일을 보냈어요.{% endif %}</p><p>{{ flow.subject }}</p></div>
@@ -145,4 +148,5 @@
   </form>
 {% endif %}
 </article>
+{% endif %}
 {% endblock %}

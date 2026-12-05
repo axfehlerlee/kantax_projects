@@ -2,6 +2,20 @@
 
 from typing import Protocol
 from domain.shipping import MailContact
+from domain.activity import Activity, ActivityResult
+from domain.calendar_view import CalendarAppointment
+
+
+class CalendarReader(Protocol):
+    def __call__(self, token: str, *, start: str, end: str) -> tuple[list[CalendarAppointment], bool]: ...
+
+
+class ActivityRepository(Protocol):
+    def reserve(self, entry: Activity) -> ActivityResult: ...
+    def finish(self, entry: Activity, status: str, provider_id: str = "") -> None: ...
+    def recent(self, account: str) -> dict: ...
+    def duplicates(self, entry: Activity) -> int: ...
+    def legacy_duplicates(self, entry: Activity) -> int: ...
 
 
 class ContactRepository(Protocol):

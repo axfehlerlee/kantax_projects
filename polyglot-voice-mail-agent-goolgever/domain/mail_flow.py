@@ -25,12 +25,16 @@ class MailFlow:
     sent: bool = False
     saved: bool = False
     sender: str = ""
+    sender_email: str = ""
+    history_notice: str = ""
     calendar_attempt: tuple | None = None
     calendar_oauth_state: str = ""
+    duplicate: dict | None = None
     event_id: str = field(default_factory=lambda: token_urlsafe(24))
 
     def advance(self, stage):
         self.stage = stage
+        self.duplicate = None
         self.calendar_oauth_state = ""
         self.rev = token_urlsafe(18)
 

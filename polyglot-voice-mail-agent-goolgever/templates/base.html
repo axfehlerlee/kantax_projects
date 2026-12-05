@@ -191,6 +191,7 @@
     <header class="title-row"><span class="calendar-icon" aria-hidden="true"></span><h1>{{ self.title() }}</h1></header>
     {% block content %}{% endblock %}
   </main>
+  <script>{% include "voice_feedback.js" %}</script>
   {% block scripts %}{% endblock %}
   {% if editor_page and account and not account.authenticated and google_configured %}
     <script>

@@ -27,15 +27,12 @@
     </form>
     {{ voice_status() }}
     {% if server_voice %}<p class="note">말한 구간을 OpenAI에 보내 한국어 명령으로 변환해요.</p>{% endif %}
-    {% if not demo and google_configured and not account.mail_connected %}
-    <form method="post" action="/auth/google/mail">
-      <input type="hidden" name="csrf" value="{{ account.csrf }}">
-      <input type="hidden" name="return_to" value="/">
-      <button class="quiet" type="submit">Gmail 연결</button>
-    </form>
+    {% if not demo and account.authenticated %}
+    <p class="note">Google 로그인 완료 · {% if account.mail_connected %}메일 발송 권한 승인됨{% else %}첫 메일을 보낼 때 Google에서 발송 권한을 확인해요.{% endif %}</p>
     {% endif %}
     {% endif %}
   </section>
+  {% include 'activity_history.html' %}
   {% if integrated %}
   {% if demo %}<div><a href="/recording">녹음 파일로 메일 작성</a></div>{% endif %}
   <section class="card fields" aria-labelledby="history-title">

@@ -1,0 +1,36 @@
+{% set duplicate = flow.duplicate if flow is defined else reviewed.duplicate %}
+<dialog id="duplicate-confirm" aria-labelledby="duplicate-title" style="width:min(34rem,calc(100% - 2rem));box-sizing:border-box;border:1px solid #8885;border-radius:1.5rem;padding:1.5rem;background:var(--card,var(--group,#242426));color:var(--text,var(--ink,#fff))">
+  <h2 id="duplicate-title">{{ "중복 확인이 필요한" if duplicate.legacy else "중복" }} {{ '메일' if duplicate.kind == 'mail' else '일정' }}이 있어요</h2>
+  {% if duplicate.legacy %}<p>같은 수신자·제목의 이전 메일 이력이 {{ duplicate.count }}건 있어요. 이전 본문은 기록되지 않아 전체 내용의 중복 여부는 Gmail에서 확인해 주세요.</p>{% else %}
+  <p>같은 {{ '수신자·제목·본문의 메일 이력' if duplicate.kind == 'mail' else '제목·시작과 종료 시각·참석자 정보의 Google 일정' }}이 {{ duplicate.count }}건 있어요. 다시 {{ '보내기' if duplicate.kind == 'mail' else '저장하기' }} 전에 확인해 주세요.</p>{% endif %}
+  {% if flow is defined %}
+    <strong>{{ flow.subject }}</strong>
+    {% if duplicate.kind == 'mail' %}<p>{{ flow.contact.email }}</p><pre style="white-space:pre-wrap;max-height:30vh;overflow:auto;font:inherit">{{ flow.body }}</pre>
+    {% else %}<p>{{ flow.date }} {{ flow.time }} · {{ flow.zone }} · {{ flow.duration }}분</p>{% endif %}
+    <form method="post" action="/mail/action">
+      {{ state_fields(account,flow) }}
+      <button class="quiet" name="action" value="duplicate_cancel">돌아가서 확인</button>
+      <button class="primary" name="action" value="duplicate_continue">{{ '그래도 보내기' if duplicate.kind == 'mail' else '그래도 저장하기' }}</button>
+    </form>
+    {{ mic('중복 처리 여부 말하기') }}{{ voice_status() }}
+    <p class="note">{{ '그래도 보내줘' if duplicate.kind == 'mail' else '그래도 저장해줘' }} 또는 취소라고 말해 주세요.</p>
+  {% else %}
+    <button id="calendar-review-mic" type="button" hidden>중복 저장 여부 말하기</button><p id="calendar-review-status" role="status"></p>
+    <strong>{{ values.topic }}</strong><p>{{ values.date }} {{ values.time }} · {{ values.zone }} · {{ values.duration }}분</p>
+    <form method="post" action="/calendar/save">
+      <input type="hidden" name="csrf" value="{{ account.csrf }}">
+      <input type="hidden" name="intent_id" value="{{ reviewed.intent_id }}">
+      <input type="hidden" name="invite" value="{{ duplicate.invite }}">
+      <input type="hidden" name="guest_email" value="{{ duplicate.email }}">
+      <button class="quiet" name="duplicate_action" value="cancel">돌아가서 확인</button>
+      <button class="primary" name="duplicate_action" value="continue">그래도 저장하기</button>
+    </form>
+  {% endif %}
+</dialog>
+<script>
+(() => {
+  const dialog = document.getElementById("duplicate-confirm");
+  dialog.showModal();
+  dialog.addEventListener("cancel", event => { event.preventDefault(); dialog.querySelector("button").click(); });
+})();
+</script>
