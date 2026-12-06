@@ -1,0 +1,10 @@
+<style>
+  :root[data-theme="light"] { color-scheme:light; }
+  .theme-control { display:flex; align-items:center; justify-content:flex-end; gap:.5rem; margin:0 0 1rem; font-size:.875rem; }
+  .theme-control select { width:auto; min-height:2.75rem; font:inherit; color:inherit; padding:.4rem .65rem; background:var(--card,var(--group)); border:1px solid var(--line); border-radius:.6rem; }
+</style>
+<script>
+  try {
+    if (localStorage.getItem('voice-mail-theme') === 'light') document.documentElement.dataset.theme = 'light';
+  } catch {}
+</script>

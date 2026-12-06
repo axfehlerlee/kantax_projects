@@ -1,0 +1,14 @@
+<label class="theme-control" for="display-theme">화면 모드
+  <select id="display-theme"><option value="auto">기기 설정</option><option value="light">라이트 모드</option></select>
+</label>
+<script>
+  (() => {
+    const control = document.getElementById('display-theme');
+    control.value = document.documentElement.dataset.theme === 'light' ? 'light' : 'auto';
+    control.addEventListener('change', () => {
+      if (control.value === 'light') document.documentElement.dataset.theme = 'light';
+      else delete document.documentElement.dataset.theme;
+      try { localStorage.setItem('voice-mail-theme', control.value); } catch {}
+    });
+  })();
+</script>

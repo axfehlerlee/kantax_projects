@@ -10,7 +10,7 @@
       --bg:#f5f5f7; --card:#fff; --ink:#1d1d1f; --muted:#5c6069; --line:#d9dce2;
       --accent:#065fc6; --on-accent:#fff; --tint:#edf4ff; --well:#f6f7f9;
       --success:#157047; color:var(--ink); background:var(--bg); }
-    @media(prefers-color-scheme:dark) { :root { --bg:#111214; --card:#202124; --ink:#f5f5f7;
+    @media(prefers-color-scheme:dark) { :root:not([data-theme="light"]) { --bg:#111214; --card:#202124; --ink:#f5f5f7;
       --muted:#b1b5be; --line:#45474d; --accent:#8ab9ff; --on-accent:#101821; --tint:#243248;
       --well:#292b2f; --success:#7bd5a2; } }
     *, *::before, *::after { box-sizing:border-box; }
@@ -110,6 +110,7 @@
     @media(max-width:34rem) { .account { font-size:.8rem; } .entry { grid-template-columns:1fr; }
       .entry button { justify-self:end; } .grid-fields { grid-template-columns:1fr; } }
   </style>
+{% include 'theme_head.html' %}
 </head>
 <body>
 <nav aria-label="업무 공간"><div class="nav-inner">
@@ -119,6 +120,7 @@
   </div>{% endif %}
 </div></nav>
 <main data-mail-stage="{% block stage %}{% endblock %}"{% if server_voice and not locked %} data-voice-url="/mail/transcribe"{% endif %}>
+  {% include 'theme_control.html' %}
   {% block heading %}{% endblock %}
   {% if notice %}<p class="alert" role="alert">{{ notice }}</p>{% endif %}
   {% block content %}{% endblock %}
