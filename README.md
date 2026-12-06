@@ -46,7 +46,7 @@ Python, 프론트엔드, 백엔드, 데이터 분석 및 AI 애플리케이션�
 | 프로젝트 | 기술 스택 | 주요 구현 |
 |---|---|---|
 | [Polyglot Voice Mail Agent](./polyglot-voice-mail-agent/README.md) | Python, Gemini, LangGraph, FastAPI, PostgreSQL | 음성 메모로 영문 메일 작성, 수신자 확인, 초안 보완 및 승인 후 모의 발송 |
-| [Polyglot Voice Mail Agent · Google 버전](./polyglot-voice-mail-agent-goolgever/README.md) · [클라우드 대시보드](https://polyglot-voice-mail.fastapicloud.dev/) · [시연 영상](./polyglot-voice-mail-agent-goolgever/media/dashboard-voice-demo.mp4) | Python 3.14, OpenAI 음성 인식, Google OAuth, Gmail·Calendar API, PostgreSQL | 외부 브라우저 음성 명령, Gmail 발송·일정 저장, 중복 확인, 계정별 이력·월간 캘린더 |
+| [Polyglot Voice Mail Agent · Google 버전](./polyglot-voice-mail-agent-goolgever/README.md) · [클라우드 대시보드](https://polyglot-voice-mail.fastapicloud.dev/) · [시연 영상](./polyglot-voice-mail-agent-goolgever/media/dashboard-voice-demo.mp4) | Python 3.14, OpenAI 음성 인식, Google OAuth, Gmail·Calendar API, PostgreSQL | 외부 브라우저 음성 명령, 6개 언어 메일 양식·Gmail 발송, 중복 확인, 계정별 이력·음성 일정 전용 캘린더 |
 | [Enterprise RAG API](./rag-enterprise-api/) | FastAPI, LangChain, PGVector, BM25, RAGAS | 규정 챗봇·상품 추천·정량 평가 및 회귀 비교 |
 | [Board API Assignment](./board_api_assignment/) | FastAPI, Python, PostgreSQL, SQLAlchemy, JWT, Jinja2 | DDD 기반 게시판 API 및 웹 UI |
 | [Next.js Todo](./react_next_application/chapter07-2/) | Next.js, TypeScript, Supabase | 할 일 CRUD, 이메일 인증, 사용자별 RLS |

@@ -52,14 +52,14 @@
             {% if calendar_demo and reviewed.saved %}
               <p role="status" class="group message">일정을 모의 저장했어요.{% if reviewed.booking[1] %} 초대받을 주소는 {{ reviewed.booking[2] }}예요.{% endif %}</p>
             {% elif reviewed.saved %}
-              <p role="status" class="group message">기본 캘린더에 저장했어요. {% if reviewed.booking[1] %}{{ reviewed.booking[2] }}에 초대 알림을 요청했어요.{% else %}개인 일정으로 저장했어요.{% endif %}</p>
+              <p role="status" class="group message">음성 일정 전용 캘린더에 저장했어요. {% if reviewed.booking[1] %}{{ reviewed.booking[2] }}에 초대 알림을 요청했어요.{% else %}개인 일정으로 저장했어요.{% endif %}</p>
             {% elif not calendar_demo and not google_configured %}
               <p class="group message">일정을 저장하려면 서버의 Google 로그인 설정이 필요해요.</p>
             {% elif not calendar_demo and not account.calendar_connected %}
               <form method="post" action="{{ '/auth/google/calendar' if account.authenticated else '/auth/google/login' }}">
                 <input type="hidden" name="csrf" value="{{ account.csrf }}">
                 <input type="hidden" name="return_to" value="/calendar/review">
-                <button class="primary" type="submit">{{ '기본 캘린더 연결' if account.authenticated else 'Google 로그인' }}</button>
+                <button class="primary" type="submit">{{ '음성 일정 캘린더 연결' if account.authenticated else 'Google 로그인' }}</button>
               </form>
             {% elif reviewed.duplicate %}
               <p class="group message">중복 확인창에서 저장 여부를 선택해 주세요.</p>
@@ -76,7 +76,7 @@
                   </div>
                 </fieldset>
                 <button id="calendar-review-mic" type="button" hidden>음성으로 일정 저장</button><p id="calendar-review-status" role="status"></p>
-                <button class="primary" type="submit">{{ '일정 모의 저장' if calendar_demo else '기본 캘린더에 일정 저장' }}</button>
+                <button class="primary" type="submit">{{ '일정 모의 저장' if calendar_demo else '음성 일정 전용 캘린더에 저장' }}</button>
               </form>
             {% endif %}
           </section>

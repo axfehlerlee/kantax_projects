@@ -19,6 +19,7 @@ class MailError(Exception):
 
 
 CALENDAR_MESSAGES = {
+    "setup_pending": "전용 캘린더 생성 결과 확인이 필요해요. 중복으로 만들지 않고 멈췄어요.",
     "invalid_meeting": "수신자와 일정 정보를 다시 확인해 주세요.",
     "reconnect": "Google 계정을 다시 연결해 주세요.",
     "permission": "Google Calendar 사용 설정과 일정 작성 권한을 확인해 주세요.",

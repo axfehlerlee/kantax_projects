@@ -15,7 +15,7 @@ SEOUL = ZoneInfo("Asia/Seoul")
 class CalendarView:
     reader: CalendarReader
 
-    def month(self, token, month="", selected="", *, today=None):
+    def month(self, token, month="", selected="", *, today=None, calendar_id=""):
         today = today or datetime.now(SEOUL).date()
         month = month or today.strftime("%Y-%m")
         try:
@@ -33,7 +33,7 @@ class CalendarView:
             raise ValueError("조회할 달과 날짜를 다시 선택해 주세요.") from None
         appointments, truncated = self.reader(
             token, start=datetime.combine(first, time.min, SEOUL).isoformat(),
-            end=datetime.combine(after, time.min, SEOUL).isoformat())
+            end=datetime.combine(after, time.min, SEOUL).isoformat(), **({"calendar_id":calendar_id} if calendar_id else {}))
         days = {}
         for week in Calendar(firstweekday=6).monthdatescalendar(first.year, first.month):
             for day in week:
@@ -60,7 +60,7 @@ class CalendarView:
                         (end.strftime("%H:%M") if day == end.date() else "다음날까지"))
                     cell["events"].append({"title":event.title or "제목 없는 일정", "time":label})
         cells = list(days.values())
-        return {"month":month, "title":f"{first.year}년 {first.month}월", "previous":previous,
+        return {"month":month, "calendar_id":calendar_id, "title":f"{first.year}년 {first.month}월", "previous":previous,
                 "next":after.strftime("%Y-%m"), "weeks":[cells[i:i+7] for i in range(0,len(cells),7)],
                 "selected":current.isoformat(), "selected_label":f"{current.month}월 {current.day}일",
                 "events":days[current]["events"], "total":len(appointments), "truncated":truncated}

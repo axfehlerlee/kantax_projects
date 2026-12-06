@@ -1,7 +1,7 @@
 {% if account.calendar_connected or calendar_error %}
 <section class="card fields calendar-card" id="calendar-view" aria-labelledby="calendar-title">
-  <div class="voice-head"><h2 id="calendar-title">Google 캘린더</h2><a href="/#calendar-view">이번 달</a></div>
-  <p class="note">{{ account.email }}의 기본 캘린더 · 서울 시간 기준</p>
+  <div class="voice-head"><h2 id="calendar-title">음성 일정 캘린더</h2><a href="/#calendar-view">이번 달</a></div>
+  <p class="note">Polyglot 음성 일정 · {{ account.email }} · 서울 시간 기준</p>
   {% if calendar_error %}
   <p role="status" class="alert">{{ calendar_error }}</p><a href="/#calendar-view">다시 불러오기</a>
   {% elif calendar_month is defined %}
@@ -28,7 +28,7 @@
     {% else %}<p class="note">이 날짜에는 일정이 없어요.</p>{% endfor %}
   </div>
   {% if calendar_month.truncated %}<p role="status" class="note">일정이 많아 이 달의 일부만 표시했어요. 전체 일정은 Google 캘린더에서 확인해 주세요.</p>{% endif %}
-  <p class="note">날짜를 누르면 그날의 일정을 볼 수 있어요. 화면을 새로 열 때 Google의 최신 일정을 불러옵니다.</p>
+  <p class="note">이 앱에서 만든 음성 미팅 일정만 표시해요. 날짜를 누르면 상세 일정을 볼 수 있어요.</p>
   {% endif %}
 </section>
 {% endif %}

@@ -11,7 +11,7 @@ from domain.activity import ActivityUnavailable
 from domain.duplicates import DuplicateFound
 from adapters.outbound.google_identity import IdentityError
 from adapters.outbound.configuration import demo_mode, access_restricted, is_allowed_account
-from bootstrap import shipping, mail_actions, activity_repository, calendar_view
+from bootstrap import shipping, mail_actions, activity_repository, calendar_view, voice_calendar
 
 
 def _page(template, status="200 OK", **context):
@@ -43,7 +43,8 @@ def _save_event(flow, account, identity, environ, approved=""):
     mail_actions.validate_save(flow, sender_id=account.subject)
     token = None if flow.demo else identity.calendar_token(environ, account.csrf)
     try:
-        mail_actions.save(flow, token=token, sender_id=account.subject, approved=approved)
+        calendar_id = "" if flow.demo else voice_calendar.ensure(token, account.subject)
+        mail_actions.save(flow, token=token, sender_id=account.subject, approved=approved, calendar_id=calendar_id)
     except CalendarError as error:
         if error.code == "reconnect":
             identity.forget_calendar_token(environ, token)
@@ -143,7 +144,8 @@ def mail_request(path, fields, environ, account, workspace, identity, templates)
             if account.calendar_connected:
                 try:
                     token = identity.calendar_token(environ, account.csrf)
-                    common["calendar_month"] = calendar_view.month(token, fields.get("month", ""), fields.get("day", ""))
+                    calendar_id = voice_calendar.ensure(token, account.subject)
+                    common["calendar_month"] = calendar_view.month(token, fields.get("month", ""), fields.get("day", ""), calendar_id=calendar_id)
                 except IdentityError as error:
                     common["calendar_error"] = error.message
                 except CalendarError as error:
@@ -153,6 +155,8 @@ def mail_request(path, fields, environ, account, workspace, identity, templates)
                     common["calendar_error"] = ("Google 일정을 불러오지 못했어요. 잠시 후 다시 불러와 주세요."
                                                 if error.code in {"unavailable", "rejected", "conflict"} else str(error))
                 except ValueError as error:
+                    common["calendar_error"] = str(error)
+                except ActivityUnavailable as error:
                     common["calendar_error"] = str(error)
         return _page(dashboard, demo=demo_mode(), **common)
     with workspace.lock:

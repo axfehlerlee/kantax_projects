@@ -22,7 +22,7 @@ from adapters.outbound.configuration import demo_mode, access_restricted, is_all
 from domain.errors import VoiceError
 from domain.activity import Activity, ActivityUnavailable
 from adapters.inbound.web.audio_request import read_command_audio
-from bootstrap import transcription, activity_journal, activity_repository, shipping
+from bootstrap import transcription, activity_journal, activity_repository, shipping, voice_calendar
 from adapters.outbound.google_events import count_duplicate_events
 from domain.duplicates import content_fingerprint, require_duplicate_confirmation, DuplicateFound
 
@@ -273,7 +273,7 @@ def preview_page(values, email_subject, contact, times, account, reviewed, notic
             contact.name, contact.email, values["topic"], start, end, email_subject=email_subject
         )
     return templates.get_template("preview.html").render(
-        account=account, google_configured=identity.configured, calendar_demo=_editor_demo_mode() or bool(contact and contact.sample_nationality), reviewed=reviewed, notice=notice,
+        account=account, google_configured=identity.configured, calendar_demo=_editor_demo_mode() or bool(contact and contact.sample_nationality and not contact.test_delivery), reviewed=reviewed, notice=notice,
         contact=contact,
         server_voice=access_restricted() and not demo_mode() and is_allowed_account(account),
         zone_label=ZONE_LABELS.get(values["zone"]),
@@ -324,7 +324,7 @@ def _calendar_request(path, fields, environ, account, workspace):
         if draft.saved:
             return "303 See Other", [("Location", "/calendar/review")], ""
 
-        demo = _editor_demo_mode() or bool(draft.recipient.sample_nationality)
+        demo = _editor_demo_mode() or bool(draft.recipient.sample_nationality and not draft.recipient.test_delivery)
         token = None if demo else identity.calendar_token(environ, fields.get("csrf"))
         if draft.duplicate and fields.get("duplicate_action") == "cancel":
             draft.duplicate = None
@@ -346,19 +346,20 @@ def _calendar_request(path, fields, environ, account, workspace):
             draft.saved = True
             return "303 See Other", [("Location", "/calendar/review")], ""
         try:
+            calendar_id = voice_calendar.ensure(token, account.subject)
             fingerprint = content_fingerprint(account.subject, values, invite, email.casefold())
             approved = (draft.duplicate["fingerprint"] if draft.duplicate and fields.get("duplicate_action") == "continue" else "")
             count = count_duplicate_events(token, intent_id=draft.intent_id, topic=values["topic"], zone=values["zone"],
-                                           date=values["date"], time=values["time"], duration=values["duration"], recipient_email=email, invite=invite)
+                                           date=values["date"], time=values["time"], duration=values["duration"], recipient_email=email, invite=invite, calendar_id=calendar_id)
             require_duplicate_confirmation("calendar", fingerprint, count, approved)
             draft.duplicate = None
             draft.booking = booking
             entry = Activity(account.email, "calendar", draft.intent_id, values["topic"], email,
-                             draft.recipient.name, values["date"], values["time"], values["zone"], values["duration"])
+                             draft.recipient.name, values["date"], values["time"], values["zone"], values["duration"], calendar_id=calendar_id)
             result = activity_journal.perform(entry, lambda: create_calendar_event(
                 token, intent_id=draft.intent_id, topic=values["topic"], zone=values["zone"],
                 date=values["date"], time=values["time"], duration=values["duration"],
-                recipient_email=email, invite=invite).event_id, retry_safe=True)
+                recipient_email=email, invite=invite, calendar_id=calendar_id).event_id, retry_safe=True)
             if result.history_pending:
                 draft.history_notice = "일정은 저장됐지만 이력 저장 확인이 필요해요."
         except DuplicateFound as error:
@@ -377,7 +378,7 @@ def _calendar_request(path, fields, environ, account, workspace):
                 "invalid_meeting": "422 Unprocessable Content", "conflict": "409 Conflict",
                 "rejected": "422 Unprocessable Content", "unavailable": "503 Service Unavailable",
             }
-            return statuses[error.code], [], _current_page(draft, account, str(error))
+            return statuses.get(error.code, "503 Service Unavailable"), [], _current_page(draft, account, str(error))
         draft.saved = True
         return "303 See Other", [("Location", "/calendar/review")], ""
 

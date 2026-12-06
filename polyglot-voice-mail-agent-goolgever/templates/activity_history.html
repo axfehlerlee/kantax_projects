@@ -3,14 +3,14 @@
   <h2 id="connections-title">연결 상태</h2>
   <p>Google 로그인 완료 · {{ account.email }}</p>
   <p class="note">메일 발송 · {% if account.mail_connected %}권한 승인됨{% else %}첫 발송 때 권한 확인{% endif %}</p>
-  <p class="note">Google 캘린더 · {% if account.calendar_connected %}연결됨{% else %}일정 저장 권한 확인 필요{% endif %}</p>
+  <p class="note">음성 일정 전용 캘린더 · {% if account.calendar_connected %}연결됨{% else %}전용 캘린더 생성·저장 권한 확인 필요{% endif %}</p>
   {% if account.calendar_connected %}
-  <a href="https://calendar.google.com/calendar/u/0/r?authuser={{ account.email|urlencode }}" target="_blank" rel="noopener noreferrer">내 Google 캘린더 열기</a>
+  {% if calendar_month is defined and calendar_month.calendar_id %}<a href="https://calendar.google.com/calendar/embed?src={{ calendar_month.calendar_id|urlencode }}&amp;ctz=Asia%2FSeoul" target="_blank" rel="noopener noreferrer">음성 일정 전용 캘린더 열기</a>{% endif %}
   {% elif google_configured %}
   <form method="post" action="/auth/google/calendar">
     <input type="hidden" name="csrf" value="{{ account.csrf }}"><input type="hidden" name="return_to" value="/">
-    <button type="submit" class="quiet">Google에서 일정 저장 권한 허용</button>
-    <p class="note">Google 승인 화면에서 이 계정의 캘린더 사용을 허용해 주세요.</p>
+    <button type="submit" class="quiet">Google에서 음성 일정 캘린더 연결</button>
+    <p class="note">이 계정에 전용 캘린더를 한 번 만들고, 음성 미팅 일정만 저장해요.</p>
   </form>
   {% endif %}
 </section>
@@ -29,6 +29,7 @@
     {% if entry.date %}<p class="note">{{ entry.date }} {{ entry.time }} · {{ '서울' if entry.zone == 'Asia/Seoul' else '도쿄' }} 기준 · {{ entry.duration }}분</p>{% endif %}
     {% if entry.status == 'succeeded' %}
       {% if kind == 'mail' %}<a href="https://mail.google.com/mail/u/?authuser={{ account.email|urlencode }}#all/{{ entry.provider_id|urlencode }}" target="_blank" rel="noopener noreferrer">Gmail에서 확인</a>
+      {% elif entry.calendar_id %}<a href="https://calendar.google.com/calendar/embed?src={{ entry.calendar_id|urlencode }}&amp;ctz=Asia%2FSeoul" target="_blank" rel="noopener noreferrer">전용 캘린더에서 확인</a>
       {% else %}<a href="https://calendar.google.com/calendar/u/0/r/day/{{ entry.date|replace('-','/') }}?authuser={{ account.email|urlencode }}" target="_blank" rel="noopener noreferrer">Google 캘린더에서 확인</a>{% endif %}
     {% endif %}
   </article>
