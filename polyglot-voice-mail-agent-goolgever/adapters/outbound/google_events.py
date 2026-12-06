@@ -148,9 +148,11 @@ def _require_success(status, resource):
             ("rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded")
             for item in reasons
         ):
-            raise CalendarError("unavailable")
+            raise CalendarError("rate_limited")
         raise CalendarError("permission")
-    if status in (404, 408, 429) or status >= 500:
+    if status == 429:
+        raise CalendarError("rate_limited")
+    if status in (404, 408) or status >= 500:
         raise CalendarError("unavailable")
     raise CalendarError("rejected")
 

@@ -78,9 +78,15 @@ def _saved_meeting_values(workspace, account, book):
         except ActivityUnavailable:
             entries = []
         for entry in entries:
-            contact = next((person for person in book if person.email.casefold() == entry["recipient"].casefold()), None)
-            if entry["kind"] == "calendar" and entry["status"] == "succeeded" and contact:
-                return {**values, "recipient":contact.key, "topic":entry["title"],
+            if entry["kind"] == "calendar" and entry["status"] == "succeeded":
+                if entry.get("recipient_key"):
+                    matches = [person for person in book if person.key == entry["recipient_key"]]
+                else:
+                    matches = [person for person in book if person.email.casefold() == entry["recipient"].casefold()]
+                    if len(matches) != 1 and entry.get("recipient_name"):
+                        matches = [person for person in matches if person.name == entry["recipient_name"]]
+                contact = matches[0] if len(matches) == 1 else None
+                return {**values, "recipient":contact.key if contact else "", "topic":entry["title"],
                         **{key:entry.get(key, values[key]) for key in ("date","time","zone","duration")},
                         "email_topic_source":entry["title"],
                         "email_topic_en":english_email_topic(entry["title"]) or english_title_input(entry["title"]) or ""}
@@ -355,7 +361,8 @@ def _calendar_request(path, fields, environ, account, workspace):
             draft.duplicate = None
             draft.booking = booking
             entry = Activity(account.email, "calendar", draft.intent_id, values["topic"], email,
-                             draft.recipient.name, values["date"], values["time"], values["zone"], values["duration"], calendar_id=calendar_id)
+                             draft.recipient.name, values["date"], values["time"], values["zone"], values["duration"],
+                             calendar_id=calendar_id, recipient_key=draft.recipient.key)
             result = activity_journal.perform(entry, lambda: create_calendar_event(
                 token, intent_id=draft.intent_id, topic=values["topic"], zone=values["zone"],
                 date=values["date"], time=values["time"], duration=values["duration"],
@@ -377,6 +384,7 @@ def _calendar_request(path, fields, environ, account, workspace):
                 "reconnect": "401 Unauthorized", "permission": "403 Forbidden",
                 "invalid_meeting": "422 Unprocessable Content", "conflict": "409 Conflict",
                 "rejected": "422 Unprocessable Content", "unavailable": "503 Service Unavailable",
+                "rate_limited": "429 Too Many Requests",
             }
             return statuses.get(error.code, "503 Service Unavailable"), [], _current_page(draft, account, str(error))
         draft.saved = True

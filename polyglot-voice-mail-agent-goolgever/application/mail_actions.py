@@ -22,7 +22,8 @@ class MailActions:
     def activity(self, flow, account, kind):
         fingerprint = (content_fingerprint(flow.contact.email.casefold(), flow.subject, flow.body) if kind == "mail" else "")
         return Activity(account, kind, flow.event_id, flow.subject, flow.contact.email,
-                        flow.contact.name, flow.date, flow.time, flow.zone, flow.duration, fingerprint, flow.calendar_id)
+                        flow.contact.name, flow.date, flow.time, flow.zone, flow.duration, fingerprint,
+                        flow.calendar_id, recipient_key=flow.contact.key)
 
     def change_recipient(self, flow: MailFlow, *, demo: bool):
         flow.candidates = self.shipping.dashboard_contacts()

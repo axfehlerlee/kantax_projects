@@ -229,7 +229,8 @@ def mail_request(path, fields, environ, account, workspace, identity, templates)
             if error.code == "reconnect":
                 common["account"], _ = identity.session(environ)
             statuses = {"unavailable": "503 Service Unavailable", "reconnect": "401 Unauthorized",
-                        "permission": "403 Forbidden", "conflict": "409 Conflict"}
+                        "permission": "403 Forbidden", "conflict": "409 Conflict",
+                        "rate_limited": "429 Too Many Requests"}
             return view(statuses.get(error.code, "422 Unprocessable Content"), str(error))
         except ValueError as error:
             return view("422 Unprocessable Content", str(error))
