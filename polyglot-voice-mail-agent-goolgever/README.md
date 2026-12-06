@@ -103,7 +103,7 @@ DB 이력은 서버 재시작과 재로그인 후에도 유지됩니다. 다른 
 | 외부 브라우저 실행·실제 마이크 입력 | 실사용 결과에 따른 수동 실행 성공 확인. 자동 검사 결과와 구분 |
 | 실제 다국어 메일·캘린더 | 받은편지함의 제목·영어/현지어 본문과 Google 일정의 날짜·시간을 대조하는 확인 절차. 실제 계정 설정 필요. 음성 인식 검사와 별도 수행 |
 | 중복 일정·마이크 오류 안내 | 운영 화면에서 기존 일정 중복 팝업, 권한 거절 안내 유지·재시도 확인 |
-| 기능 회귀 | 상태 전이·이력·중복·조회 실패 후 재시도를 포함한 전용 캘린더·테스트 수신함·국제어 제목을 포함한 합성 기능 검사 통과 |
+| 기능 회귀 | 상태 전이·이력·중복·실패 후 재시도·전용 캘린더·테스트 수신함·국제어 제목의 합성 기능 검사 통과 |
 | 표현·양식·브라우저 흐름 | 이름 표현 108개, 합성 연락처 12명별 양식, 모바일 음성 여정과 녹음 업로드·권한 거절 후 재시도를 합성 입력·모의 외부 응답으로 검사 |
 
 모든 문장·발음·기기·운영체제의 인식률을 보장하지 않습니다. 합성 검사와 실제 Google 연동 결과는 구분합니다. [기존 23초 시연 영상](media/dashboard-voice-demo.mp4)은 이전 화면의 연습 모드와 합성 음성 시연이며 현재 운영 화면 전체를 보여 주는 영상은 아닙니다.
@@ -244,9 +244,16 @@ uv run --locked --env-file .env uvicorn cloud_dashboard:app --host 0.0.0.0 --por
 
 도메인은 메일·일정의 규칙과 상태를, 애플리케이션은 작업 순서를 담당합니다. 외부 서비스는 포트로 요청하고 `bootstrap.py`가 실제 구현을 연결합니다.
 
+아래는 주요 파일을 표시한 구조입니다. 외부 서비스 호출은 `adapters/outbound`, 웹·콘솔 입력은 `adapters/inbound`에 둡니다.
+
 ```text
 polyglot-voice-mail-agent-goolgever/
-├── domain/                         # 상태·연락처·일정·이력·중복 검증 규칙
+├── domain/                         # 외부 서비스와 독립적인 규칙·상태
+│   ├── shipping.py                # 연락처 식별값·이름·국가 검증
+│   ├── mail_flow.py               # 메일·일정 작성 상태
+│   ├── activity.py                # 처리 이력 데이터
+│   ├── calendar.py                # 일정 초안과 저장 전 검증
+│   └── duplicates.py              # 중복 확인·명시적 승인 규칙
 ├── application/
 │   ├── ports.py                    # 외부 기능 계약
 │   ├── shipping_mail.py            # 주소록 검색과 다국어 초안
@@ -256,11 +263,26 @@ polyglot-voice-mail-agent-goolgever/
 │   ├── calendar_view.py            # 월간 달력과 날짜별 일정
 │   └── transcription.py            # 받아쓰기 결과 검증
 ├── adapters/
-│   ├── inbound/web/                # HTTP·로그인·화면 응답
-│   ├── inbound/cli/                # 녹음 파일과 콘솔 실행
-│   └── outbound/                   # Google·OpenAI·Gemini·SQL·파일 구현
+│   ├── inbound/
+│   │   ├── web/
+│   │   │   ├── dashboard.py       # 대시보드·미팅 편집기 요청
+│   │   │   ├── mail_controller.py # 메일 작성·발송·일정 요청
+│   │   │   ├── audio_request.py   # 녹음 업로드 검증
+│   │   │   └── api.py             # 작업·승인 API
+│   │   └── cli/                   # 녹음 파일·콘솔 입력
+│   └── outbound/
+│       ├── google_identity.py     # Google 로그인·서비스 권한
+│       ├── google_mail.py         # Gmail·다국어 MIME 전송
+│       ├── google_events.py       # 전용 캘린더·일정 생성·조회
+│       ├── sql_calendars.py       # 계정별 전용 캘린더 연결값 저장
+│       ├── sql_activity.py        # 처리 이력·중복 비교값 저장
+│       ├── file_contacts.py       # 주소록·테스트 수신함 설정
+│       ├── openai_transcription.py # 음성 받아쓰기
+│       └── jinja_mail_templates.py # 다국어 메일 양식 렌더링
 ├── templates/
 │   ├── email/                      # 6개 언어 양식
+│   ├── calendar_month.html        # 전용 캘린더 월간 화면
+│   ├── activity_history.html      # 계정별 처리 이력
 │   └── voice_feedback.js           # 공통 마이크 상태·오류 팝업
 ├── data/sample_contacts.json       # 합성 주소록
 ├── bootstrap.py                    # 포트와 운영 구현 연결
@@ -283,6 +305,8 @@ flowchart LR
 ```
 
 도메인과 애플리케이션은 Google·OpenAI·FastAPI·Jinja2를 직접 가져오지 않습니다. 발송 요청은 웹 어댑터의 계정·요청 검증을 거쳐 `MailActions.send`로 전달되며, 운영에서는 주입된 Gmail 어댑터를 호출합니다. 자동 검사에서는 외부 구현을 모의 구현으로 교체합니다.
+
+캘린더 연결은 `VoiceCalendar`가 `CalendarBindings` 포트로 계정별 연결값을 확인하고, 새 연결일 때만 `CalendarCreator` 포트로 생성을 요청합니다. `bootstrap.py`가 각각 SQL 저장소와 Google 캘린더 구현을 연결합니다. 일정 조회·저장에는 여기서 확인한 같은 캘린더 식별값을 전달합니다.
 
 ## 다른 진입점
 
