@@ -21,7 +21,7 @@ from adapters.outbound.configuration import allowed_emails
 
 AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
-CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events.owned"
+CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.app.created"
 MAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send"
 SERVICE_NAMES = {CALENDAR_SCOPE: "Google Calendar", MAIL_SCOPE: "Gmail"}
 CALLBACK = "/auth/google/callback"

@@ -25,6 +25,8 @@ class MailContact:
     sample_nationality: str = ""
     given_name: str = ""
     family_name: str = ""
+    source_key: str = ""
+    test_delivery: bool = False
 
     @property
     def spoken_names(self):
@@ -39,7 +41,7 @@ class MailContact:
 
     @property
     def key(self):
-        return sha256(self.email.casefold().encode()).hexdigest()[:24]
+        return self.source_key or sha256(self.email.casefold().encode()).hexdigest()[:24]
 
 def _clean_field(value, *, required=True, limit=180):
     if not isinstance(value, str) or not all(c.isprintable() for c in value):

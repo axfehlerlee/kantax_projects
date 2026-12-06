@@ -7,7 +7,7 @@ from domain.calendar_view import CalendarAppointment
 
 
 class CalendarReader(Protocol):
-    def __call__(self, token: str, *, start: str, end: str) -> tuple[list[CalendarAppointment], bool]: ...
+    def __call__(self, token: str, *, start: str, end: str, calendar_id: str = "primary") -> tuple[list[CalendarAppointment], bool]: ...
 
 
 class ActivityRepository(Protocol):
@@ -35,8 +35,17 @@ class MailSender(Protocol):
 class CalendarWriter(Protocol):
     def __call__(self, token: str, *, intent_id: str, topic: str, zone: str,
                  date: str, time: str, duration: str, recipient_email: str,
-                 invite: bool): ...
+                 invite: bool, calendar_id: str = "primary"): ...
 
 
 class AudioTranscriber(Protocol):
     def __call__(self, audio: bytes, media_type: str) -> str: ...
+
+
+class CalendarBindings(Protocol):
+    def claim(self, account: str) -> tuple[str, str, bool]: ...
+    def finish(self, account: str, status: str, calendar_id: str = "") -> None: ...
+
+
+class CalendarCreator(Protocol):
+    def __call__(self, token: str) -> str: ...

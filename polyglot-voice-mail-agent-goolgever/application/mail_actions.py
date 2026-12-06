@@ -22,7 +22,8 @@ class MailActions:
     def activity(self, flow, account, kind):
         fingerprint = (content_fingerprint(flow.contact.email.casefold(), flow.subject, flow.body) if kind == "mail" else "")
         return Activity(account, kind, flow.event_id, flow.subject, flow.contact.email,
-                        flow.contact.name, flow.date, flow.time, flow.zone, flow.duration, fingerprint)
+                        flow.contact.name, flow.date, flow.time, flow.zone, flow.duration, fingerprint,
+                        flow.calendar_id, recipient_key=flow.contact.key)
 
     def change_recipient(self, flow: MailFlow, *, demo: bool):
         flow.candidates = self.shipping.dashboard_contacts()
@@ -35,7 +36,7 @@ class MailActions:
         chosen = next((c for c in flow.candidates if c.key == key), None)
         if chosen is None:
             raise ValueError("표시된 주소록에서 수신자를 선택해 주세요.")
-        flow.demo = flow.demo or bool(chosen.sample_nationality)
+        flow.demo = flow.demo or bool(chosen.sample_nationality and not chosen.test_delivery)
         flow.contact = chosen
         flow.advance("purpose")
 
@@ -97,19 +98,22 @@ class MailActions:
             raise ValueError("메일을 발송한 Google 계정으로 일정을 추가해 주세요.")
         return booking
 
-    def save(self, flow: MailFlow, *, token, sender_id, approved=""):
+    def save(self, flow: MailFlow, *, token, sender_id, approved="", calendar_id=""):
         booking = self.validate_save(flow, sender_id=sender_id)
         if not flow.demo:
+            if not calendar_id or calendar_id == "primary":
+                raise CalendarError("invalid_meeting")
+            flow.calendar_id = calendar_id
             if self.calendar_duplicates:
                 fingerprint = content_fingerprint(flow.subject, flow.date, flow.time, flow.zone, flow.duration, False)
                 count = self.calendar_duplicates(token, intent_id=flow.event_id, topic=flow.subject, zone=flow.zone,
-                                                 date=flow.date, time=flow.time, duration=flow.duration, recipient_email=flow.contact.email, invite=False)
+                                                 date=flow.date, time=flow.time, duration=flow.duration, recipient_email=flow.contact.email, invite=False, calendar_id=calendar_id)
                 require_duplicate_confirmation("calendar", fingerprint, count, approved)
             try:
                 def create():
                     return self.create_event(token, intent_id=flow.event_id, topic=flow.subject, zone=flow.zone,
                                              date=flow.date, time=flow.time, duration=flow.duration,
-                                             recipient_email=flow.contact.email, invite=False)
+                                             recipient_email=flow.contact.email, invite=False, calendar_id=calendar_id)
                 if self.journal:
                     result = self.journal.perform(self.activity(flow, flow.sender_email, "calendar"),
                                                   lambda: create().event_id, retry_safe=True)

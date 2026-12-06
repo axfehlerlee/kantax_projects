@@ -19,9 +19,11 @@ class MailError(Exception):
 
 
 CALENDAR_MESSAGES = {
+    "setup_pending": "전용 캘린더 생성 결과 확인이 필요해요. 중복으로 만들지 않고 멈췄어요.",
     "invalid_meeting": "수신자와 일정 정보를 다시 확인해 주세요.",
     "reconnect": "Google 계정을 다시 연결해 주세요.",
     "permission": "Google Calendar 사용 설정과 일정 작성 권한을 확인해 주세요.",
+    "rate_limited": "Google Calendar 사용량 제한으로 요청이 거절됐어요. 잠시 후 다시 시도해 주세요.",
     "unavailable": "일정 등록 결과를 확인할 수 없어요. 잠시 후 같은 일정으로 다시 시도해 주세요.",
     "conflict": "같은 번호의 일정이 확인한 내용과 달라요. Google Calendar에서 확인해 주세요.",
     "rejected": "Google Calendar에서 요청을 처리하지 못했어요. 일정 정보를 확인해 주세요.",
@@ -31,7 +33,7 @@ CALENDAR_MESSAGES = {
 class CalendarError(Exception):
     def __init__(self, code: str):
         self.code = code
-        self.retryable = code == "unavailable"
+        self.retryable = code in {"unavailable", "rate_limited"}
         super().__init__(CALENDAR_MESSAGES[code])
 
 

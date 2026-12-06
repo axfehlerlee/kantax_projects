@@ -6,7 +6,7 @@
     {% for contact in contacts %}
       <label class="contact-option">
         <span class="avatar" aria-hidden="true"></span>
-        <span><strong>{{ contact.name }}</strong><span class="detail">{{ contact.company }} · {{ contact.title }}{% if contact.sample_nationality %} · 연습 연락처{% endif %}</span><span class="detail">{{ contact.email }}</span></span>
+        <span><strong>{{ contact.name }}</strong><span class="detail">{{ contact.company }} · {{ contact.title }}{% if contact.test_delivery %} · 실제 테스트 발송{% elif contact.sample_nationality %} · 연습 연락처{% endif %}</span><span class="detail">{{ contact.email }}</span></span>
         <input type="radio" name="recipient" value="{{ contact.key }}" {% if values.get('recipient') == contact.key %}checked{% endif %} required>
       </label>
     {% else %}<p class="message">등록된 실제 수신자가 없어요. 주소록 설정을 확인해 주세요.</p>{% endfor %}

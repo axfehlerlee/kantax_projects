@@ -39,7 +39,7 @@
                   data-company="{{ candidate.company }}" data-email="{{ candidate.email }}"
                   data-aliases='{{ candidate.company_aliases|default([])|tojson }}'>
             <span>{{ candidate.name }} · {{ candidate.company }}
-              <small>{% if candidate.sample_nationality %}연습 연락처 · {{ candidate.sample_nationality }} 국적 · {% endif %}{% if candidate.title %}{{ candidate.title }} · {% endif %}{{ candidate.email }}</small></span>
+              <small>{% if candidate.test_delivery %}실제 테스트 발송 · {% endif %}{% if candidate.sample_nationality %}{% if not candidate.test_delivery %}연습 연락처 · {% endif %}{{ candidate.sample_nationality }} 국적 · {% endif %}{% if candidate.title %}{{ candidate.title }} · {% endif %}{{ candidate.email }}</small></span>
             <span class="arrow" aria-hidden="true">›</span></button>
         {% endfor %}
       </form>{{ voice_status() }}
@@ -130,7 +130,7 @@
       })();
     </script>
     {% endif %}
-    <p class="sent-info" role="status">{% if flow.saved %}{% if flow.demo %}일정 모의 저장을 마쳤어요.{% else %}기본 캘린더에 일정을 저장했어요.{% endif %}
+    <p class="sent-info" role="status">{% if flow.saved %}{% if flow.demo %}일정 모의 저장을 마쳤어요.{% else %}음성 일정 전용 캘린더에 저장했어요.{% endif %}
     {% elif flow.demo %}메일 모의 발송을 마쳤어요.{% else %}메일을 보냈어요.{% endif %}</p>
     <div><strong>{{ flow.subject }}</strong>{% if flow.saved %}<p class="note">{{ flow.date }} {{ flow.time }} · {{ '도쿄' if flow.zone=='Asia/Tokyo' else '서울' }} · {{ flow.duration }}분</p>{% endif %}</div>
     <div><a href="/">대시보드로 돌아가기</a></div>

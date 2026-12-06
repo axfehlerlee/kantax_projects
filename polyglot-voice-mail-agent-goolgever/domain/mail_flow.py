@@ -31,6 +31,7 @@ class MailFlow:
     calendar_oauth_state: str = ""
     duplicate: dict | None = None
     event_id: str = field(default_factory=lambda: token_urlsafe(24))
+    calendar_id: str = ""
 
     def advance(self, stage):
         self.stage = stage

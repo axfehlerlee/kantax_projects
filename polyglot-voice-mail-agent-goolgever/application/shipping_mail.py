@@ -16,7 +16,7 @@ class ShippingMail:
 
     def meeting_contacts(self, *, demo=False):
         """미팅 편집기의 실제 주소록과 명시적 연습 연락처 조회."""
-        return [entry for entry in self.contacts(include_samples=demo) if demo or not entry.sample_nationality]
+        return [entry for entry in self.contacts(include_samples=demo) if demo or not entry.sample_nationality or entry.test_delivery]
 
     def dashboard_example(self):
         try:

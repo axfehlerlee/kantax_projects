@@ -35,7 +35,7 @@ def send_google_mail(token: str, *, recipient: str, subject: str, body: str, sen
             or not isinstance(body, str) or not body.strip() or "\x00" in body):
         raise MailError("invalid")
 
-    message = EmailMessage(policy=policy.SMTPUTF8)
+    message = EmailMessage(policy=policy.SMTP)
     if sender:
         message["From"] = sender
     message["Date"] = formatdate(localtime=False, usegmt=True)

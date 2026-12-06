@@ -1,4 +1,4 @@
-"""확인한 미팅 정보로 기본 Google Calendar에 일정 등록.
+"""확인한 미팅 정보로 지정한 Google Calendar에 일정 등록.
 
 https://developers.google.com/workspace/calendar/api/v3/reference/events/insert
 https://developers.google.com/workspace/calendar/api/v3/reference/events/get
@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from http.client import HTTPException, HTTPSConnection
-from urllib.parse import urlencode
+from urllib.parse import urlencode, quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from domain.contacts import _is_single_mailbox
@@ -19,11 +19,34 @@ from domain.calendar_view import CalendarAppointment
 
 EVENTS_PATH = "/calendar/v3/calendars/primary/events"
 INTENT_PROPERTY = "polyglotCalendarIntent"
+SOURCE_PROPERTY = "polyglotSource"
+VOICE_CALENDAR_NAME = "Polyglot 음성 일정"
 from domain.errors import CalendarError
 
 
-def list_calendar_events(access_token, *, start, end):
-    """기본 캘린더의 조회 범위 내 반복·종일 일정 읽기.
+def _events_path(calendar_id):
+    if not isinstance(calendar_id, str) or not calendar_id or len(calendar_id) > 1024:
+        raise CalendarError("invalid_meeting")
+    return "/calendar/v3/calendars/" + quote(calendar_id, safe="") + "/events"
+
+
+def create_voice_calendar(access_token):
+    """음성 일정 전용 보조 캘린더 생성과 Google 식별값 반환."""
+    if not isinstance(access_token, str) or not access_token or not access_token.isascii() or not access_token.isprintable() or " " in access_token:
+        raise CalendarError("reconnect")
+    status, resource = _request(access_token, "POST", "/calendar/v3/calendars", {
+        "summary": VOICE_CALENDAR_NAME, "timeZone": "Asia/Seoul",
+        "description": "Meeting events created with the Polyglot voice mail dashboard.",
+    })
+    _require_success(status, resource)
+    calendar_id = resource.get("id")
+    if not isinstance(calendar_id, str) or not calendar_id or calendar_id == "primary":
+        raise CalendarError("unavailable")
+    return calendar_id
+
+
+def list_calendar_events(access_token, *, start, end, calendar_id="primary"):
+    """지정한 캘린더의 조회 범위 내 반복·종일 일정 읽기.
 
     https://developers.google.com/workspace/calendar/api/v3/reference/events/list
     """
@@ -36,7 +59,9 @@ def list_calendar_events(access_token, *, start, end):
                  "fields":"items(summary,start,end,status),nextPageToken"}
         if page:
             query["pageToken"] = page
-        status, payload = _request(access_token, "GET", EVENTS_PATH + "?" + urlencode(query))
+        if calendar_id != "primary":
+            query["privateExtendedProperty"] = SOURCE_PROPERTY + "=voice-mail"
+        status, payload = _request(access_token, "GET", _events_path(calendar_id) + "?" + urlencode(query))
         _require_success(status, payload)
         items = payload.get("items", [])
         if not isinstance(items, list):
@@ -123,9 +148,11 @@ def _require_success(status, resource):
             ("rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded")
             for item in reasons
         ):
-            raise CalendarError("unavailable")
+            raise CalendarError("rate_limited")
         raise CalendarError("permission")
-    if status in (404, 408, 429) or status >= 500:
+    if status == 429:
+        raise CalendarError("rate_limited")
+    if status in (404, 408) or status >= 500:
         raise CalendarError("unavailable")
     raise CalendarError("rejected")
 
@@ -154,7 +181,7 @@ def _same_event(existing, expected):
 
 def create_calendar_event(
     access_token: str, *, intent_id: str, topic: str, zone: str, date: str, time: str,
-    duration: int | str, recipient_email: str, invite: bool,
+    duration: int | str, recipient_email: str, invite: bool, calendar_id="primary",
 ) -> CalendarEventResult:
     """확정한 미팅 1건 등록. 동일 작업 재시도 시 동일한 서버 발급 intent_id 사용."""
     if (not isinstance(access_token, str) or not access_token.isascii()
@@ -171,12 +198,13 @@ def create_calendar_event(
         event["attendees"] = [{"email": recipient_email}]
     # 재시도 시 원래 작업과 참석자 선택 대조용 비공개 속성
     fingerprint = json.dumps([intent_id, recipient_email, event], sort_keys=True).encode()
-    event["extendedProperties"] = {"private": {INTENT_PROPERTY: sha256(fingerprint).hexdigest()}}
+    event["extendedProperties"] = {"private": {INTENT_PROPERTY: sha256(fingerprint).hexdigest(), SOURCE_PROPERTY:"voice-mail"}}
     updates = "all" if invite else "none"
-    status, resource = _request(access_token, "POST", f"{EVENTS_PATH}?sendUpdates={updates}", event)
+    events_path = _events_path(calendar_id)
+    status, resource = _request(access_token, "POST", f"{events_path}?sendUpdates={updates}", event)
     if status == 409:
         query = urlencode({"timeZone": zone})
-        status, resource = _request(access_token, "GET", f"{EVENTS_PATH}/{event_id}?{query}")
+        status, resource = _request(access_token, "GET", f"{events_path}/{event_id}?{query}")
         _require_success(status, resource)
         if not _same_event(resource, event):
             raise CalendarError("conflict")
@@ -187,7 +215,7 @@ def create_calendar_event(
     return CalendarEventResult(event_id, reconciled=False)
 
 
-def count_duplicate_events(access_token, *, intent_id, topic, zone, date, time, duration, recipient_email, invite):
+def count_duplicate_events(access_token, *, intent_id, topic, zone, date, time, duration, recipient_email, invite, calendar_id="primary"):
     """같은 제목·시각·참석자·설명·장소의 기존 일정 확인."""
     start, end = _event_times(zone, date, time, duration)
     own_id = sha256(("polyglot-calendar-v1/" + intent_id).encode()).hexdigest()
@@ -199,7 +227,7 @@ def count_duplicate_events(access_token, *, intent_id, topic, zone, date, time, 
                  "fields":"items(id,summary,start,end,attendees(email),attendeesOmitted,description,location,status),nextPageToken"}
         if page:
             query["pageToken"] = page
-        status, payload = _request(access_token, "GET", EVENTS_PATH + "?" + urlencode(query))
+        status, payload = _request(access_token, "GET", _events_path(calendar_id) + "?" + urlencode(query))
         _require_success(status, payload)
         items = payload.get("items", [])
         if not isinstance(items, list):

@@ -20,6 +20,8 @@ class Activity:
     zone: str = ""
     duration: str = ""
     fingerprint: str = ""
+    calendar_id: str = ""
+    recipient_key: str = ""
 
 
 @dataclass(frozen=True)
