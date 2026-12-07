@@ -10,7 +10,7 @@ class CreatePlanRequest(BaseModel):
 class ManualApprovalRequest(BaseModel):
     action: ApprovalAction = Field(description="심사 결정 (APPROVE, REJECT, MODIFY)")
     comment: str | None = Field(default=None, description="피드백 코멘트")
-    override_budget: float | None = Field(default=None, description="수정 예산")
+    override_budget: float | None = Field(default=None, gt=0, description="수정 예산")
 
 class RollbackRequest(BaseModel):
     steps_back: int = Field(default=1, ge=1, description="되돌릴 체크포인트 단계 수")

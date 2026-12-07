@@ -15,7 +15,7 @@ def route_after_planner(state: PlannerWorkflowState) -> str:
 def route_after_approval(state: PlannerWorkflowState) -> str:
     if state.get("human_approved", False):
         return END
-    if state.get("requires_human_review", False) and state.get("iteration_count", 0) < 4:
+    if state.get("requires_human_review", False):
         return "planner"
     return END
 

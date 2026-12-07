@@ -25,11 +25,12 @@ def register_weather_tools(mcp: FastMCP) -> None:
                         "latitude": loc["latitude"],
                         "longitude": loc["longitude"],
                         "hourly": "precipitation_probability",
+                        "forecast_hours": 1,
                     },
                 )
                 weather_res.raise_for_status()
                 hourly = weather_res.json().get("hourly", {})
-                rain_prob = float(hourly.get("precipitation_probability", [0])[0])
+                rain_prob = float(hourly["precipitation_probability"][0])
 
                 condition = "RAIN" if rain_prob >= 60.0 else "CLEAR"
                 return {

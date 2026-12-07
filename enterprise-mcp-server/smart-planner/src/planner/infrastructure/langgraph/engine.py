@@ -1,7 +1,7 @@
 from typing import Any
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
-from planner.domain.enums import PlanStatus
+from planner.domain.enums import ApprovalAction, PlanStatus
 from planner.domain.plan import ApprovalDecision
 from planner.domain.service.workflow_service import PlannerWorkflowEngine, WorkflowExecutionResult
 from planner.infrastructure.langgraph.workflow import build_workflow_graph
@@ -11,6 +11,7 @@ from shared.infra.database import DatabaseManager
 from shared.infra.observability import ObservabilityManager
 
 logger = get_logger(__file__)
+MAX_REVISIONS = 4
 
 def _extract_text_content(content: Any) -> str:
     """AIMessage content가 list[dict] 형태일 경우 text만 안전하게 병합 추출"""
@@ -25,6 +26,35 @@ def _extract_text_content(content: Any) -> str:
                 texts.append(str(item["text"]))
         return "\n".join(texts)
     return str(content)
+
+def _build_execution_result(
+    thread_id: str,
+    output: dict[str, Any],
+    restored_checkpoint_id: str | None = None,
+) -> WorkflowExecutionResult:
+    """그래프 실행 결과와 승인 대기 상태 변환."""
+    interrupts = output.get("__interrupt__", ())
+    approval_payload = interrupts[0].value if interrupts else None
+    if interrupts:
+        status = PlanStatus.WAITING_APPROVAL
+    elif output.get("human_rejected", False):
+        status = PlanStatus.REJECTED
+    else:
+        status = PlanStatus.CONFIRMED
+
+    metadata = approval_payload
+    if restored_checkpoint_id is not None:
+        metadata = {"restored_checkpoint_id": restored_checkpoint_id}
+        if approval_payload is not None:
+            metadata["approval_request"] = approval_payload
+
+    return WorkflowExecutionResult(
+        thread_id=thread_id,
+        status=status,
+        plan_content=_extract_text_content(output["messages"][-1].content),
+        is_interrupted=bool(interrupts),
+        interrupt_payload=metadata,
+    )
 
 class LangGraphPlannerEngine(PlannerWorkflowEngine):
     def __init__(self, db_manager: DatabaseManager):
@@ -65,23 +95,7 @@ class LangGraphPlannerEngine(PlannerWorkflowEngine):
             }
 
             output = await app.ainvoke(initial_state, config=config)
-            state_snapshot = await app.aget_state(config)
-            is_interrupted = bool(state_snapshot.next)
-
-            interrupt_data = None
-            if is_interrupted and state_snapshot.tasks:
-                interrupt_data = state_snapshot.tasks[0].interrupts[0].value if state_snapshot.tasks[0].interrupts else None
-
-            # 텍스트 추출 헬퍼 함수 적용
-            plan_text = _extract_text_content(output["messages"][-1].content)
-
-            return WorkflowExecutionResult(
-                thread_id=thread_id,
-                status=PlanStatus.WAITING_APPROVAL if is_interrupted else PlanStatus.CONFIRMED,
-                plan_content=plan_text,
-                is_interrupted=is_interrupted,
-                interrupt_payload=interrupt_data,
-            )
+            return _build_execution_result(thread_id, output)
 
     async def resume_with_decision(
         self,
@@ -105,6 +119,11 @@ class LangGraphPlannerEngine(PlannerWorkflowEngine):
             state_snapshot = await app.aget_state(config)
             if not state_snapshot.next:
                 raise BadRequestException("현재 승인 대기 중인 세션이 아닙니다.")
+            if (
+                decision.action == ApprovalAction.MODIFY
+                and state_snapshot.values.get("revision_count", 0) >= MAX_REVISIONS
+            ):
+                raise BadRequestException("수정 요청 한도에 도달했습니다. 현재 일정을 승인하거나 반려해주세요.")
 
             resume_cmd = Command(resume={
                 "action": decision.action.value,
@@ -112,18 +131,7 @@ class LangGraphPlannerEngine(PlannerWorkflowEngine):
                 "override_budget": decision.override_budget,
             })
             output = await app.ainvoke(resume_cmd, config=config)
-            after_snapshot = await app.aget_state(config)
-            is_interrupted = bool(after_snapshot.next)
-
-            # 텍스트 추출 헬퍼 함수 적용
-            plan_text = _extract_text_content(output["messages"][-1].content)
-
-            return WorkflowExecutionResult(
-                thread_id=thread_id,
-                status=PlanStatus.WAITING_APPROVAL if is_interrupted else PlanStatus.CONFIRMED,
-                plan_content=plan_text,
-                is_interrupted=is_interrupted,
-            )
+            return _build_execution_result(thread_id, output)
 
     async def rollback_to_checkpoint(
         self,
@@ -159,17 +167,13 @@ class LangGraphPlannerEngine(PlannerWorkflowEngine):
                 },
             }
             output = await app.ainvoke(
-                {"messages": [HumanMessage(content=override_instruction)], "requires_human_review": False},
+                {
+                    "messages": [HumanMessage(content=override_instruction)],
+                    "requires_human_review": False,
+                    "human_approved": False,
+                    "human_rejected": False,
+                },
                 config=fork_config,
             )
 
-            # 텍스트 추출 헬퍼 함수 적용
-            plan_text = _extract_text_content(output["messages"][-1].content)
-
-            return WorkflowExecutionResult(
-                thread_id=thread_id,
-                status=PlanStatus.CONFIRMED,
-                plan_content=plan_text,
-                is_interrupted=False,
-                interrupt_payload={"restored_checkpoint_id": target_checkpoint_id},
-            )
+            return _build_execution_result(thread_id, output, restored_checkpoint_id=target_checkpoint_id)

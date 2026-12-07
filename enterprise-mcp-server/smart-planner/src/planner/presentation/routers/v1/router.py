@@ -56,6 +56,7 @@ async def rollback_plan(
             "thread_id": res.thread_id,
             "status": res.status.value,
             "forked_plan": res.plan_content,
+            "is_interrupted": res.is_interrupted,
             "metadata": res.interrupt_payload,
         }
     )

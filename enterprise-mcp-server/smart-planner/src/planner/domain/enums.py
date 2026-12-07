@@ -8,6 +8,7 @@ class PlanStatus(StrEnum):
     DRAFT = "DRAFT"
     WAITING_APPROVAL = "WAITING_APPROVAL"
     CONFIRMED = "CONFIRMED"
+    REJECTED = "REJECTED"
     ROLLED_BACK = "ROLLED_BACK"
 
 class ApprovalAction(StrEnum):
