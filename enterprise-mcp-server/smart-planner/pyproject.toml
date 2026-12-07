@@ -1,0 +1,22 @@
+[project]
+name = "smart-planner"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.165.0",
+    "jinja2>=3.1.6",
+    "langchain>=1.5.2",
+    "langchain-core>=1.8.5",
+    "langchain-openai>=1.8.5",
+    "langfuse>=5.2.0",
+    "langgraph>=1.2.24",
+    "langgraph-checkpoint-postgres>=3.2.1",
+    "mcp>=2.3.0",
+    "psycopg[binary,pool]>=3.3.9",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+    "uvicorn>=0.54.0",
+]
+
+[tool.uv]
+package = false
