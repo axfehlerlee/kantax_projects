@@ -138,6 +138,15 @@
     <p class="sent-info" role="status">{% if flow.saved %}{% if flow.demo %}일정 모의 저장을 마쳤어요.{% else %}음성 일정 전용 캘린더에 저장했어요.{% endif %}
     {% elif flow.demo %}메일 모의 발송을 마쳤어요.{% else %}메일을 보냈어요.{% endif %}</p>
     <div><strong>{{ flow.subject }}</strong>{% if flow.saved %}<p class="note">{{ flow.date }} {{ flow.time }} · {{ '도쿄' if flow.zone=='Asia/Tokyo' else '서울' }} · {{ flow.duration }}분</p>{% endif %}</div>
+    {% if flow.sent and not flow.saved %}
+    <form class="question" method="post" action="/mail/action">
+      {{ state_fields(account,flow) }}
+      <div class="voice-head"><div><h2>일정 작성도 이어갈까요?</h2>
+        <p class="note">메일은 발송됐고 일정은 아직 저장하지 않았어요. 날짜와 시간을 확인한 뒤 저장할 수 있어요.</p></div>{{ mic('일정 작성 이어가기') }}</div>
+      <button class="primary" name="action" value="calendar_yes" type="submit" data-resume-calendar>일정 작성 이어가기</button>
+      {{ voice_status() }}
+    </form>
+    {% endif %}
     <div><a href="/">대시보드로 돌아가기</a></div>
   {% elif flow.stage == 'uncertain' %}
     <section class="question"><h2>Gmail에서 발송 결과를 확인해 주세요.</h2>

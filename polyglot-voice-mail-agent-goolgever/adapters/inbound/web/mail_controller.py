@@ -149,7 +149,9 @@ def _action(flow, fields, account, identity, environ):
                 if error.code == "reconnect":
                     identity.forget_mail_token(environ, token)
                 raise
-    elif flow.stage == "sent" and action in {"calendar_no", "calendar_yes"}:
+    elif action in {"calendar_no", "calendar_yes"} and (
+        flow.stage == "sent" or (action == "calendar_yes" and flow.stage == "done" and flow.sent and not flow.saved)
+    ):
         if action == "calendar_no":
             flow.advance("done")
         else:
