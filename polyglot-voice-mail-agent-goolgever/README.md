@@ -81,6 +81,29 @@ Google 캘린더를 연결하면 계정별 `Polyglot 음성 일정` 캘린더를
 
 DB 이력은 서버 재시작과 재로그인 후에도 유지됩니다. 다른 계정의 이력은 표시하지 않습니다. 연습 연락처의 모의 작업과 이력 기능 도입 전의 Gmail·캘린더 기록은 실제 처리 이력에 자동으로 포함되지 않습니다.
 
+## 초안 체크포인트 조회와 음성 복원
+
+초안을 만들거나 수정하면 `refine_draft → critique_draft → request_approval` 노드가 실행되고 승인 대기에서 멈춥니다. 이 그래프의 보완 노드는 사용자가 지정한 제목·본문 수정을 적용하며, 평가 노드는 수신자·제목·본문 형식을 검사합니다. AI가 어조나 업무 품질을 채점하는 녹음 파일 워크플로와는 별도입니다.
+
+- **초안 변경 이력**에서 제목·본문, `thread_id`, `checkpoint_id`, 다음 노드인 `next`를 확인합니다.
+- “초안 이력 보여 줘”, “이전 초안으로 돌아가 줘”, “두 번째 초안으로 돌아가 줘”로 조회·복원할 수 있습니다.
+- “평가 직전으로 돌아가서 제목을 선적 일정 확인으로 바꿔 줘”처럼 복원과 제목 수정을 함께 요청할 수 있습니다. 평가 직전과 보완 직전 저장 지점을 지원합니다.
+- 복원은 원래 이력을 보존한 새 분기를 만들고 승인을 초기화합니다. 복원 후 내용을 확인하고 별도로 보내기를 승인해야 합니다.
+- 다른 화면에서 작업이 바뀌면 오래된 `expected_head` 요청을 거절합니다. 현재 수신자가 달라진 저장 지점도 자동 적용하지 않습니다.
+- 아직 발송을 요청하지 않은 저장 초안은 재로그인·서버 재시작 후 **이 초안 이어서 검토**로 다시 열 수 있습니다. 발송을 요청했거나 결과 확인이 필요한 초안은 먼저 발송 이력을 확인해야 합니다.
+
+운영에서는 기존 이력 DB 연결을 사용하는 `PostgresSaver`가 계정별 체크포인트를 보관합니다. 연습 모드는 `InMemorySaver`를 사용하므로 서버 종료 후 이력이 사라집니다. 저장된 초안은 본인 계정에서만 조회할 수 있습니다. 이미 보낸 메일 회수나 저장된 일정 취소는 포함하지 않습니다.
+
+| 요청 | 동작 |
+| --- | --- |
+| `GET /mail/checkpoints` | 계정별 초안과 저장 지점 화면 |
+| `GET /mail/checkpoints/json?thread=작업ID` | 저장 지점의 상태·다음 노드·부모 ID 조회 |
+| `POST /mail/checkpoints/restore` | 저장 지점을 선택해 복원 |
+| `POST /mail/checkpoints/command` | 복원 명령과 제목·본문 수정 적용 |
+| `POST /mail/checkpoints/reopen` | 발송 전 저장 초안 다시 열기 |
+
+조회와 변경은 Google 로그인·허용 계정 검사를 거칩니다. 변경 요청은 현재 화면의 CSRF 값과 저장 지점 검증이 필요합니다. 기존 `/v1/voice-mail` 녹음 작업 API는 별도 진입점에서 사용합니다.
+
 ## 연습 주소록과 다국어 양식
 
 [data/sample_contacts.json](data/sample_contacts.json)에 6개국 합성 연락처를 두 명씩 제공합니다. 이름·회사·직함·이메일과 호칭 별칭이 포함됩니다.
@@ -240,7 +263,7 @@ uv run --locked --env-file .env uvicorn cloud_dashboard:app --host 0.0.0.0 --por
 
 호스팅이 환경변수를 제공하면 `--env-file .env`를 생략합니다. 포트는 호스팅 설정에 맞춥니다. 운영 진입점은 실제 발송 모드, 허용 계정, HTTPS Google 로그인, 이력 저장소 설정이 필요합니다. 상태 확인 경로는 `/health`입니다.
 
-프로세스와 인스턴스는 하나씩 사용합니다. 로그인·Google 연결 권한·작성 중인 초안은 서버 메모리에 있으므로 재시작·재배포 후 다시 연결하고 새 초안을 작성해야 합니다. DB에 저장된 완료 이력은 유지됩니다.
+프로세스와 인스턴스는 하나씩 사용합니다. 로그인·Google 연결 권한·작성 중인 초안은 서버 메모리에 있으므로 재시작·재배포 후 다시 연결하고 새 초안을 작성해야 합니다. DB에 저장된 완료 이력과 초안 체크포인트는 유지됩니다. 아직 발송을 요청하지 않은 저장 초안은 초안 변경 이력에서 다시 열 수 있습니다.
 
 ## 헥사고날 구조
 
@@ -261,6 +284,7 @@ polyglot-voice-mail-agent-goolgever/
 │   ├── shipping_mail.py            # 주소록 검색과 다국어 초안
 │   ├── mail_actions.py             # 선택·발송·일정 저장
 │   ├── activity_journal.py         # 외부 실행 전후 이력 기록
+│   ├── draft_history.py            # 초안 이력·복원·재승인
 │   ├── voice_calendar.py           # 전용 캘린더 생성·재사용
 │   ├── calendar_view.py            # 월간 달력과 날짜별 일정
 │   └── transcription.py            # 받아쓰기 결과 검증
@@ -276,6 +300,7 @@ polyglot-voice-mail-agent-goolgever/
 │       ├── google_identity.py     # Google 로그인·서비스 권한
 │       ├── google_mail.py         # Gmail·다국어 MIME 전송
 │       ├── google_events.py       # 전용 캘린더·일정 생성·조회
+│       ├── dashboard_checkpoints.py # LangGraph·계정별 체크포인터
 │       ├── sql_calendars.py       # 계정별 전용 캘린더 연결값 저장
 │       ├── sql_activity.py        # 처리 이력·중복 비교값 저장
 │       ├── file_contacts.py       # 주소록·테스트 수신함 설정
@@ -283,6 +308,7 @@ polyglot-voice-mail-agent-goolgever/
 │       └── jinja_mail_templates.py # 다국어 메일 양식 렌더링
 ├── templates/
 │   ├── email/                      # 6개 언어 양식
+│   ├── checkpoint_history.html    # 초안 저장 지점·복원 화면
 │   ├── calendar_month.html        # 전용 캘린더 월간 화면
 │   ├── activity_history.html      # 계정별 처리 이력
 │   └── voice_feedback.js           # 공통 마이크 상태·오류 팝업

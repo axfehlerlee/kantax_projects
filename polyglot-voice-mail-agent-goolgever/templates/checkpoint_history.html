@@ -1,0 +1,51 @@
+{% extends 'mail_shell.html' %}
+{% from 'mail_controls.html' import mic,voice_status,state_fields %}
+{% block title %}초안 변경 이력{% endblock %}
+{% block stage %}history{% endblock %}
+{% block heading %}<header class="page-head"><h1>초안 변경 이력</h1><a href="{{ '/mail/compose' if flow else '/' }}">{{ '현재 초안으로' if flow else '대시보드로' }}</a></header>{% endblock %}
+{% block content %}
+{% if result %}
+<section class="card fields">
+  <div class="voice-head"><h2>저장된 초안</h2>{{ mic('초안 복원 명령 말하기') }}</div>
+  <p class="note">{% if result.persistent %}계정별로 저장한 초안이에요.{% else %}로컬 연습 이력이에요. 서버를 종료하면 사라져요.{% endif %} 복원은 발송 전 현재 초안에서 가능해요. 보낸 메일과 일정은 되돌리지 않아요.</p>
+  {% for thread in result.threads %}<a href="/mail/checkpoints?thread={{ thread.thread_id }}">{{ thread.title or '제목 없는 초안' }} · {{ '발송 완료' if thread.status == 'sent' else '검토 중' }}</a>{% else %}<p>아직 저장된 초안이 없어요. 메일을 작성하면 변경 이력이 생겨요.</p>{% endfor %}
+  {% if result.thread_id and not restore_allowed and result.status == 'draft' and result.latest.state.approved is none and result.latest.state.task_id %}
+  <form method="post" action="/mail/checkpoints/reopen">
+    <input type="hidden" name="csrf" value="{{ account.csrf }}"><input type="hidden" name="thread" value="{{ result.thread_id }}"><input type="hidden" name="expected_head" value="{{ result.latest.checkpoint_id }}">
+    <button class="quiet" type="submit">이 초안 이어서 검토</button>
+  </form>
+  {% endif %}
+  {% if restore_allowed %}
+  <form id="checkpoint-command-form" class="fields" method="post" action="/mail/checkpoints/command" data-next="draft">
+    {{ state_fields(account,flow) }}<input name="expected_head" value="{{ result.latest.checkpoint_id }}" type="hidden">
+    <label class="field">복원 요청<input name="text" maxlength="14000" required placeholder="평가 직전으로 돌아가서 제목을 선적 일정 확인으로 바꿔 줘"></label>
+    <button class="quiet" type="submit">요청 적용</button>
+  </form>
+  {% endif %}
+  {{ voice_status() }}
+</section>
+{% if result.thread_id %}
+<section class="card fields">
+  <h2>저장 지점</h2>
+  <p>제목·본문과 검사 결과를 확인한 뒤 복원할 수 있어요. 형식 검사는 수신자·제목·본문 유무와 길이를 확인하며, AI 품질 평가는 포함하지 않아요.</p>
+  <a href="/mail/checkpoints/json?thread={{ result.thread_id }}" target="_blank" rel="noopener">JSON으로 조회</a>
+  <details><summary>작업 저장 정보</summary><p style="overflow-wrap:anywhere">thread_id: {{ result.thread_id }}</p><p style="overflow-wrap:anywhere">현재 checkpoint_id: {{ result.latest.checkpoint_id }}</p><p>next: {{ result.latest.next|tojson }}</p></details>
+  {% for item in result.history %}
+    {% if item.state.subject and item.next in [['critique_draft'],['refine_draft']] %}
+    <article class="fields" data-checkpoint="{{ item.checkpoint_id }}" data-revision="{{ item.state.revision }}" data-next-node="{{ item.next[0] }}">
+      <h3>{{ item.state.revision }}번째 초안 · {{ '평가 직전' if item.next[0] == 'critique_draft' else '보완 직전' }}</h3>
+      <strong>{{ item.state.subject }}</strong><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{{ item.state.body }}</pre>
+      <details><summary>저장 정보 보기</summary><p style="overflow-wrap:anywhere">checkpoint_id: {{ item.checkpoint_id }}</p><p>next: {{ item.next|tojson }}</p><p>{{ item.created_at }}</p></details>
+      {% if restore_allowed %}
+      <form method="post" action="/mail/checkpoints/restore" data-next="draft">
+        {{ state_fields(account,flow) }}<input name="expected_head" value="{{ result.latest.checkpoint_id }}" type="hidden"><input name="checkpoint_id" value="{{ item.checkpoint_id }}" type="hidden">
+        <button class="quiet" type="submit">이 지점으로 복원하고 다시 검토</button>
+      </form>
+      {% endif %}
+    </article><hr class="divider">
+    {% endif %}
+  {% endfor %}
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}
