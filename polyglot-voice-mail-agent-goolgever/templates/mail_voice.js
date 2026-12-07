@@ -1,5 +1,6 @@
 (() => {
-  const stage = document.querySelector("main").dataset.mailStage;
+  const pageStage = document.querySelector("main").dataset.mailStage;
+  const stage = pageStage === "done" && document.querySelector("[data-resume-calendar]") ? "sent" : pageStage;
   const mic = document.getElementById("mail-mic");
   const status = document.getElementById("mail-voice-status");
   const storageKey = "mail-next-voice-turn";
