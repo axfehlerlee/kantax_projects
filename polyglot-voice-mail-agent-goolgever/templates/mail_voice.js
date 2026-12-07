@@ -55,6 +55,7 @@
     dashboard: "받는 사람부터 말해 주세요.",
     recipient: "“두 번째” 또는 회사 이름을 말해 주세요.",
     purpose: "약속 시간 또는 추가 선적 물품이라고 말해 주세요.",
+    history: "평가 직전 또는 이전 초안으로 돌아가 달라고 말해 주세요.",
     draft: "보내려면 ‘보내 줘’라고 말해 주세요.",
     calendar: "날짜, 시각, 소요 시간 중 하나만 말해도 돼요.",
     sent: "일정을 추가하려면 ‘응’ 또는 ‘그래’, 마치려면 ‘아니’라고 말해 주세요."
@@ -201,6 +202,19 @@
   }
   function act(transcript) {
     const words = compact(transcript);
+    if (["draft", "history", "dashboard"].includes(stage) && /(?:초안|체크포인트|평가|보완|롤백|복원|되돌)/u.test(words)) {
+      if (/(?:이력|기록)(?:을|를)?(?:보여|열어|조회|보기)/u.test(words)) {
+        location.assign("/mail/checkpoints");
+        return true;
+      }
+      if (stage !== "dashboard" && /돌아|되돌|복원|롤백|직전/u.test(words)) {
+        const form = document.getElementById("checkpoint-command-form");
+        if (!form) { status.textContent = "발송 전 초안에서 복원할 저장 지점을 선택해 주세요."; return true; }
+        form.querySelector('[name=text]').value = transcript;
+        form.requestSubmit();
+        return true;
+      }
+    }
     if (stage.startsWith("duplicate_")) {
       if (/^(?:취소|아니요?|돌아가|다시확인)(?:해줘|주세요)?$/u.test(words))
         return submit(document.querySelector('button[value=duplicate_cancel]'));

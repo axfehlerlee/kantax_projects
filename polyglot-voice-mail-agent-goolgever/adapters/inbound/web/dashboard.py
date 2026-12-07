@@ -448,6 +448,8 @@ def _dispatch(environ):
         return status, headers, ""
     if (method, path) not in {
         ("GET", "/"), ("GET", "/meeting"), ("POST", "/mail/start"), ("GET", "/mail/compose"),
+        ("GET", "/mail/checkpoints"), ("GET", "/mail/checkpoints/json"),
+        ("POST", "/mail/checkpoints/reopen"), ("POST", "/mail/checkpoints/restore"), ("POST", "/mail/checkpoints/command"),
         ("POST", "/mail/action"), ("GET", "/preview"), ("POST", "/preview"), ("POST", "/edit"),
         ("POST", "/review"), ("GET", "/calendar/review"), ("POST", "/calendar/save"),
     }:
@@ -508,7 +510,7 @@ def app(environ, start_response):
         media_type = "application/json"
     else:
         status, headers, page = _dispatch(environ)
-        media_type = "text/html"
+        media_type = "application/json" if environ.get("PATH_INFO") == "/mail/checkpoints/json" else "text/html"
     referrer_policy = "no-referrer" if environ.get("PATH_INFO", "").startswith("/auth/google/") else "same-origin"
     headers.extend([("Content-Type", media_type + "; charset=utf-8"), ("Cache-Control", "no-store"),
                     ("Referrer-Policy", referrer_policy), ("X-Frame-Options", "DENY"),

@@ -79,6 +79,11 @@
       {% if google_configured %}로그인은 완료됐어요. 메일을 보내려면 별도의 발송 권한이 필요해요. Google 승인 화면으로 이동하며, 돌아온 뒤 이 초안을 확인하고 보내 주세요.{% else %}발송하려면 Google 연결 설정이 필요해요.{% endif %}</p>{% endif %}
       {{ voice_status() }}
     </form>
+    <a href="/mail/checkpoints">초안 변경 이력 · 이전 초안 복원</a>
+    <p class="note">“초안 이력 보여 줘”, “이전 초안으로 돌아가 줘”, “평가 직전으로 돌아가서 제목을 선적 일정 확인으로 바꿔 줘”라고 말할 수 있어요.</p>
+    <form id="checkpoint-command-form" method="post" action="/mail/checkpoints/command" data-next="draft" hidden>
+      {{ state_fields(account,flow) }}<input name="expected_head" value="{{ flow.checkpoint_head }}" type="hidden"><input name="text" type="hidden">
+    </form>
 
   {% elif flow.stage == 'sent' %}
     <div><p class="sent-info" role="status">{% if flow.demo %}모의 발송을 마쳤어요.{% else %}메일을 보냈어요.{% endif %}</p><p>{{ flow.subject }}</p></div>

@@ -1,6 +1,8 @@
 """대시보드의 새 메일 작성, 발송과 발송 후 개인 일정 등록."""
 
 from urllib.parse import parse_qs, urlsplit
+from json import dumps
+from domain.draft_history import CheckpointConflict, CheckpointMissing
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -11,7 +13,7 @@ from domain.activity import ActivityUnavailable
 from domain.duplicates import DuplicateFound
 from adapters.outbound.google_identity import IdentityError
 from adapters.outbound.configuration import demo_mode, access_restricted, is_allowed_account
-from bootstrap import shipping, mail_actions, activity_repository, calendar_view, voice_calendar
+from bootstrap import shipping, mail_actions, activity_repository, calendar_view, voice_calendar, draft_history
 
 
 def _page(template, status="200 OK", **context):
@@ -52,6 +54,52 @@ def _save_event(flow, account, identity, environ, approved=""):
     return _back()
 
 
+def _owner(account):
+    return account.subject or account.owner
+
+
+def _send(flow, account, token, approved=""):
+    draft_history.approve(_owner(account), flow)
+    mail_actions.send(flow, token=token, sender_id=account.subject, sender_email=account.email, approved=approved)
+    try:
+        draft_history.close(_owner(account), flow)
+    except ActivityUnavailable:
+        flow.history_notice = "메일은 발송됐어요. 초안 이력 갱신 확인이 필요해요. 다시 보내지 마세요."
+
+
+def checkpoint_request(path, fields, account, workspace, templates, common):
+    """현재 계정의 초안 이력 조회·명시적 복원 요청 처리."""
+    flow = workspace.mail
+    try:
+        with workspace.lock:
+            if path == "/mail/checkpoints/reopen":
+                workspace.mail = draft_history.reopen(_owner(account), fields.get("thread", ""),
+                    fields.get("expected_head", ""), shipping.dashboard_contacts(), demo=demo_mode())
+                return _back()
+            if path in {"/mail/checkpoints/restore", "/mail/checkpoints/command"}:
+                if not flow or fields.get("rev") != flow.rev or fields.get("expected_head") != flow.checkpoint_head:
+                    raise CheckpointConflict("초안이 변경됐어요. 현재 초안과 이력을 다시 불러와 주세요.")
+                if path.endswith("command"):
+                    draft_history.command(_owner(account), flow, fields.get("text", ""), fields["expected_head"])
+                else:
+                    changes = {key: fields[key] for key in ("subject", "body") if fields.get(key)}
+                    draft_history.restore(_owner(account), flow, fields.get("checkpoint_id", ""), fields["expected_head"], changes)
+                return _back()
+            result = draft_history.history(_owner(account), flow, fields.get("thread", ""), demo=demo_mode())
+            if path.endswith("/json"):
+                return "200 OK", [], dumps(result, ensure_ascii=False)
+            allowed = bool(flow and flow.stage == "draft" and not flow.sent and not flow.duplicate
+                           and flow.checkpoint_thread == result["thread_id"] and result["status"] == "draft")
+            return _page(templates.get_template("checkpoint_history.html"), result=result, flow=flow,
+                         restore_allowed=allowed, **common)
+    except (ActivityUnavailable, ValueError) as error:
+        status = "409 Conflict" if isinstance(error, CheckpointConflict) else "404 Not Found" if isinstance(error, CheckpointMissing) else "503 Service Unavailable" if isinstance(error, ActivityUnavailable) else "422 Unprocessable Content"
+        if path.endswith("/json"):
+            return status, [], dumps({"error": str(error)}, ensure_ascii=False)
+        return _page(templates.get_template("checkpoint_history.html"), status, result=None, flow=flow,
+                     restore_allowed=False, notice=str(error), **common)
+
+
 def _action(flow, fields, account, identity, environ):
     action = fields.get("action", "")
     if flow.duplicate:
@@ -71,7 +119,7 @@ def _action(flow, fields, account, identity, environ):
             return _connect(identity, environ, account, "mail")
         token = identity.mail_token(environ, account.csrf)
         try:
-            mail_actions.send(flow, token=token, sender_id=account.subject, sender_email=account.email, approved=approved)
+            _send(flow, account, token, approved)
         except MailError as error:
             if error.code == "reconnect":
                 identity.forget_mail_token(environ, token)
@@ -83,18 +131,20 @@ def _action(flow, fields, account, identity, environ):
         mail_actions.select_recipient(flow, fields.get("key"))
     elif flow.stage == "purpose" and action == "draft":
         mail_actions.draft(flow, fields)
+        draft_history.record(_owner(account), flow)
     elif flow.stage == "draft" and action in {"update", "send", "connect_mail", "change_purpose"}:
         if action == "change_purpose":
             flow.advance("purpose")
             return _back()
         mail_actions.update(flow, fields)
+        draft_history.record(_owner(account), flow)
         if action == "connect_mail" or (action == "send" and not flow.demo and not account.mail_connected):
             if not flow.demo:
                 return _connect(identity, environ, account, "mail")
         elif action == "send":
             token = None if flow.demo else identity.mail_token(environ, account.csrf)
             try:
-                mail_actions.send(flow, token=token, sender_id=account.subject, sender_email=account.email)
+                _send(flow, account, token)
             except MailError as error:
                 if error.code == "reconnect":
                     identity.forget_mail_token(environ, token)
@@ -130,6 +180,8 @@ def mail_request(path, fields, environ, account, workspace, identity, templates)
         integrated="asgi.scope" in environ and not environ.get("voice_mail.dashboard_only"),
         locked=private and not is_allowed_account(account), server_voice=private and not demo_mode(),
     )
+    if path.startswith("/mail/checkpoints"):
+        return checkpoint_request(path, fields, account, workspace, templates, common)
     dashboard = templates.get_template("work_dashboard.html")
     if path in {"/", "/mail/start"} and private and is_allowed_account(account):
         common["command_example"] = shipping.dashboard_example()
@@ -218,6 +270,8 @@ def mail_request(path, fields, environ, account, workspace, identity, templates)
             return _back()
         except IdentityError as error:
             return view(error.status, error.message)
+        except CheckpointConflict as error:
+            return view("409 Conflict", str(error))
         except ActivityUnavailable as error:
             return view("503 Service Unavailable", str(error))
         except MailError as error:

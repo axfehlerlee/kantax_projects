@@ -32,6 +32,10 @@ class MailFlow:
     duplicate: dict | None = None
     event_id: str = field(default_factory=lambda: token_urlsafe(24))
     calendar_id: str = ""
+    checkpoint_thread: str = ""
+    checkpoint_head: str = ""
+    checkpoint_owner: str = ""
+    checkpoint_demo: bool | None = None
 
     def advance(self, stage):
         self.stage = stage
