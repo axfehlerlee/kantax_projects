@@ -23,8 +23,8 @@ class DraftHistory:
         flow.checkpoint_thread, flow.checkpoint_head = self.store.record(
             owner, flow.event_id, payload, flow.checkpoint_head, demo=flow.demo)
 
-    def history(self, owner, flow=None, thread=""):
-        return self.store.history(owner, thread or (flow.checkpoint_thread if flow else ""), demo=bool(flow and flow.demo))
+    def history(self, owner, flow=None, thread="", *, demo=False):
+        return self.store.history(owner, thread or (flow.checkpoint_thread if flow else ""), demo=demo or bool(flow and flow.demo))
 
     def restore(self, owner, flow, checkpoint, expected_head, changes=None):
         if not flow or flow.stage != "draft" or flow.sent or flow.duplicate:

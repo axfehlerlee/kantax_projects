@@ -85,7 +85,7 @@ def checkpoint_request(path, fields, account, workspace, templates, common):
                     changes = {key: fields[key] for key in ("subject", "body") if fields.get(key)}
                     draft_history.restore(_owner(account), flow, fields.get("checkpoint_id", ""), fields["expected_head"], changes)
                 return _back()
-            result = draft_history.history(_owner(account), flow, fields.get("thread", ""))
+            result = draft_history.history(_owner(account), flow, fields.get("thread", ""), demo=demo_mode())
             if path.endswith("/json"):
                 return "200 OK", [], dumps(result, ensure_ascii=False)
             allowed = bool(flow and flow.stage == "draft" and not flow.sent and not flow.duplicate
