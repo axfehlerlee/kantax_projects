@@ -1,6 +1,7 @@
 """초안 체크포인트의 저장·선택·복원 유스케이스."""
 
 from dataclasses import dataclass
+from secrets import token_urlsafe
 from application.ports import DraftCheckpoints
 from domain.draft_history import CheckpointConflict, restore_command
 from domain.mail_flow import MailFlow, _schedule
@@ -13,9 +14,13 @@ class DraftHistory:
     def record(self, owner, flow):
         if not flow.contact or flow.sent:
             return
-        if flow.checkpoint_owner != owner:
+        mode_changed = flow.checkpoint_demo is not None and flow.checkpoint_demo != flow.demo
+        if flow.checkpoint_owner != owner or mode_changed:
+            if mode_changed:
+                flow.event_id = token_urlsafe(24)
             flow.checkpoint_thread = flow.checkpoint_head = ""
             flow.checkpoint_owner = owner
+            flow.checkpoint_demo = flow.demo
         payload = {"subject": flow.subject, "body": flow.body,
                    "recipient_key": flow.contact.key, "recipient_name": flow.contact.name,
                    "task_id": flow.event_id, "purpose": flow.purpose, "date": flow.date,
@@ -67,7 +72,8 @@ class DraftHistory:
         flow = MailFlow(candidates=book, demo=demo or bool(values.get("demo")), contact=contact,
                         stage="draft", event_id=values["task_id"], subject=values["subject"], body=values["body"],
                         purpose=values.get("purpose", "time"), cargo=values.get("cargo", ""),
-                        checkpoint_thread=thread, checkpoint_head=expected_head, checkpoint_owner=owner)
+                        checkpoint_thread=thread, checkpoint_head=expected_head, checkpoint_owner=owner,
+                        checkpoint_demo=demo or bool(values.get("demo")))
         flow.date, flow.time, flow.zone, flow.duration = _schedule(values, flow)
         flow.history_notice = "저장된 초안을 다시 열었어요. 수신자와 내용을 확인하고 보내기를 승인해 주세요."
         return flow

@@ -35,6 +35,7 @@ class MailFlow:
     checkpoint_thread: str = ""
     checkpoint_head: str = ""
     checkpoint_owner: str = ""
+    checkpoint_demo: bool | None = None
 
     def advance(self, stage):
         self.stage = stage

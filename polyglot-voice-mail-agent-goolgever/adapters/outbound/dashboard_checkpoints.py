@@ -95,14 +95,15 @@ class DashboardCheckpoints:
                                  (owner, thread, datetime.now(UTC).isoformat()))
             rows = [{"thread_id": row[0], "status": row[1], "title": row[2], "updated_at": row[3]}
                     for row in conn.execute("SELECT thread_id,status,title,updated_at FROM voice_mail_draft_threads WHERE account=%s ORDER BY updated_at DESC LIMIT 30", (owner,)).fetchall()]
-            meta = next((row for row in rows if row["thread_id"] == thread), None)
+            requested = conn.execute("SELECT thread_id,status,title,updated_at FROM voice_mail_draft_threads WHERE account=%s AND thread_id=%s", (owner, thread)).fetchone() if thread else None
+            meta = ({"thread_id": requested[0], "status": requested[1], "title": requested[2], "updated_at": requested[3]} if requested else None)
             if thread and not meta:
                 raise CheckpointMissing("이 계정에서 해당 초안을 찾을 수 없어요.")
             if not thread:
                 yield None, None, rows, True
                 return
-            with PostgresSaver.from_conn_string(make_conninfo(self.storage._dsn(), connect_timeout=5)) as saver:
-                yield build_dashboard_graph(saver), meta, rows, True
+            # 그래프 상태와 작업 메타데이터의 동일 트랜잭션 확정
+            yield build_dashboard_graph(PostgresSaver(conn)), meta, rows, True
             conn.execute("UPDATE voice_mail_draft_threads SET status=%s,title=%s,updated_at=%s WHERE account=%s AND thread_id=%s",
                          (meta["status"], meta["title"], datetime.now(UTC).isoformat(), owner, thread))
 

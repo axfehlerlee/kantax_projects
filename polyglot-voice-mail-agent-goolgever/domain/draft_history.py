@@ -61,13 +61,23 @@ def restore_command(text):
         raise ValueError("예: 이전 초안으로 돌아가 줘, 평가 직전으로 돌아가 줘.")
     node = "refine_draft" if "보완" in compact else "critique_draft"
     revision = None
-    for word, number in [("첫번째", 1), ("첫째", 1), ("첫초안", 1), ("두번째", 2), ("둘째", 2), ("세번째", 3), ("셋째", 3)]:
-        if word in compact:
-            revision = number
-            break
-    number = re.search(r"(\d+)(?:번째|번|판)", compact)
+    ones = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9}
+    native = {"첫": 1, "하나": 1, "둘": 2, "셋": 3, "넷": 4, **ones, "열": 10, "스무": 20}
+    for prefix, value in {"열": 10, "스물": 20, "서른": 30, "마흔": 40, "쉰": 50, "예순": 60, "일흔": 70, "여든": 80, "아흔": 90}.items():
+        native[prefix] = value
+        native.update({prefix + name: value + number for name, number in ones.items()})
+    number = re.search(r"(\d+)\s*(?:번째|번|판|버전)", text)
+    korean = re.search(r"(?<![가-힣0-9])(" + "|".join(sorted(native, key=len, reverse=True)) + r")\s*(?:번째|째|판|버전)", text)
     if number:
         revision = int(number.group(1))
+    elif korean:
+        revision = native[korean.group(1)]
+    elif re.search(r"첫\s*초안", text):
+        revision = 1
+    elif re.search(r"번째|째|버전|\d+판", text):
+        raise ValueError("초안 번호를 확인해 주세요. 예: 네 번째 초안, 12번째 초안.")
+    if revision is not None and not 1 <= revision <= 999:
+        raise ValueError("복원할 초안 번호를 확인해 주세요.")
     previous = bool(re.search(r"이전|직전초안|한단계|바로전", compact))
     changes = {}
     match = re.search(r"(제목|본문)(?:을|를|은|는)?\s*[‘'\"]?(.+?)[’'\"]?(?:으로|로)?\s*(?:바꿔\s*줘|바꿔\s*주세요|변경해\s*줘|수정해\s*줘|변경해\s*주세요)[.!?]?\s*$", text)
