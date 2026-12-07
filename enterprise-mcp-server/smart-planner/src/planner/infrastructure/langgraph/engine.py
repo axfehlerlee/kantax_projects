@@ -1,5 +1,5 @@
 from typing import Any
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, RemoveMessage, ToolMessage
 from langgraph.types import Command
 from planner.domain.enums import ApprovalAction, PlanStatus
 from planner.domain.plan import ApprovalDecision
@@ -55,6 +55,27 @@ def _build_execution_result(
         is_interrupted=bool(interrupts),
         interrupt_payload=metadata,
     )
+
+def _rollback_message_update(messages: list[BaseMessage], instruction: str) -> list[BaseMessage]:
+    """미완료 도구 호출 정리 및 롤백 지시 추가."""
+    tool_request_index = len(messages) - 1
+    while tool_request_index >= 0 and isinstance(messages[tool_request_index], ToolMessage):
+        tool_request_index -= 1
+
+    updates: list[BaseMessage] = []
+    if tool_request_index >= 0:
+        request = messages[tool_request_index]
+        if isinstance(request, AIMessage) and request.tool_calls:
+            tool_results = messages[tool_request_index + 1:]
+            answered = {message.tool_call_id for message in tool_results if isinstance(message, ToolMessage)}
+            if any(call["id"] not in answered for call in request.tool_calls):
+                updates.extend(
+                    RemoveMessage(id=message.id)
+                    for message in messages[tool_request_index:]
+                    if message.id is not None
+                )
+    updates.append(HumanMessage(content=instruction))
+    return updates
 
 class LangGraphPlannerEngine(PlannerWorkflowEngine):
     def __init__(self, db_manager: DatabaseManager):
@@ -152,6 +173,9 @@ class LangGraphPlannerEngine(PlannerWorkflowEngine):
                 raise BadRequestException(f"되돌릴 체크포인트가 부족합니다. (저장된 스냅샷: {len(history)}개)")
 
             target_checkpoint = history[steps_back]
+            target_values = target_checkpoint.values
+            if "city" not in target_values or "max_budget" not in target_values:
+                raise BadRequestException("여행 조건이 저장된 체크포인트로 되돌려주세요.")
             target_checkpoint_id = target_checkpoint.config["configurable"]["checkpoint_id"]
             logger.info("[TimeTravel] 복원 목표 Checkpoint ID: %s", target_checkpoint_id)
 
@@ -168,7 +192,9 @@ class LangGraphPlannerEngine(PlannerWorkflowEngine):
             }
             output = await app.ainvoke(
                 {
-                    "messages": [HumanMessage(content=override_instruction)],
+                    "messages": _rollback_message_update(
+                        target_values.get("messages", []), override_instruction
+                    ),
                     "requires_human_review": False,
                     "human_approved": False,
                     "human_rejected": False,
