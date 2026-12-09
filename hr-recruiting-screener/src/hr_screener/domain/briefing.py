@@ -50,7 +50,7 @@ def meeting_reasons(card: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 # 사람이 확인할 조건: 평가자 조건(중복 제거)과 필수 확인·주의 특이사항을 한 목록으로 정리
-# 평가 이견 메모는 조건부 의견만으로 이뤄져 조건 목록과 겹치면 제외 (반대 의견이 있으면 유지)
+# 평가 이견 메모는 이견을 낸 모든 평가자가 조건을 제시했고 반대가 없을 때만 제외 (조건 없는 우려는 이 메모에만 담김)
 def open_checks(card: dict[str, Any]) -> list[dict[str, str]]:
     checks: list[dict[str, str]] = []
     proposers: dict[str, list[str]] = {}
@@ -80,9 +80,14 @@ def open_checks(card: dict[str, Any]) -> list[dict[str, str]]:
         for o in (card.get(key) or {}).get("opinions", [])
         if o.get("status") == "ok"
     ]
-    has_reject = any(o.get("stance") == "reject" for o in opinions)
+    dissenters = [
+        o for o in opinions if o.get("stance") != "approve" or o.get("conditions")
+    ]
+    covered_by_conditions = bool(dissenters) and all(
+        o.get("stance") != "reject" and o.get("conditions") for o in dissenters
+    )
     for note in card.get("special_notes") or []:
-        if note.get("category") == "disagreement" and proposers and not has_reject:
+        if note.get("category") == "disagreement" and covered_by_conditions:
             continue
         if note.get("severity") in ("high", "medium"):
             checks.append(

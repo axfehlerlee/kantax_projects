@@ -153,3 +153,27 @@ def test_notion_properties_carry_no_hiring_verdict(card):
     assert "최종 판정" not in props
     assert props["서류 심사 의견"] == "조건 확인 후 면접 진행"
     assert props["면접 대상"] is True
+
+
+def test_open_checks_keep_concern_from_evaluator_without_conditions(card):
+    # 한 평가자는 조건 없이 우려만 남기고 다른 평가자는 조건을 제시한 경우
+    for o in card["tech_review"]["opinions"] + card["hr_review"]["opinions"]:
+        o["conditions"] = []
+        o["stance"] = "approve"
+    card["tech_review"]["opinions"][0].update(
+        stance="conditional", reason="경력 연수 우려", conditions=[]
+    )
+    card["hr_review"]["opinions"][0].update(
+        stance="conditional", reason="연봉 협의", conditions=["연봉 협의 가능 여부 확인"]
+    )
+    card["special_notes"] = [
+        {
+            "category": "disagreement",
+            "severity": "medium",
+            "source": "reconciliation",
+            "title": "평가 이견 · 조건부 의견 존재",
+            "detail": "tech/codex conditional: 경력 연수 우려",
+        }
+    ]
+    titles = [c["title"] for c in open_checks(card)]
+    assert "평가 이견 · 조건부 의견 존재" in titles
