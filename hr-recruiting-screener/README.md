@@ -1,0 +1,178 @@
+# 칸트물류 채용 서류 심사 · 면접 가이드 자동화 에이전트 (`hr-recruiting-screener`)
+
+> **4계층 클린 아키텍처 · 복합 멀티 에이전트(LangGraph) · Streamable HTTP MCP · Langfuse 중앙 프롬프트 & 트레이싱 · AsyncPostgresSaver 기반 서류 심사 및 대면 면접관 브리핑 시스템**
+
+지원자의 이력서·포트폴리오에서 원문 페이지 근거가 검증된 사실을 추출하고, 사내 연봉 밴드 MCP를 조회한 뒤, **부서별 반복 채용 체크리스트(SOP)와 1~5점 척도**를 적용한 **실무 3명 · HR 2명의 다수결 찬반 토론**과 **최대 2회 조정**을 거쳐 채용 위원장이 최종 판정과 **대면 면접 질문 3개**를 확정합니다. 통과한 지원자의 **특이사항 · 배경 · 질문 가이드**는 **대면 면접 현장용 브리핑 웹 화면**과 **Notion 심사 카드**에 일관되게 제공됩니다.
+
+---
+
+## 1. 4계층 클린 아키텍처
+
+모든 의존성은 **반드시 바깥 계층에서 안쪽 계층으로만** 향합니다(`infrastructure → adapters → application → domain`). `domain/`과 `application/`은 외부 프레임워크·DB·SDK를 전혀 import하지 않으며, AST 기반 아키텍처 테스트로 매 변경마다 경계 위반 0건을 검증합니다.
+
+```mermaid
+flowchart TD
+    Infra["4. infrastructure/<br/>LangGraph · AsyncPostgresSaver · MCP Client · Langfuse SDK · CLI Runner · pypdf · Entrypoints"]
+    Adapters["3. adapters/<br/>FastAPI/Jinja2 · Presenters · Pydantic Schemas · MCP Server · CliAgentProvider · Memory Adapters"]
+    App["2. application/<br/>Use Cases (screening · ingestion · publishing · workflow_nodes) · Ports (Protocol) · PromptSession"]
+    Domain["1. domain/<br/>Entities & Pure Business Rules (state · salary · evidence · rubric · review · card · errors)"]
+
+    Infra --> Adapters
+    Infra --> App
+    Infra --> Domain
+    Adapters --> App
+    Adapters --> Domain
+    App --> Domain
+```
+
+| 계층 | 경로 | 책임 | 외부 패키지 의존 |
+| --- | --- | --- | --- |
+| **1. Domain** | `src/hr_screener/domain/` | 공통 상태(`CandidateScreeningState`), UUIDv4 검증, 처우 비교(`SalaryStatus`), 원문 근거 매칭, 부서 체크리스트/점수 척도 조회(`rubric.py`), 합의·조정·다수결 판정·질문 검증(`review.py`), 다수결·점수·특이사항·카드 조립(`card.py`) | **없음** (Python 표준 라이브러리만) |
+| **2. Application** | `src/hr_screener/application/` | 외부 경계 포트(`ports.py`), Langfuse 중앙 프롬프트 세션·버전 고정·재귀 PII 마스킹(`prompts.py`), 문서 수집(`ingestion.py`), 멱등 Notion 발행(`publishing.py`), 동기/비동기 심사 실행(`screening.py`), 워크플로우 단계 조율(`workflow_nodes.py`) | **없음** (Python 표준 라이브러리만) |
+| **3. Adapters** | `src/hr_screener/adapters/` | FastAPI 컨트롤러·DTO·Jinja2 Presenter(`http/`), Streamable HTTP 처우 MCP 서버(`mcp/salary_server.py`), CLI 응답 정규화·트레이싱 어댑터(`agents/cli_provider.py`), 테스트용 메모리 저장소·프롬프트·트레이서(`memory/`) | `fastapi`, `jinja2`, `pydantic`, `mcp` |
+| **4. Infrastructure** | `src/hr_screener/infrastructure/` | LangGraph 메인·서브그래프 조립(`graph/`), PostgreSQL + `AsyncPostgresSaver` & FastAPI `lifespan`(`persistence/`), 로컬 문서/PDF 파서(`files/`), CLI·MCP·Langfuse SDK 클라이언트(`clients/`), 실행 진입점(`entrypoints/`) | `langgraph`, `psycopg`, `pypdf`, `mcp`, `langfuse`, `uvicorn` |
+
+---
+
+## 2. 복합 멀티 에이전트 워크플로우
+
+```mermaid
+flowchart TD
+    Start["POST /v1/candidate/screen · thread_id(UUIDv4)"] --> Sup["main_supervisor · 채용 위원장"]
+    Sup --> FactsReady{"resume_facts 확정 여부"}
+    FactsReady -->|"최초 실행"| DocSub["Hierarchical Sub-graph · document_screening"]
+    FactsReady -->|"재심의 (팩트 재사용)"| PeerSub["Peer Collaboration · peer_review"]
+
+    subgraph DocTeam["서류 검증 서브팀 (Hierarchical)"]
+        DocSub --> DocLead["document_lead (Sub-Supervisor)"]
+        DocLead --> Parse["parse_resume_facts<br/>Drive/PDF 추출 · 근거 대조"]
+        Parse --> DocLead
+        DocLead --> Salary["verify_salary_band<br/>Streamable HTTP MCP"]
+        Salary --> DocLead
+        DocLead --> Verify["verify_documents · 팩트 확정"]
+    end
+
+    Verify --> PeerSub
+
+    subgraph PeerTeam["교차 평가 네트워크 (실무 3 · HR 2)"]
+        PeerSub --> PeerRoute{"최초 vs 재심의"}
+        PeerRoute -->|"최초"| RTech["review_tech (Codex·Claude·Gemini)"]
+        PeerRoute -->|"최초"| RHR["review_hr (Codex·Gemini)"]
+        RTech --> DTech["debate_tech (직전 조정안 반영)"]
+        RHR --> DTech
+        RTech --> DHR["debate_hr (직전 조정안 반영)"]
+        RHR --> DHR
+        PeerRoute -->|"재심의"| DTech
+        PeerRoute -->|"재심의"| DHR
+    end
+
+    DTech --> Cons["check_consensus"]
+    DHR --> Cons
+    Cons --> Route{"합의 도달 또는 조정 2회"}
+    Route -->|"미도달 (< 2회)"| Rec["reconcile · 조정안 생성 · 횟수+1"]
+    Rec --> Sup
+    Route -->|"도달 또는 2회 상한"| Decide["supervisor_decide · 위원장 판정 확정"]
+    Decide --> QGen["generate_interview_questions · 질문 3개"]
+    QGen --> Card["compose_card · 다수결·점수·특이사항 조립"]
+    Card --> Pub["publish_notion · 멱등 Notion 발행"]
+    Pub --> End["저장 완료 · 대면 면접관 브리핑 제공"]
+```
+
+### 부서별 반복 채용 업무(SOP)와 다수결 판정 규칙 (`fixtures/role_rubrics.json`)
+- **실무 평가단 (3명: Codex · Claude Code · Gemini)**: `T1` 핵심 기술 스택 원문 실증 · `T2` 본인 설계 기여도/문제 해결 깊이 · `T3` 연차 대비 역량 정합성 · `T4` 운영·협업·온보딩 리스크 + **실무 기술 점수(1~5)**
+- **HR 평가단 (2명: Codex · Gemini)**: `H1` 처우·연봉 밴드 정합성 · `H2` 근속 안정성/잦은 이직 사유 · `H3` 조직 적합도/협업 태도/고용 조건 · `H4` 문서 신뢰성·보안 경계 + **HR 적합도 점수(1~5)**
+- **위원장 판정 규칙 (Claude Code 1명, 투표 집계 제외)**:
+  1. 실무 `reject` ≥ 2명(실무 과반) 또는 전체 `reject` ≥ 3명(전체 과반) → **불합격** *(대면 면접 제외)*
+  2. 유효 의견 전원 조건 없는 `approve` → **합격**
+  3. 그 외 → **조건부합격** *(정규화된 확인 조건 합집합 + 잔여 이견·특이사항 기록)*
+
+---
+
+## 3. Langfuse 중앙 프롬프트 관리 & 트레이싱
+
+### ① 의사결정 프롬프트 6종 중앙화 + 버전 고정(Pinning)
+모든 의사결정 프롬프트는 `hr-screener/{role}/{prompt_key}` 규약으로 Langfuse Prompt Registry에서 중앙 관리합니다.
+
+| 프롬프트 키 | Langfuse 이름 (`backend` 기준) | 사용 단계 |
+| --- | --- | --- |
+| `tech_opinion` | `hr-screener/backend/tech-opinion` | 실무 독립 평가 (`review_tech`) |
+| `hr_opinion` | `hr-screener/backend/hr-opinion` | HR 독립 평가 (`review_hr`) |
+| `peer_debate` | `hr-screener/backend/peer-debate` | 교차 찬반 토론 · 조정안 반영 (`debate_tech` / `debate_hr`) |
+| `reconcile` | `hr-screener/backend/reconcile` | 충돌 사유 요약 · 조정안 생성 (`reconcile`) |
+| `supervisor_decide` | `hr-screener/backend/supervisor-decide` | 채용 위원장 최종 판정 (`supervisor_decide`) |
+| `interview_questions` | `hr-screener/backend/interview-questions` | 맞춤형 대면 면접 질문 3개 생성 |
+
+`PromptSession`은 심사 시작 시 6종 프롬프트의 `production` 버전을 한 번 고정하여, 재심의(1~2회)나 체크포인트 재개 도중 새 버전이 배포되어도 동일 버전으로 재현 가능성을 보장합니다.
+
+### ② Langfuse Observability Best Practices 적용
+- **루트 트레이스 & 속성 전파**: `propagate_attributes(session_id=thread_id, user_id=owner, tags=["feature:recruiting-screener", "role:<role>"])` 아래 `screen-candidate`(`AGENT`) 루트 관측을 열고, LangGraph `CallbackHandler`를 결합해 모든 노드·서브그래프를 계층적으로 중첩합니다.
+- **관측 타입 · 저카디널리티 명명**: `generate-tech-opinion` / `generate-hr-opinion` / `generate-peer-debate`(`GENERATION`, `model` 속성 분리 + Langfuse `TextPromptClient` 네이티브 프롬프트 링크), `extract-resume-facts` / `check-salary-band` / `publish-notion-card`(`TOOL`).
+- **트레이스 스코어 5종**: `final_decision`, `consensus_reached`, `reconciliation_attempts`, `tech_avg_score`, `hr_avg_score`.
+- **재귀 PII 마스킹**: `Langfuse(..., mask=langfuse_mask)`로 이메일·휴대전화·주민등록번호를 전송 전 전 계층 payload에서 일괄 마스킹합니다.
+
+---
+
+## 4. 대면 면접관 브리핑 화면 & API
+
+| 엔드포인트 | 역할 |
+| --- | --- |
+| `POST /v1/candidate/screen` | UUIDv4 `thread_id` 검증, 소유자·입력 해시 선점(`401`/`404`/`409`/`422`/`504`), 동기/비동기(`arun_screening`) 전체 파이프라인 실행 |
+| `GET /v1/candidate/{thread_id}/dossier` | 진행 상태(`202`/`200`), 토론 이력, 판정, 특이사항, 질문 3개, Notion 링크 조회 |
+| `POST /v1/candidate/{thread_id}/publish` | 완료 심사의 멱등 Notion 카드 발행(`thread_id:card_version`, 응답 유실 시 기존 페이지 대조) |
+| `GET /?scope=finalists\|all\|rejected` | 최종 대면 면접 대상(`합격`·`조건부합격`)과 서류 탈락(`불합격`)을 분리해 보는 심사 보드 |
+| `GET /view/{thread_id}` | **4단 대면 면접 현장 브리핑 화면**: ① 상단 요약 배너 → ② 지원자 특이사항·배경 노트(`special_notes`) → ③ 근거 연결형 질문 3개 → ④ 접이식 원문·5인 평가 상세 |
+
+---
+
+## 5. 빠른 시작 및 실행 방법
+
+### 사전 준비
+```bash
+uv sync
+cp .env.example .env
+# .env에 PostgreSQL 주소(HR_SCREENER_DATABASE_URL)와 Langfuse 키 입력
+```
+
+### ① 로컬 시연 웹 서버 실행 (김가상·이합의·박필터 3건 사전 시드)
+```bash
+uv run uvicorn --app-dir src hr_screener.infrastructure.entrypoints.web:build_web_app \
+  --factory --host 127.0.0.1 --port 8090
+```
+- 접속: `http://127.0.0.1:8090` (기본 시연 로그인 키: `demo-key`, 담당자: `kant-hr`)
+- `AsyncPostgresSaver` + FastAPI `lifespan` 비동기 모드 실행:
+```bash
+uv run uvicorn --app-dir src hr_screener.infrastructure.entrypoints.web:build_async_web_app \
+  --factory --host 127.0.0.1 --port 8090
+```
+
+### ② Streamable HTTP 처우 조회 MCP 서버 실행
+```bash
+PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.salary_mcp
+```
+
+### ③ Langfuse 6종 프롬프트 중앙 등록 및 실트레이스 자가 감사
+```bash
+# 6종 의사결정 프롬프트 등록 + 버전 고정 조회·컴파일 검증
+PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.seed_langfuse
+
+# S1 기준 사례 실트레이스 전송 + observations/scores API 되읽기 감사
+PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.run_traced_demo
+```
+
+### ④ 실제 CLI 평가자(Codex · Claude Code) 호출 스모크 검증
+```bash
+PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.verify_cli
+```
+
+| CLI 평가자 | 명령 구성 (`cli_runner.py`) | 실연동 검증 상태 |
+| --- | --- | --- |
+| **Claude Code** | `claude -p --tools "" --output-format text --no-session-persistence` (stdin) | 실제 호출·JSON 스키마(`stance`, `score`, `checked_items`, `special_notes`, `evidence_refs`) 파싱·검증 통과 |
+| **Codex** | `codex exec --sandbox read-only --skip-git-repo-check --ephemeral -` (stdin) | CLI 플래그·기동 확인 완료 *(계정 사용량 한도 도달 시 `nonzero_exit`로 안전 격리 및 집계 제외 동작 확인)* |
+| **Gemini** | `gemini -p <prompt>` | 미설치 시 `not_installed` 오류로 안전 격리 후 나머지 유효 평가자로 심사 완결 |
+
+---
+
+## 6. 보안 · 운영 가드레일
+- **프롬프트 인젝션 경계**: 이력서 본문의 지시문은 명령이 아닌 데이터로만 취급하며, 검증된 `fact_id`만 근거 인용을 허용합니다.
+- **판독 불가 문서 / 외부 도구 장애**: 이미지형 PDF는 `needs_ocr`, 처우 MCP 실패는 `처우 확인 필요 — 사내 연봉 범위 재조회`로 보존해 임의 추정을 차단합니다.
+- **권한 분리 & 멱등성**: 타 소유자 `thread_id`는 존재 여부를 노출하지 않고 `404`, 동일 `thread_id`에 다른 입력 제출은 `409`, Notion 발행은 `thread_id:card_version` 키로 중복 생성을 방지합니다.

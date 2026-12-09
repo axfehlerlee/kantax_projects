@@ -49,10 +49,21 @@ def run_cli(
         )
     except FileNotFoundError as exc:
         raise AgentCallError("not_installed", command[0]) from exc
+    except PermissionError as exc:
+        raise AgentCallError("permission_denied", command[0]) from exc
     except subprocess.TimeoutExpired as exc:
         raise AgentCallError("timeout", participant) from exc
     if done.returncode != 0:
-        raise AgentCallError(
-            "nonzero_exit", f"{participant} 종료 코드 {done.returncode}"
+        tail = next(
+            (
+                line.strip()
+                for line in reversed(done.stderr.splitlines())
+                if line.strip()
+            ),
+            "",
         )
+        detail = f"{participant} 종료 코드 {done.returncode}"
+        if tail:
+            detail = f"{detail}: {tail[:200]}"
+        raise AgentCallError("nonzero_exit", detail)
     return done.stdout

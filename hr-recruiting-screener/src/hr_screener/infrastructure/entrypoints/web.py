@@ -16,7 +16,7 @@ from hr_screener.adapters.http.api import (
 from hr_screener.adapters.memory.prompt_store import MemoryPromptStore
 from hr_screener.adapters.memory.run_store import MemoryRunStore
 from hr_screener.application.ingestion import ingest_candidate
-from hr_screener.application.ports import PromptStore, ScreeningTracer
+from hr_screener.application.ports import NotionClient, PromptStore, ScreeningTracer
 from hr_screener.application.prompts import PromptSession, seed_default_prompts
 from hr_screener.application.screening import run_screening
 from hr_screener.domain.errors import DocumentFetchError
@@ -25,10 +25,14 @@ from hr_screener.infrastructure.clients.langfuse_tracer import (
     LangfuseTracer,
     create_langfuse_client,
 )
-from hr_screener.infrastructure.config import load_json
+from hr_screener.infrastructure.config import get_database_url, load_json
 from hr_screener.infrastructure.files.local_source import LocalDocumentSource
 from hr_screener.infrastructure.files.pdf_reader import extract_pages
 from hr_screener.infrastructure.graph.workflow import build_graph
+from hr_screener.infrastructure.persistence.async_checkpointer import (
+    AsyncRuntime,
+    create_async_lifespan,
+)
 
 FIXTURES_DIR = Path(__file__).resolve().parents[4] / "fixtures"
 DEFAULT_DEMO_KEYS = {"kant-hr": "demo-key"}
@@ -357,6 +361,68 @@ def build_web_app(
         api_keys=keys,
         application_loader=app_loader,
         tracer=tracer,
+    )
+
+
+# 비동기 웹 앱 조립(발제 4.4): FastAPI lifespan + AsyncPostgresSaver + astream + 선택적 자동 Notion 발행
+def build_async_web_app(
+    database_url: str | None = None,
+    fixtures_dir: Path = FIXTURES_DIR,
+    api_keys: dict[str, str] | None = None,
+    use_langfuse: bool = False,
+    notion_client: NotionClient | None = None,
+    timeout_seconds: float = 120.0,
+) -> FastAPI:
+    keys = (
+        api_keys
+        if api_keys is not None
+        else (parse_api_keys(os.environ.get(API_KEYS_ENV)) or dict(DEFAULT_DEMO_KEYS))
+    )
+    resolved_db_url = database_url if database_url is not None else get_database_url()
+    bands = load_json(fixtures_dir / "salary_bands.json")
+    rubrics = load_json(fixtures_dir / "role_rubrics.json")
+    doc_source = LocalDocumentSource(fixtures_dir)
+    app_loader = _make_application_loader(fixtures_dir)
+
+    prompt_store: PromptStore | None = None
+    tracer: ScreeningTracer | None = None
+    if use_langfuse:
+        lf_client, lf_public_key = create_langfuse_client()
+        prompt_store = LangfusePromptStore(lf_client)
+        tracer = LangfuseTracer(lf_client, lf_public_key)
+
+    runtime = AsyncRuntime()
+    lifespan = create_async_lifespan(resolved_db_url, runtime)
+
+    def graph_factory(candidate: dict[str, Any]):
+        provider = make_demo_provider(
+            rubrics,
+            candidate["target_role"],
+            prompt_store=prompt_store,
+            tracer=tracer,
+        )
+        return build_graph(
+            candidate,
+            bands,
+            checkpointer=runtime.checkpointer,
+            agent_provider=provider,
+            tracer=tracer,
+            notion_client=notion_client,
+            run_store=runtime.store,
+        )
+
+    return create_app(
+        store=None,
+        graph_factory=graph_factory,
+        document_source=doc_source,
+        pdf_extractor=extract_pages,
+        notion_client=notion_client,
+        api_keys=keys,
+        application_loader=app_loader,
+        timeout_seconds=timeout_seconds,
+        tracer=tracer,
+        lifespan=lifespan,
+        use_async=True,
     )
 
 

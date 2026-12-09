@@ -4,7 +4,16 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from typing import Any
 
-from hr_screener.application.ports import SalaryLookup, ScreeningTracer
+from hr_screener.application.ingestion import ingest_candidate
+from hr_screener.application.ports import (
+    DocumentSource,
+    NotionClient,
+    PdfExtractor,
+    RunStore,
+    SalaryLookup,
+    ScreeningTracer,
+)
+from hr_screener.application.publishing import CARD_VERSION, publish_card
 from hr_screener.domain.review import PARTICIPANTS_BY_ROLE
 from hr_screener.domain.rubric import latest_reconciliation_proposal
 from hr_screener.domain.salary import check_salary, lookup_salary_cap
@@ -16,15 +25,69 @@ def main_supervisor(state: CandidateScreeningState) -> dict[str, Any]:
     return {}
 
 
-# 서류 검증 노드: 팩트·처우 검증 결과의 resume_facts 구성
-def verify_documents(
-    state: CandidateScreeningState,
+# 하위 스크리닝 리드(Sub-Supervisor): 서류 파싱·처우 검증 워커의 완료 상태를 조율
+def document_lead(state: dict[str, Any]) -> dict[str, Any]:
+    return {}
+
+
+# 서류 수집·파싱 워커: 문서 소스가 있으면 Drive/PDF 추출·근거 연결, 없으면 사전 수집된 팩트 정규화
+def parse_resume_facts(
+    state: dict[str, Any],
+    candidate: dict[str, Any],
+    source: DocumentSource | None = None,
+    file_ref: str | None = None,
+    extract_pages: PdfExtractor | None = None,
+    tracer: ScreeningTracer | None = None,
+) -> dict[str, Any]:
+    if source is not None and file_ref is not None and extract_pages is not None:
+        tool_cm = (
+            tracer.observe_tool(
+                name="extract-resume-facts",
+                input_data={
+                    "file_ref": file_ref,
+                    "target_role": state["target_role"],
+                },
+            )
+            if tracer is not None
+            else nullcontext(None)
+        )
+        with tool_cm as obs:
+            ingested = ingest_candidate(candidate, source, file_ref, extract_pages)
+            if obs is not None:
+                obs.update(
+                    output={
+                        "document": ingested.get("document"),
+                        "fact_count": len(ingested.get("resume_facts") or []),
+                    }
+                )
+    else:
+        ingested = candidate
+
+    return {
+        "parsed_resume": {
+            "facts": copy.deepcopy(
+                ingested["resume_facts"]
+            ),  # fixture와 state가 객체를 공유하지 않도록 복사
+            "expected_salary": ingested.get("expected_salary"),
+            "document": copy.deepcopy(ingested.get("document")),
+        }
+    }
+
+
+# 처우 검증 워커: Streamable HTTP MCP 또는 사내 밴드 기준로 희망 연봉 부합 여부 조회
+def verify_salary_band(
+    state: dict[str, Any],
     candidate: dict[str, Any],
     bands: dict[str, Any],
     salary_lookup: SalaryLookup | None = None,
     tracer: ScreeningTracer | None = None,
 ) -> dict[str, Any]:
-    expected_salary = candidate.get("expected_salary")
+    parsed = state.get("parsed_resume") or {}
+    expected_salary = (
+        parsed["expected_salary"]
+        if "expected_salary" in parsed
+        else candidate.get("expected_salary")
+    )
     tool_input = {
         "role": state["target_role"],
         "years_of_exp": state["years_of_exp"],
@@ -65,19 +128,57 @@ def verify_documents(
             level = "WARNING" if salary_check["status"] != "부합" else None
             obs.update(output=salary_check, level=level)
 
+    return {"salary_result": salary_check}
+
+
+# 서류 검증 최종 조립 노드: 파싱·처우 워커 결과를 묶어 resume_facts 확정 (단독 호출도 지원)
+def verify_documents(
+    state: CandidateScreeningState,
+    candidate: dict[str, Any],
+    bands: dict[str, Any],
+    salary_lookup: SalaryLookup | None = None,
+    tracer: ScreeningTracer | None = None,
+) -> dict[str, Any]:
+    parsed = state.get("parsed_resume")  # type: ignore[call-overload]
+    if parsed is None:
+        parsed = parse_resume_facts(state, candidate)["parsed_resume"]
+
+    salary_check = state.get("salary_result")  # type: ignore[call-overload]
+    if salary_check is None:
+        salary_check = verify_salary_band(
+            state, candidate, bands, salary_lookup=salary_lookup, tracer=tracer
+        )["salary_result"]
+
     return {
         "resume_facts": {
-            "facts": copy.deepcopy(
-                candidate["resume_facts"]
-            ),  # fixture와 state가 객체를 공유하지 않도록 복사
-            "expected_salary": expected_salary,
+            "facts": copy.deepcopy(parsed["facts"]),
+            "expected_salary": parsed["expected_salary"],
             "target_role": state["target_role"],
-            "salary_check": salary_check,
-            "document": copy.deepcopy(
-                candidate.get("document")
-            ),  # 문서 수집 정보 (없으면 None)
+            "salary_check": copy.deepcopy(salary_check),
+            "document": copy.deepcopy(parsed.get("document")),
         }
     }
+
+
+# 노션 자동 발행 노드: 완료된 카드를 멱등 발행하고 notion_url과 카드 주소를 상태에 기록
+def publish_notion(
+    state: CandidateScreeningState,
+    thread_id: str,
+    notion_client: NotionClient,
+    store: RunStore,
+    card_version: int = CARD_VERSION,
+    tracer: ScreeningTracer | None = None,
+) -> dict[str, Any]:
+    card = state.get("card")
+    if card is None:
+        raise ValueError("심사 카드 없음: Notion 발행 불가")
+    result = publish_card(
+        card, thread_id, notion_client, store, card_version=card_version, tracer=tracer
+    )
+    if result["status"] == "published" and result["url"]:
+        updated_card = {**copy.deepcopy(card), "notion_url": result["url"]}
+        return {"notion_url": result["url"], "card": updated_card}
+    return {}
 
 
 # 기본 규칙 기반 의견 생성: 실제 평가자(CLI 등) 미주입 시 사용하는 대체 응답
