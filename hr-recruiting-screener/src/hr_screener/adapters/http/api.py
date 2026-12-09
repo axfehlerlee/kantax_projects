@@ -1,0 +1,259 @@
+import hashlib
+import hmac
+import json
+import os
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from pathlib import Path
+from typing import Any
+
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from hr_screener.adapters.http.presenters import (
+    build_briefing_view,
+    filter_runs_by_scope,
+)
+from hr_screener.adapters.http.schemas import DossierResponse, ScreenRequest
+from hr_screener.application.ingestion import ingest_candidate
+from hr_screener.application.ports import (
+    DocumentSource,
+    NotionClient,
+    PdfExtractor,
+    RunStore,
+    ScreeningTracer,
+)
+from hr_screener.application.screening import publish_run, run_screening
+from hr_screener.domain.errors import DocumentFetchError, DocumentReadError
+from hr_screener.domain.evidence import content_hash
+from hr_screener.domain.state import validate_thread_id
+
+API_KEYS_ENV = "HR_SCREENER_API_KEYS"
+COOKIE_NAME = "hr_screener_key"
+TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+
+
+# API 키 파싱: "이름:키,이름:키" 형식 환경 변수 값을 {이름: 키}로 변환
+def parse_api_keys(raw: str | None) -> dict[str, str]:
+    keys = {}
+    for item in (raw or "").split(","):
+        name, sep, key = item.strip().partition(":")
+        if sep and name and key:
+            keys[name] = key
+    return keys
+
+
+# 입력 해시: 지원서 내용과 이력서 문서 해시를 합친 식별값 (같은 심사 ID에 다른 입력이 오는지 판별)
+def compute_input_hash(application: dict[str, Any], resume_bytes: bytes) -> str:
+    canonical = json.dumps(application, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(
+        (canonical + content_hash(resume_bytes)).encode("utf-8")
+    ).hexdigest()
+
+
+# 앱 생성: 저장소·그래프 생성기·문서 수집기·PDF 추출기·Notion 클라이언트를 주입받아 FastAPI 앱 구성
+def create_app(
+    store: RunStore,
+    graph_factory: Callable[[dict[str, Any]], Any],
+    document_source: DocumentSource,
+    pdf_extractor: PdfExtractor | None = None,
+    notion_client: NotionClient | None = None,
+    api_keys: dict[str, str] | None = None,
+    application_loader: Callable[[str], dict[str, Any]] | None = None,
+    timeout_seconds: float = 120.0,
+    tracer: ScreeningTracer | None = None,
+) -> FastAPI:
+    app = FastAPI(title="HR Screener", docs_url=None, redoc_url=None)
+    keys = (
+        api_keys
+        if api_keys is not None
+        else parse_api_keys(os.environ.get(API_KEYS_ENV))
+    )
+    executor = ThreadPoolExecutor(max_workers=4)
+
+    # 호출자 확인: 헤더 또는 쿠키의 키를 상수 시간으로 비교해 소유자 이름 반환 (키가 설정되지 않으면 모두 거부)
+    def current_owner(request: Request) -> str:
+        supplied = (
+            request.headers.get("x-api-key") or request.cookies.get(COOKIE_NAME) or ""
+        )
+        for name, key in keys.items():
+            if hmac.compare_digest(supplied.encode(), key.encode()):
+                return name
+        raise HTTPException(status_code=401, detail="인증 필요")
+
+    def parse_id(thread_id: str) -> str:
+        try:
+            return validate_thread_id(thread_id)
+        except ValueError:
+            raise HTTPException(
+                status_code=422, detail="심사 ID는 UUIDv4 형식이어야 함"
+            )
+
+    # 소유 기록 조회: 없거나 다른 사람 기록이면 같은 404 (존재 여부 비노출)
+    def owned_row(thread_id: str, owner: str) -> dict[str, Any]:
+        row = store.load(thread_id)
+        if row is None or row.get("owner") != owner:
+            raise HTTPException(status_code=404, detail="심사 기록 없음")
+        return row
+
+    def public_view(row: dict[str, Any], publication=None) -> dict[str, Any]:
+        # 내부 오류 문구는 노출하지 않고 실패 단계만 안내
+        return DossierResponse(
+            thread_id=row["thread_id"],
+            status=row["status"],
+            current_stage=row["current_stage"],
+            last_error="처리 중 오류가 발생함" if row["status"] == "failed" else None,
+            dossier=row["dossier"],
+            publication=publication,
+        ).model_dump()
+
+    @app.post("/v1/candidate/screen")
+    def screen(body: ScreenRequest, owner: str = Depends(current_owner)):
+        try:
+            application = (application_loader or _no_loader)(body.application_file)
+            resume = document_source.fetch(body.resume_file)
+        except DocumentFetchError:
+            raise HTTPException(status_code=404, detail="문서를 찾을 수 없음")
+        input_hash = compute_input_hash(application, resume["content"])
+
+        created, row = store.claim(
+            body.thread_id, owner, input_hash, application.get("target_role")
+        )
+        if not created:
+            if row.get("owner") != owner:
+                raise HTTPException(status_code=404, detail="심사 기록 없음")
+            if row.get("input_hash") != input_hash:
+                raise HTTPException(
+                    status_code=409, detail="같은 심사 ID에 다른 입력이 지정됨"
+                )
+            if row["status"] == "completed":
+                return public_view(row)
+            if row["status"] == "failed":
+                # 실패 기록 재개: 한 요청만 선점하고 나머지는 진행 중으로 응답
+                if not store.transition(body.thread_id, ["failed"], "pending"):
+                    raise HTTPException(status_code=409, detail="이미 진행 중인 심사")
+            else:
+                raise HTTPException(status_code=409, detail="이미 진행 중인 심사")
+
+        try:
+            candidate = ingest_candidate(
+                application,
+                document_source,
+                body.resume_file,
+                pdf_extractor or _no_pdf_extractor,
+            )
+        except DocumentReadError:
+            store.save(
+                body.thread_id, "failed", "ingest", last_error="DocumentReadError"
+            )
+            raise HTTPException(status_code=422, detail="문서를 읽을 수 없음")
+
+        future = executor.submit(
+            run_screening,
+            graph_factory(candidate),
+            candidate,
+            body.thread_id,
+            store,
+            tracer,
+            owner,
+        )
+        try:
+            future.result(timeout=timeout_seconds)
+        except FutureTimeout:
+            # 실행은 계속되며 결과는 조회 경로에서 확인
+            return JSONResponse(
+                status_code=504,
+                content={
+                    "detail": "처리 시간 초과, 조회 경로에서 진행 상태 확인",
+                    "thread_id": body.thread_id,
+                    "dossier_url": f"/v1/candidate/{body.thread_id}/dossier",
+                },
+            )
+        except Exception:
+            raise HTTPException(status_code=500, detail="심사 중 오류가 발생함")
+        return public_view(store.load(body.thread_id))
+
+    @app.get("/v1/candidate/{thread_id}/dossier")
+    def dossier(thread_id: str, owner: str = Depends(current_owner)):
+        row = owned_row(parse_id(thread_id), owner)
+        status = 200 if row["status"] in ("completed", "failed") else 202
+        return JSONResponse(status_code=status, content=_jsonable(public_view(row)))
+
+    @app.post("/v1/candidate/{thread_id}/publish")
+    def publish(thread_id: str, owner: str = Depends(current_owner)):
+        thread_id = parse_id(thread_id)
+        owned_row(thread_id, owner)
+        if notion_client is None:
+            raise HTTPException(status_code=503, detail="발행 연결이 설정되지 않음")
+        try:
+            result = publish_run(thread_id, store, notion_client, tracer=tracer)
+        except ValueError:
+            raise HTTPException(status_code=409, detail="완료된 심사만 발행할 수 있음")
+        status = {"published": 200, "in_progress": 202}.get(result["status"], 502)
+        return JSONResponse(status_code=status, content=result)
+
+    # ---------- 화면 ----------
+
+    @app.get("/", response_class=HTMLResponse)
+    def index(request: Request, scope: str = "all"):
+        try:
+            owner = current_owner(request)
+        except HTTPException:
+            return TEMPLATES.TemplateResponse(request, "login.html", {"error": None})
+        valid_scope = scope if scope in ("all", "finalists", "rejected") else "all"
+        runs, counts = filter_runs_by_scope(store.list_runs(owner), valid_scope)
+        return TEMPLATES.TemplateResponse(
+            request,
+            "index.html",
+            {
+                "owner": owner,
+                "runs": runs,
+                "counts": counts,
+                "scope": valid_scope,
+            },
+        )
+
+    @app.post("/login")
+    def login(request: Request, api_key: str = Form(...)):
+        for key in keys.values():
+            if hmac.compare_digest(api_key.encode(), key.encode()):
+                response = RedirectResponse("/", status_code=303)
+                response.set_cookie(
+                    COOKIE_NAME, api_key, httponly=True, samesite="strict"
+                )
+                return response
+        return HTMLResponse(
+            TEMPLATES.get_template("login.html").render(
+                request=request, error="키가 올바르지 않음"
+            ),
+            status_code=401,
+        )
+
+    @app.get("/view/{thread_id}", response_class=HTMLResponse)
+    def view(request: Request, thread_id: str, owner: str = Depends(current_owner)):
+        row = owned_row(parse_id(thread_id), owner)
+        return TEMPLATES.TemplateResponse(
+            request,
+            "dossier.html",
+            {
+                "row": row,
+                "card": row["dossier"],
+                "briefing": build_briefing_view(row),
+            },
+        )
+
+    return app
+
+
+def _no_loader(name: str):
+    raise DocumentFetchError("지원서 로더가 설정되지 않음")
+
+
+def _no_pdf_extractor(content: bytes) -> list[dict[str, Any]]:
+    raise DocumentReadError("PDF 추출기가 설정되지 않음")
+
+
+def _jsonable(data: dict[str, Any]) -> Any:
+    return json.loads(json.dumps(data, default=str, ensure_ascii=False))

@@ -1,0 +1,12 @@
+{
+  "_note": "연습용 수치. 실제 사내 연봉 기준이 아님",
+  "version": "sample-v1",
+  "currency": "KRW",
+  "period": "year",
+  "range_rule": "min_years 이상, max_years 미만",
+  "bands": [
+    { "role": "backend", "level": "junior", "min_years": 0, "max_years": 2, "min_salary": 35000000, "max_salary": 48000000 },
+    { "role": "backend", "level": "mid",    "min_years": 2, "max_years": 5, "min_salary": 45000000, "max_salary": 60000000 },
+    { "role": "backend", "level": "senior", "min_years": 5, "max_years": 99, "min_salary": 58000000, "max_salary": 85000000 }
+  ]
+}

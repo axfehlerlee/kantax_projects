@@ -1,0 +1,31 @@
+{
+  "_note": "합성 사례(S3: 대면 면접 필터링 불합격 후보 — 설계 근거 미검증 + 잦은 단기 이직). 실제 지원자 자료가 아님",
+  "applicant_name": "박필터",
+  "target_role": "backend",
+  "years_of_exp": 6.0,
+  "expected_salary": 70000000,
+  "resume_facts": [
+    {
+      "fact_id": "f1",
+      "category": "project",
+      "statement": "대규모 분산 결제 시스템을 단독 설계했다고 기재했으나 원문 근거 미확인",
+      "verified": false,
+      "source": {
+        "document": "resume_reject.pdf",
+        "page": 2
+      },
+      "quote": ""
+    },
+    {
+      "fact_id": "f2",
+      "category": "career",
+      "statement": "최근 3년간 4개 회사를 단기 이직했다",
+      "verified": true,
+      "source": {
+        "document": "resume_reject.pdf",
+        "page": 1
+      },
+      "quote": "최근 3년간 4개 회사를 단기 이직했다"
+    }
+  ]
+}

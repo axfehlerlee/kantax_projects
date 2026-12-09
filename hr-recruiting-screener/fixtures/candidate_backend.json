@@ -1,0 +1,19 @@
+{
+  "_note": "합성 사례. 실제 지원자 자료가 아님",
+  "applicant_name": "김가상",
+  "target_role": "backend",
+  "years_of_exp": 3.0,
+  "expected_salary": 65000000,
+  "resume_facts": [
+    {
+      "fact_id": "f1",
+      "category": "project",
+      "statement": "좌석 예약 API를 구현했다",
+      "source": {
+        "document": "resume.pdf",
+        "page": 2
+      },
+      "quote": "좌석 예약 API를 구현했다"
+    }
+  ]
+}

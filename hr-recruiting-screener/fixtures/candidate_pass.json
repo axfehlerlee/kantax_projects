@@ -1,0 +1,29 @@
+{
+  "_note": "합성 사례(S2: 조기 합의 즉시 합격). 실제 지원자 자료가 아님",
+  "applicant_name": "이합의",
+  "target_role": "backend",
+  "years_of_exp": 3.0,
+  "expected_salary": 55000000,
+  "resume_facts": [
+    {
+      "fact_id": "f1",
+      "category": "project",
+      "statement": "물류 배차 및 재고 동기화 API를 설계하고 운영했다",
+      "source": {
+        "document": "resume_pass.pdf",
+        "page": 1
+      },
+      "quote": "물류 배차 및 재고 동기화 API를 설계하고 운영했다"
+    },
+    {
+      "fact_id": "f2",
+      "category": "career",
+      "statement": "동일 팀에서 3년간 백엔드 서비스를 안정적으로 유지보수했다",
+      "source": {
+        "document": "resume_pass.pdf",
+        "page": 1
+      },
+      "quote": "동일 팀에서 3년간 백엔드 서비스를 안정적으로 유지보수했다"
+    }
+  ]
+}

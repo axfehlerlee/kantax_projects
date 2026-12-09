@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>서류 심사 로그인</title></head>
+<body>
+<h1>서류 심사</h1>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="/login">
+  <label>API 키 <input type="password" name="api_key" required></label>
+  <button type="submit">로그인</button>
+</form>
+</body></html>
