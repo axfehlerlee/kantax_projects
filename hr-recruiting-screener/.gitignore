@@ -14,7 +14,10 @@ htmlcov/
 /mission-*.md
 /tests/*
 !/tests/__init__.py
+!/tests/test_api.py
 !/tests/test_notion.py
+!/tests/test_interviewer_briefing.py
+!/tests/test_web_entrypoint.py
 !/tests/test_publish_gate.py
 /HANDOFF.md
 /HR-Recruiting-Screener-Blueprint.md
