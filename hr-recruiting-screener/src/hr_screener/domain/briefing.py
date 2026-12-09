@@ -7,11 +7,20 @@ SCREENING_OPINION_LABELS = {
     "불합격": "대면 면접 대상 아님",
 }
 MAX_REASON_FACTS = 3
+MAX_QUOTE_CHARS = 300  # Notion 블록 길이 제한을 넘지 않도록 원문 인용 상한
 
 
-# 대면 면접 후보 여부: 카드의 interview_eligible만 기준 (없거나 True가 아니면 후보 아님)
+# 대면 면접 후보 여부: interview_eligible 기준, 키가 없는 이전 카드는 서류 심사 판정값으로 대체 (판정도 없으면 후보 아님)
 def is_interview_candidate(card: dict[str, Any] | None) -> bool:
-    return bool(card) and card.get("interview_eligible") is True
+    if not card:
+        return False
+    eligible = card.get("interview_eligible")
+    if eligible is None:
+        eligible = (card.get("decision") or {}).get("final_decision") in (
+            "합격",
+            "조건부합격",
+        )
+    return eligible is True
 
 
 # 서류 심사 의견 문구: 판정값이 없으면 평가 미완료로 표시
@@ -19,6 +28,11 @@ def screening_opinion_label(final_decision: str | None) -> str:
     if final_decision is None:
         return "평가 미완료"
     return SCREENING_OPINION_LABELS.get(final_decision, "확인 필요")
+
+
+# 인용 줄임: 상한을 넘으면 앞부분만 남기고 말줄임표 추가
+def _clip(text: str) -> str:
+    return text if len(text) <= MAX_QUOTE_CHARS else text[:MAX_QUOTE_CHARS].rstrip() + "…"
 
 
 # 만나는 이유: 원문 인용이 확인된 사실만 최대 3건 (인용문·문서·쪽 포함)
@@ -40,7 +54,7 @@ def meeting_reasons(card: dict[str, Any]) -> list[dict[str, Any]]:
         reasons.append(
             {
                 "statement": fact["statement"],
-                "quote": quote.strip(),
+                "quote": _clip(quote.strip()),
                 "source_text": f"{document} {page}쪽" if page else str(document),
             }
         )
