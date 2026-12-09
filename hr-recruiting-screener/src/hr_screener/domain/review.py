@@ -1,5 +1,6 @@
 from typing import Any
 
+from hr_screener.domain.briefing import is_source_verified
 from hr_screener.domain.state import CandidateScreeningState
 
 # 참가자 배치: 위원장 1명 + 평가자 5명 (실무 3명, HR 2명)
@@ -13,10 +14,10 @@ REVIEWER_COUNT = len(TECH_PARTICIPANTS) + len(HR_PARTICIPANTS)
 TECH_REJECT_LIMIT = 2  # 실무 3명 중 과반
 TOTAL_REJECT_LIMIT = 3  # 평가자 5명 중 과반
 
-# 판정별 질문: 최종 판정에 맞춘 세 번째 질문 (기본 문구)
+# 판정별 질문: 후보별 근거가 없을 때 쓰는 세 번째 질문의 기본 문구 (채용 여부를 묻지 않음)
 DECISION_QUESTIONS = {
     "합격": "입사 후 첫 3개월 동안 기여하고 싶은 과제와 성과를 확인할 방법을 말씀해 주세요.",
-    "조건부합격": "확인 사항이 해소되지 않을 경우 입사 여부를 어떻게 판단하시나요?",
+    "조건부합격": "앞서 나온 확인 사항 가운데 아직 충분히 설명하지 못한 부분이 있다면 말씀해 주세요.",
     "불합격": "이번 평가에서 보완이 필요하다고 본 점에 대해 본인의 생각을 말씀해 주세요.",
     "평가 미완료": "가장 자신 있는 프로젝트에서 본인이 맡은 역할과 결과를 설명해 주세요.",
 }
@@ -142,6 +143,41 @@ def validate_interview_questions(questions: list[str]) -> None:
         raise ValueError(f"면접 질문은 내용 있는 3개여야 함: {len(filled)}개 확인")
 
 
+# 후보별 후속 질문: 원문 미확인 사실 → 처우 격차 → 두 번째 사실 순으로 고르고, 없으면 판정별 기본 문구
+# 질문 1이 첫 사실을 이미 묻기 때문에 질문 3은 두 번째 사실부터 고름
+def _follow_up_question(
+    state: CandidateScreeningState, conditions: list[str]
+) -> str:
+    resume = state["resume_facts"]
+    facts = resume["facts"]
+
+    unverified = next((f for f in facts[1:] if not is_source_verified(f)), None)
+    if unverified is not None:
+        return (
+            f"이력서의 '{unverified['statement']}'은 제출 문서에서 원문 근거를 찾지 못했습니다. "
+            "이를 확인할 수 있는 자료나 구체적인 경험을 설명해 주세요."
+        )
+
+    check = resume["salary_check"]
+    expected, cap = resume.get("expected_salary"), check.get("cap")
+    covered = any("연봉" in c or "처우" in c for c in conditions)
+    if check["status"] == "초과" and expected is not None and cap is not None and not covered:
+        return (
+            f"희망 연봉 {expected:,}원은 사내 상한 {cap:,}원보다 {expected - cap:,}원 높습니다. "
+            "기대 수준의 근거와 조정 가능한 범위를 말씀해 주세요."
+        )
+
+    if len(facts) > 1:
+        fact = facts[1]
+        source = fact["source"]
+        return (
+            f"이력서의 '{fact['statement']}'({source['document']} {source['page']}쪽)을 "
+            "진행하며 가장 어려웠던 기술적 판단과 그 결과를 설명해 주세요."
+        )
+
+    return DECISION_QUESTIONS[state["final_decision"]]
+
+
 # 면접 질문 생성 노드: 확정 판정·서류 사실·평가 쟁점 기반 질문 3개 생성
 def generate_interview_questions(state: CandidateScreeningState) -> dict[str, Any]:
     decision = state["final_decision"]
@@ -171,8 +207,8 @@ def generate_interview_questions(state: CandidateScreeningState) -> dict[str, An
     else:
         q2 = "협업 중 의견이 갈렸던 경험과 해결 방법을 말씀해 주세요."
 
-    # 질문 3: 판정별 질문
-    q3 = DECISION_QUESTIONS[decision]
+    # 질문 3: 후보별 후속 질문 (근거가 없으면 판정별 기본 문구)
+    q3 = _follow_up_question(state, conditions)
 
     questions = [q1, q2, q3]
     validate_interview_questions(questions)

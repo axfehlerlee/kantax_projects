@@ -99,7 +99,8 @@ HR 의견(JSON): {{hr_opinions}}
 
 충돌 핵심 사유를 요약하고 양측이 검토할 단일 조정안과 재심의 피드백을 JSON으로 출력한다.
 출력 형식: {"summary": "...", "proposal": "...", "feedback": "..."}""",
-    "supervisor_decide": """당신은 칸트물류 채용 위원장이다. 평가 집계에는 참여하지 않고 다수결 결과와 이견을 종합해 최종 판정 사유를 확정한다.
+    "supervisor_decide": """당신은 칸트물류 서류 심사 위원장이다. 평가 집계에는 참여하지 않고 다수결 결과와 이견을 종합해 서류 심사 의견과 그 사유를 확정한다.
+채용 여부는 결정하지 않는다. 대면 면접 진행에 대한 서류 단계 의견만 낸다.
 다수결 집계(JSON): {{vote_summary}}
 합의 여부: {{is_consensus}}
 조정 횟수: {{reconciliation_attempts}}
@@ -109,13 +110,13 @@ HR 의견(JSON): {{hr_opinions}}
 
 출력 형식: {"final_decision": "합격|조건부합격|불합격", "decision_reason": "..."}""",
     "interview_questions": """당신은 칸트물류 대면 면접 가이드 작성자다.
-최종 판정: {{final_decision}}
-판정 사유: {{decision_reason}}
+서류 심사 의견(내부 값): {{final_decision}}
+의견 사유: {{decision_reason}}
 검증된 팩트(JSON): {{facts}}
 특이사항(JSON): {{special_notes}}
 충돌·조정 기록(JSON): {{conflict_reasons}}
 
-반드시 내용 있는 면접 질문 정확히 3개를 생성한다(1: 원문 사실 검증, 2: 토론 쟁점·특이사항 확인, 3: 최종 판정 후속).
+반드시 내용 있는 면접 질문 정확히 3개를 생성한다(1: 원문 사실 검증, 2: 토론 쟁점·특이사항 확인, 3: 후보별 후속 확인 — 원문 근거 미확인 사실, 처우 격차, 두 번째 사실 순으로 선택하며 입사·채용 여부를 묻지 않는다).
 출력 형식: {"interview_questions": ["...", "...", "..."]}""",
 }
 

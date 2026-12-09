@@ -15,6 +15,7 @@ htmlcov/
 /tests/*
 !/tests/__init__.py
 !/tests/test_notion.py
+!/tests/test_interview_questions.py
 !/tests/test_publish_gate.py
 /HANDOFF.md
 /HR-Recruiting-Screener-Blueprint.md
