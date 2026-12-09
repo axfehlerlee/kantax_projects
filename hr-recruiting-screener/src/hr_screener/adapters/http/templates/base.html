@@ -1,0 +1,90 @@
+{# 공통 레이아웃: 폰트(Pretendard, OFL 1.1) · 디자인 토큰 · 상단 헤더 · 공통 컴포넌트. 각 화면은 이 파일을 상속하고 block만 채웁니다. #}
+{%- from "_icons.html" import icon -%}
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}칸트물류 채용 심사{% endblock %}</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <style>
+    :root {
+      --bg:#f4f6fa; --surface:#fff; --ink:#0f172a; --ink-2:#334155; --muted:#64748b; --line:#e2e8f0; --line-soft:#eef2f7;
+      --accent:#2563eb; --accent-soft:#eff4ff;
+      --pass:#047857; --pass-bg:#ecfdf5; --cond:#b45309; --cond-bg:#fffbeb; --rej:#b91c1c; --rej-bg:#fef2f2; --neutral-bg:#f1f5f9;
+      --radius:14px; --shadow:0 1px 2px rgba(15,23,42,.04), 0 1px 3px rgba(15,23,42,.06);
+    }
+    * { box-sizing:border-box; }
+    html { -webkit-text-size-adjust:100%; }
+    body { margin:0; background:var(--bg); color:var(--ink); line-height:1.6; font-size:15px;
+      font-family:"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      word-break:keep-all; overflow-wrap:break-word; }
+    a { color:var(--accent); text-decoration:none; }
+    a:hover { text-decoration:underline; }
+    :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:6px; }
+    .ic { flex:none; vertical-align:middle; }
+
+    /* 상단 헤더 */
+    .topbar { background:var(--surface); border-bottom:1px solid var(--line); }
+    .topbar-in { max-width:1120px; margin:0 auto; padding:12px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:700; color:var(--ink); }
+    .brand:hover { text-decoration:none; }
+    .brand-mark { width:30px; height:30px; border-radius:9px; background:var(--accent); color:#fff; display:grid; place-items:center; }
+    .brand small { font-weight:500; color:var(--muted); margin-left:2px; }
+    .chip { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:var(--neutral-bg); color:var(--ink-2); font-size:13px; font-weight:600; }
+    .chip-ops { background:var(--accent-soft); color:var(--accent); }
+
+    .page { max-width:1120px; margin:0 auto; padding:28px 20px 64px; }
+    h1 { margin:0; font-size:26px; line-height:1.3; letter-spacing:-.01em; }
+    h2 { margin:0; font-size:18px; line-height:1.4; }
+    .sub, .meta { color:var(--muted); font-size:14px; }
+    .mono { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; color:var(--muted); word-break:break-all; }
+
+    /* 카드·배지 */
+    .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); }
+    .badge { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; font-size:13px; font-weight:700; line-height:1.5; white-space:nowrap; }
+    .badge-pass, .pill-pass { background:var(--pass-bg); color:var(--pass); }
+    .badge-cond, .pill-cond, .pill-medium { background:var(--cond-bg); color:var(--cond); }
+    .badge-rej, .badge-warn, .pill-rej, .pill-high { background:var(--rej-bg); color:var(--rej); }
+    .badge-neutral, .pill-neutral { background:var(--neutral-bg); color:var(--muted); }
+    .pill-info { background:var(--accent-soft); color:var(--accent); }
+    .pill { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; font-size:13px; font-weight:700; line-height:1.5; margin:0 6px 4px 0; }
+
+    /* 필 탭 */
+    .tabs { display:inline-flex; flex-wrap:wrap; gap:4px; padding:4px; background:var(--surface); border:1px solid var(--line); border-radius:999px; margin-bottom:16px; }
+    .tab { padding:7px 16px; border-radius:999px; font-size:14px; font-weight:600; color:var(--ink-2); transition:background .15s, color .15s; }
+    .tab:hover { background:var(--neutral-bg); text-decoration:none; }
+    .tab.active { background:var(--ink); color:#fff; }
+
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 16px; border-radius:10px; border:1px solid var(--accent); background:var(--accent); color:#fff; font:inherit; font-weight:700; font-size:14px; cursor:pointer; }
+    .btn:hover { text-decoration:none; filter:brightness(.95); }
+    .btn-ghost { background:var(--surface); color:var(--accent); }
+
+    .empty { padding:56px 20px; text-align:center; color:var(--muted); }
+    .empty .ic-wrap { width:48px; height:48px; margin:0 auto 12px; border-radius:50%; background:var(--neutral-bg); display:grid; place-items:center; color:var(--muted); }
+    .empty strong { display:block; color:var(--ink); font-size:16px; margin-bottom:4px; }
+
+    @media (max-width:640px) {
+      .tabs { display:flex; flex-wrap:nowrap; overflow-x:auto; border-radius:14px; }
+      .tab { flex:none; white-space:nowrap; }
+      .page { padding:20px 14px 48px; }
+      .topbar-in { padding:10px 14px; }
+      h1 { font-size:22px; }
+    }
+    @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+  </style>
+  {% block styles %}{% endblock %}
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand" href="/"><span class="brand-mark">{{ icon("clipboard", 18) }}</span><span>칸트물류 채용 심사 <small>면접 가이드</small></span></a>
+      {% if ops %}<span class="chip chip-ops">HR 운영</span>{% elif owner is defined %}<span class="chip">면접관 · {{ owner }}</span>{% endif %}
+    </div>
+  </header>
+  <main class="page">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

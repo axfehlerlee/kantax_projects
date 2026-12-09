@@ -1,44 +1,56 @@
-<!doctype html>
-<html lang="ko">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>칸트물류 채용 심사 · {% if ops %}HR 운영{% else %}대면 면접 후보{% endif %}</title>
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}칸트물류 채용 심사 · {% if ops %}HR 운영{% else %}대면 면접 후보{% endif %}{% endblock %}
+{% block styles %}
   <style>
-    :root { --bg:#f6f7f9; --card:#fff; --ink:#151922; --muted:#5c6473; --line:#e3e7ee; --accent:#1f5eff; --pass:#0e7a4d; --cond:#b45309; --rej:#b91c1c; }
-    * { box-sizing: border-box; }
-    body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; background:var(--bg); color:var(--ink); }
-    main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 48px; }
-    header { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; margin-bottom:20px; flex-wrap:wrap; }
-    h1 { margin:0; font-size:22px; }
-    .sub { color:var(--muted); font-size:14px; margin-top:4px; }
-    .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
-    .tab { padding:8px 14px; border-radius:999px; text-decoration:none; font-size:14px; font-weight:600; background:var(--card); border:1px solid var(--line); color:var(--ink); }
-    .tab.active { background:var(--ink); color:#fff; border-color:var(--ink); }
-    .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow-x:auto; }
-    table { width:100%; border-collapse:collapse; font-size:14px; }
-    th, td { text-align:left; padding:12px 14px; border-bottom:1px solid var(--line); vertical-align:middle; }
-    th { font-size:12px; color:var(--muted); background:#fafbfc; }
-    tr:last-child td { border-bottom:none; }
-    .badge { display:inline-block; padding:3px 8px; border-radius:999px; font-size:12px; font-weight:700; }
-    .badge-pass { background:#e6f6ee; color:var(--pass); }
-    .badge-cond { background:#fef3c7; color:var(--cond); }
-    .badge-rej { background:#fee2e2; color:var(--rej); }
-    .badge-warn { background:#fee2e2; color:var(--rej); }
-    .badge-neutral { background:#edf0f5; color:var(--muted); }
-    .mono { font-family: ui-monospace, SFMono-Regular, monospace; font-size:12px; color:var(--muted); }
-    .btn { color:var(--accent); font-weight:600; text-decoration:none; }
-    .empty { padding:32px; text-align:center; color:var(--muted); }
+    .head { margin-bottom:20px; }
+    .head .sub { margin-top:4px; }
+
+    .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-bottom:20px; }
+    .stat { padding:16px 18px; }
+    .stat-label { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); font-weight:600; }
+    .stat-value { margin-top:6px; font-size:30px; font-weight:800; letter-spacing:-.02em; line-height:1.1; font-variant-numeric:tabular-nums; }
+    .stat-value small { font-size:14px; font-weight:600; color:var(--muted); margin-left:2px; }
+    .stat-pass .stat-label { color:var(--pass); }
+    .stat-cond .stat-label { color:var(--cond); }
+    .stat-warn .stat-label { color:var(--rej); }
+
+    .panel { overflow:hidden; }
+    .panel-head { padding:14px 18px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .panel-head h2 { font-size:16px; }
+    table { width:100%; border-collapse:collapse; }
+    th, td { text-align:left; padding:14px 16px; border-bottom:1px solid var(--line-soft); vertical-align:middle; }
+    th { font-size:12px; font-weight:700; color:var(--muted); background:#f8fafc; letter-spacing:.02em; }
+    tbody tr:last-child td { border-bottom:none; }
+    tbody tr:hover { background:#fafcff; }
+    .name { font-size:16px; font-weight:700; }
+    .role { color:var(--muted); font-size:14px; margin-top:2px; white-space:nowrap; }
+    .mono { white-space:nowrap; font-size:11px; }
+    .votes { display:flex; flex-wrap:wrap; gap:6px; }
+    .vote { white-space:nowrap; padding:2px 9px; border-radius:8px; background:var(--neutral-bg); color:var(--ink-2); font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
+    .go { white-space:nowrap; }
+
+    @media (max-width:860px) {
+      .stats { grid-template-columns:repeat(2, 1fr); }
+    }
+    @media (max-width:720px) {
+      table, tbody, tr, td { display:block; width:100%; }
+      thead { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+      tr { padding:14px 16px; border-bottom:1px solid var(--line); display:grid; gap:10px; }
+      tbody tr:last-child { border-bottom:none; }
+      td { padding:0; border:none; display:flex; justify-content:space-between; align-items:center; gap:12px; }
+      td[data-label]::before { content:attr(data-label); font-size:12px; font-weight:700; color:var(--muted); flex:none; }
+      td.cell-name { display:block; }
+      td.cell-go .btn { width:100%; }
+      .votes { justify-content:flex-end; }
+    }
   </style>
-</head>
-<body>
-<main>
-  <header>
-    <div>
-      <h1>{% if ops %}채용 심사 HR 운영{% else %}대면 면접 후보{% endif %}</h1>
-      <div class="sub">담당자: {{ owner }} · 대면 면접 후보 {{ counts.finalists }}명{% if ops %} / 전체 {{ counts.all }}건{% endif %}</div>
-    </div>
-  </header>
+{% endblock %}
+{% block content %}
+  <div class="head">
+    <h1>{% if ops %}채용 심사 HR 운영{% else %}대면 면접 후보{% endif %}</h1>
+    <div class="sub">담당자: {{ owner }} · 대면 면접 후보 {{ counts.finalists }}명{% if ops %} / 전체 {{ counts.all }}건{% endif %}{% if not ops %} · 면접 전에 브리핑을 열어 질문과 확인 조건을 확인하세요{% endif %}</div>
+  </div>
 
   {% if ops %}
   <nav class="tabs" aria-label="HR 운영 필터">
@@ -47,61 +59,81 @@
     <a class="tab {% if scope == 'pending' %}active{% endif %}" href="/ops?scope=pending">평가 미완료 ({{ counts.pending }})</a>
     <a class="tab {% if scope == 'rejected' %}active{% endif %}" href="/ops?scope=rejected">서류 탈락 ({{ counts.rejected }})</a>
   </nav>
+  {% else %}
+  {% set n_pass = runs | selectattr("final_decision", "equalto", "합격") | list | length %}
+  {% set n_cond = runs | selectattr("final_decision", "equalto", "조건부합격") | list | length %}
+  {% set n_high = runs | selectattr("high_note_count", "gt", 0) | list | length %}
+  <section class="stats" aria-label="면접 후보 요약">
+    <div class="card stat"><div class="stat-label">{{ icon("users", 16) }} 대면 면접 후보</div><div class="stat-value">{{ counts.finalists }}<small>명</small></div></div>
+    <div class="card stat stat-pass"><div class="stat-label">{{ icon("check", 16) }} 면접 진행 권고</div><div class="stat-value">{{ n_pass }}<small>명</small></div></div>
+    <div class="card stat stat-cond"><div class="stat-label">{{ icon("clipboard", 16) }} 조건 확인 후 진행</div><div class="stat-value">{{ n_cond }}<small>명</small></div></div>
+    <div class="card stat stat-warn"><div class="stat-label">{{ icon("alert", 16) }} 필수 확인 있는 후보</div><div class="stat-value">{{ n_high }}<small>명</small></div></div>
+  </section>
   {% endif %}
 
-  <section class="panel">
+  <section class="card panel">
     {% if runs %}
+    <div class="panel-head"><h2>{% if ops %}심사 목록{% else %}면접 후보 목록{% endif %}</h2><span class="sub">{{ runs | length }}건</span></div>
     <table>
       <thead>
         <tr>
           <th>지원자</th>
-          <th>직무 · 경력</th>
           <th>서류 심사 의견</th>
           <th>다수결 요약</th>
           <th>면접 특이사항</th>
-          <th>상태 · 심사 ID</th>
+          {% if ops %}<th>상태 · 심사 ID</th>{% endif %}
           <th>브리핑</th>
         </tr>
       </thead>
       <tbody>
       {% for r in runs %}
         <tr>
-          <td><strong>{{ r.applicant_name }}</strong></td>
-          <td>{{ r.target_role }}{% if r.years_of_exp is not none %} · {{ r.years_of_exp }}년{% endif %}</td>
-          <td>
+          <td class="cell-name">
+            <div class="name">{{ r.applicant_name }}</div>
+            <div class="role">{{ r.target_role }}{% if r.years_of_exp is not none %} · {{ r.years_of_exp }}년{% endif %}</div>
+          </td>
+          <td data-label="서류 심사 의견">
             {% if r.final_decision == "합격" %}
-              <span class="badge badge-pass">{{ r.opinion_label }}</span>
+              <span class="badge badge-pass">{{ icon("check", 14) }} {{ r.opinion_label }}</span>
             {% elif r.final_decision == "조건부합격" %}
-              <span class="badge badge-cond">{{ r.opinion_label }}</span>
+              <span class="badge badge-cond">{{ icon("clipboard", 14) }} {{ r.opinion_label }}</span>
             {% elif r.final_decision == "불합격" %}
               <span class="badge badge-rej">{{ r.opinion_label }}</span>
             {% else %}
               <span class="badge badge-neutral">{{ r.opinion_label }} · {{ r.status }}</span>
             {% endif %}
           </td>
-          <td>{{ r.vote_text }}</td>
-          <td>
+          <td data-label="다수결 요약">
+            <span class="votes">{% for v in r.vote_text.split(" / ") %}<span class="vote">{{ v }}</span>{% endfor %}</span>
+          </td>
+          <td data-label="면접 특이사항">
             {% if r.high_note_count > 0 %}
-              <span class="badge badge-warn">필수 확인 {{ r.high_note_count }}건</span>
+              <span class="badge badge-warn">{{ icon("alert", 14) }} 필수 확인 {{ r.high_note_count }}건</span>
             {% elif r.special_notes %}
               <span class="badge badge-neutral">메모 {{ r.special_notes | length }}건</span>
             {% else %}
               <span class="badge badge-neutral">없음</span>
             {% endif %}
           </td>
-          <td>
-            <div>{{ r.status }} · {{ r.current_stage }}</div>
-            <div class="mono">{{ r.thread_id }}</div>
+          {% if ops %}
+          <td data-label="상태 · 심사 ID">
+            <div>
+              <div>{{ r.status }} · {{ r.current_stage }}</div>
+              <div class="mono">{{ r.thread_id }}</div>
+            </div>
           </td>
-          <td><a class="btn" href="{% if ops %}/ops/view/{{ r.thread_id }}{% else %}/view/{{ r.thread_id }}{% endif %}">{% if ops %}심사 기록 열기{% else %}면접 브리핑 열기{% endif %} →</a></td>
+          {% endif %}
+          <td class="cell-go go"><a class="btn {% if ops %}btn-ghost{% endif %}" href="{% if ops %}/ops/view/{{ r.thread_id }}{% else %}/view/{{ r.thread_id }}{% endif %}">{% if ops %}심사 기록 열기{% else %}면접 브리핑 열기{% endif %} {{ icon("arrow-right", 16) }}</a></td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
     {% else %}
-      <p class="empty">{% if ops %}심사 기록이 없음{% else %}대면 면접 후보가 없음{% endif %}</p>
+    <div class="empty">
+      <div class="ic-wrap">{{ icon("inbox", 22) }}</div>
+      <strong>{% if ops %}심사 기록이 없음{% else %}대면 면접 후보가 없음{% endif %}</strong>
+      {% if ops %}이 분류에 해당하는 심사가 아직 없습니다.{% else %}면접 대상으로 확정된 지원자가 생기면 이곳에 표시됩니다.{% endif %}
+    </div>
     {% endif %}
   </section>
-</main>
-</body>
-</html>
+{% endblock %}

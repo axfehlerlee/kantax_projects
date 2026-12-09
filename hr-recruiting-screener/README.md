@@ -200,3 +200,12 @@ PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.verify_cl
 - **Drive 읽기 범위**: 서비스 계정은 공유받은 폴더만 볼 수 있고 읽기 전용입니다. 요청의 `resume_file`로 지정 폴더 밖 파일을 읽을 수 없으며, 키 파일과 폴더 ID는 환경 변수로만 받고 저장소에 두지 않습니다.
 - **면접관 노출 경계**: 면접관 화면(`/`, `/view`)과 Notion 카드는 대면 면접 후보만 다룹니다. 단, 면접관과 HR은 같은 API 키로 로그인하므로 `/ops` 분리는 주소 수준이며 키별 역할 권한은 아직 없습니다.
 - **Notion 속성**: 본문 상단은 서류 심사 결과 → 만나는 이유·원문 근거 → 사람이 확인할 조건 → 면접 질문 3개 순이며, 속성은 `서류 심사 의견`(표시 문구)·`면접 대상`을 씁니다. 실제 Notion 데이터베이스의 열 이름과 값 옵션을 같은 이름으로 맞춰야 합니다.
+
+---
+
+## 7. Credits
+면접관 화면(`/`, `/view`)과 HR 운영 화면(`/ops`)의 디자인에 쓴 외부 자원입니다.
+
+- **글꼴**: [Pretendard](https://github.com/orioncactus/pretendard) — SIL Open Font License 1.1. jsDelivr CDN의 가변 서브셋 CSS로 불러옵니다.
+- **아이콘**: [Lucide](https://github.com/lucide-icons/lucide) — ISC License. 필요한 아이콘만 `templates/_icons.html`에 인라인 SVG로 넣었습니다(npm 빌드 없음).
+- **디자인 참고**: Framer 컴포넌트(Switching Tabs Card, Floating Pill Nav)와 AI 디자인 레퍼런스(Cat care 대시보드)는 레이아웃·인터랙션 영감으로만 참고했으며, 코드나 에셋을 가져오지 않았습니다.
