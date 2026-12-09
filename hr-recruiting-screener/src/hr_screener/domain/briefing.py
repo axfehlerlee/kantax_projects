@@ -1,0 +1,96 @@
+from typing import Any
+
+# 서류 심사 의견 표시어: 내부 판정값을 채용 결정으로 읽히지 않는 문구로 변환 (저장값은 그대로 유지)
+SCREENING_OPINION_LABELS = {
+    "합격": "면접 진행 권고",
+    "조건부합격": "조건 확인 후 면접 진행",
+    "불합격": "대면 면접 대상 아님",
+}
+MAX_REASON_FACTS = 3
+
+
+# 대면 면접 후보 여부: 카드의 interview_eligible만 기준 (없거나 True가 아니면 후보 아님)
+def is_interview_candidate(card: dict[str, Any] | None) -> bool:
+    return bool(card) and card.get("interview_eligible") is True
+
+
+# 서류 심사 의견 문구: 판정값이 없으면 평가 미완료로 표시
+def screening_opinion_label(final_decision: str | None) -> str:
+    if final_decision is None:
+        return "평가 미완료"
+    return SCREENING_OPINION_LABELS.get(final_decision, "확인 필요")
+
+
+# 만나는 이유: 원문 인용이 확인된 사실만 최대 3건 (인용문·문서·쪽 포함)
+def meeting_reasons(card: dict[str, Any]) -> list[dict[str, Any]]:
+    reasons: list[dict[str, Any]] = []
+    for fact in card.get("facts") or []:
+        if fact.get("verified") is False:
+            continue
+        evidence = fact.get("evidence") or []
+        if evidence:
+            quote = evidence[0].get("quote") or ""
+            document, page = evidence[0].get("document_id"), evidence[0].get("page")
+        else:
+            source = fact.get("source") or {}
+            quote = fact.get("quote") or ""
+            document, page = source.get("document"), source.get("page")
+        if not quote.strip() or not document:
+            continue
+        reasons.append(
+            {
+                "statement": fact["statement"],
+                "quote": quote.strip(),
+                "source_text": f"{document} {page}쪽" if page else str(document),
+            }
+        )
+        if len(reasons) == MAX_REASON_FACTS:
+            break
+    return reasons
+
+
+# 사람이 확인할 조건: 평가자 조건(중복 제거)과 필수 확인·주의 특이사항을 한 목록으로 정리
+# 평가 이견 메모는 조건부 의견만으로 이뤄져 조건 목록과 겹치면 제외 (반대 의견이 있으면 유지)
+def open_checks(card: dict[str, Any]) -> list[dict[str, str]]:
+    checks: list[dict[str, str]] = []
+    proposers: dict[str, list[str]] = {}
+    for review_key, label in (("tech_review", "실무"), ("hr_review", "HR")):
+        for o in (card.get(review_key) or {}).get("opinions", []):
+            if o.get("status") != "ok":
+                continue
+            for raw in o.get("conditions") or []:
+                text = str(raw).strip()
+                if text:
+                    who = f"{label}/{o['participant']}"
+                    names = proposers.setdefault(text, [])
+                    if who not in names:
+                        names.append(who)
+    for text, names in proposers.items():
+        checks.append(
+            {
+                "kind": "condition",
+                "severity": "high",
+                "title": text,
+                "detail": "평가자 조건 · " + ", ".join(names),
+            }
+        )
+    opinions = [
+        o
+        for key in ("tech_review", "hr_review")
+        for o in (card.get(key) or {}).get("opinions", [])
+        if o.get("status") == "ok"
+    ]
+    has_reject = any(o.get("stance") == "reject" for o in opinions)
+    for note in card.get("special_notes") or []:
+        if note.get("category") == "disagreement" and proposers and not has_reject:
+            continue
+        if note.get("severity") in ("high", "medium"):
+            checks.append(
+                {
+                    "kind": "note",
+                    "severity": note["severity"],
+                    "title": note["title"],
+                    "detail": note["detail"],
+                }
+            )
+    return checks

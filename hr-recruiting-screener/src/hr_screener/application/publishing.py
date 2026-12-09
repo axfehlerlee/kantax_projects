@@ -3,6 +3,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 from hr_screener.application.ports import NotionClient, RunStore, ScreeningTracer
+from hr_screener.domain.briefing import (
+    is_interview_candidate,
+    meeting_reasons,
+    open_checks,
+    screening_opinion_label,
+)
 
 CARD_VERSION = 1
 PENDING_GRACE_SECONDS = 60
@@ -29,10 +35,10 @@ def build_notion_payload(
     special_notes = card.get("special_notes") or []
     votes = card.get("vote_summary") or {}
     blocks: list[dict[str, str]] = [
-        {"type": "heading_2", "text": "최종 판정"},
+        {"type": "heading_2", "text": "서류 심사 결과 (채용 결정 아님)"},
         {
             "type": "paragraph",
-            "text": f"{decision['final_decision']} — {decision['decision_reason']}",
+            "text": screening_opinion_label(decision["final_decision"]),
         },
     ]
     if votes:
@@ -47,6 +53,40 @@ def build_notion_payload(
                 ),
             }
         )
+    blocks.append({"type": "heading_2", "text": "만나는 이유 · 원문 근거"})
+    reasons = meeting_reasons(card)
+    if reasons:
+        for r in reasons:
+            blocks.append(
+                {
+                    "type": "bulleted_list_item",
+                    "text": f"{r['statement']} — 원문 \"{r['quote']}\" ({r['source_text']})",
+                }
+            )
+    else:
+        blocks.append(
+            {
+                "type": "paragraph",
+                "text": "원문 근거로 확인된 사실 없음 — 이력서 원문을 직접 확인",
+            }
+        )
+    blocks.append({"type": "heading_2", "text": "사람이 확인할 조건"})
+    checks = open_checks(card)
+    if checks:
+        for c in checks:
+            tag = "필수 확인" if c["severity"] == "high" else "주의"
+            blocks.append(
+                {
+                    "type": "bulleted_list_item",
+                    "text": f"[{tag}] {c['title']} — {c['detail']}",
+                }
+            )
+    else:
+        blocks.append({"type": "paragraph", "text": "남은 확인 조건 없음"})
+    blocks.append({"type": "heading_2", "text": "면접 질문 3개"})
+    blocks += [
+        {"type": "numbered_list_item", "text": q} for q in card["interview_questions"]
+    ]
     blocks.append({"type": "heading_2", "text": "특이사항 · 면접관 브리핑"})
     if special_notes:
         for note in special_notes:
@@ -94,11 +134,8 @@ def build_notion_payload(
             {"type": "bulleted_list_item", "text": f"잔여 이견: {r}"}
             for r in rec["residual_disagreements"]
         ],
-        {"type": "heading_2", "text": "면접 질문"},
-        *[
-            {"type": "numbered_list_item", "text": q}
-            for q in card["interview_questions"]
-        ],
+        {"type": "heading_2", "text": "심사 기록(내부)"},
+        {"type": "paragraph", "text": decision["decision_reason"]},
     ]
     return {
         "key": publish_key(thread_id, card_version),
@@ -107,7 +144,7 @@ def build_notion_payload(
             "카드 버전": card_version,
             "지원자": applicant["name"],
             "직무": applicant["target_role"],
-            "최종 판정": decision["final_decision"],
+            "서류 심사 의견": screening_opinion_label(decision["final_decision"]),
             "면접 대상": bool(card.get("interview_eligible", False)),
             "합의 여부": rec["is_consensus"],
             "조정 횟수": rec["attempts"],
@@ -132,7 +169,7 @@ def _age_seconds(row: dict[str, Any]) -> float:
 
 
 # 카드 발행: 발행 식별자로 중복을 막고, 응답 유실 시 기존 페이지를 조회해 대조
-# 반환 status: published·in_progress·needs_check
+# 반환 status: published·in_progress·needs_check·not_eligible
 def publish_card(
     card: dict[str, Any],
     thread_id: str,
@@ -141,6 +178,9 @@ def publish_card(
     card_version: int = CARD_VERSION,
     tracer: ScreeningTracer | None = None,
 ) -> dict[str, Any]:
+    # 발행 조건: 대면 면접 후보만 발행 (불합격·판정 누락은 내부 저장만 유지)
+    if not is_interview_candidate(card):
+        return _result("not_eligible")
     key = publish_key(thread_id, card_version)
     tool_cm = (
         tracer.observe_tool(
