@@ -546,6 +546,7 @@ dependencies = [
     { name = "langgraph-checkpoint-postgres" },
     { name = "mcp" },
     { name = "psycopg", extra = ["binary", "pool"] },
+    { name = "pyjwt", extra = ["crypto"] },
     { name = "pypdf" },
     { name = "python-multipart" },
 ]
@@ -567,6 +568,7 @@ requires-dist = [
     { name = "langgraph-checkpoint-postgres", specifier = ">=3.2.1" },
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.10" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.8" },
     { name = "pypdf", specifier = ">=7.3.1" },
     { name = "python-multipart", specifier = ">=0.0.34" },
 ]

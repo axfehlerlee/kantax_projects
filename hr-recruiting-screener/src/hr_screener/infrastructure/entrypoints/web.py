@@ -27,6 +27,7 @@ from hr_screener.infrastructure.clients.langfuse_tracer import (
 )
 from hr_screener.infrastructure.config import get_database_url, load_json
 from hr_screener.infrastructure.files.local_source import LocalDocumentSource
+from hr_screener.infrastructure.files.source_factory import create_document_source
 from hr_screener.infrastructure.files.pdf_reader import extract_pages
 from hr_screener.infrastructure.graph.workflow import build_graph
 from hr_screener.infrastructure.persistence.async_checkpointer import (
@@ -319,7 +320,7 @@ def build_web_app(
     rubrics = load_json(fixtures_dir / "role_rubrics.json")
     store = MemoryRunStore()
     saver = InMemorySaver()
-    doc_source = LocalDocumentSource(fixtures_dir)
+    doc_source = create_document_source(fixtures_dir)
     app_loader = _make_application_loader(fixtures_dir)
 
     prompt_store: PromptStore | None = None
@@ -381,7 +382,7 @@ def build_async_web_app(
     resolved_db_url = database_url if database_url is not None else get_database_url()
     bands = load_json(fixtures_dir / "salary_bands.json")
     rubrics = load_json(fixtures_dir / "role_rubrics.json")
-    doc_source = LocalDocumentSource(fixtures_dir)
+    doc_source = create_document_source(fixtures_dir)
     app_loader = _make_application_loader(fixtures_dir)
 
     prompt_store: PromptStore | None = None

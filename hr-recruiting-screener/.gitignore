@@ -24,3 +24,4 @@ htmlcov/
 /HR-Recruiting-Screener-Blueprint.md
 /.agents/
 /.vscode/
+!/tests/test_drive_source.py
