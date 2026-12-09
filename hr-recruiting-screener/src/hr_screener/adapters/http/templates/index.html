@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>칸트물류 채용 심사 · 대면 면접 대상 목록</title>
+  <title>칸트물류 채용 심사 · {% if ops %}HR 운영{% else %}대면 면접 후보{% endif %}</title>
   <style>
     :root { --bg:#f6f7f9; --card:#fff; --ink:#151922; --muted:#5c6473; --line:#e3e7ee; --accent:#1f5eff; --pass:#0e7a4d; --cond:#b45309; --rej:#b91c1c; }
     * { box-sizing: border-box; }
@@ -35,16 +35,19 @@
 <main>
   <header>
     <div>
-      <h1>칸트물류 채용 심사 보드</h1>
-      <div class="sub">담당자: {{ owner }} · 최종 대면 면접 대상 {{ counts.finalists }}명 / 전체 {{ counts.all }}건</div>
+      <h1>{% if ops %}채용 심사 HR 운영{% else %}대면 면접 후보{% endif %}</h1>
+      <div class="sub">담당자: {{ owner }} · 대면 면접 후보 {{ counts.finalists }}명{% if ops %} / 전체 {{ counts.all }}건{% endif %}</div>
     </div>
   </header>
 
-  <nav class="tabs" aria-label="지원자 필터">
-    <a class="tab {% if scope == 'finalists' %}active{% endif %}" href="/?scope=finalists">최종 대면 면접 대상 ({{ counts.finalists }})</a>
-    <a class="tab {% if scope == 'all' %}active{% endif %}" href="/?scope=all">전체 ({{ counts.all }})</a>
-    <a class="tab {% if scope == 'rejected' %}active{% endif %}" href="/?scope=rejected">서류 탈락 ({{ counts.rejected }})</a>
+  {% if ops %}
+  <nav class="tabs" aria-label="HR 운영 필터">
+    <a class="tab {% if scope == 'all' %}active{% endif %}" href="/ops?scope=all">전체 ({{ counts.all }})</a>
+    <a class="tab {% if scope == 'finalists' %}active{% endif %}" href="/ops?scope=finalists">대면 면접 후보 ({{ counts.finalists }})</a>
+    <a class="tab {% if scope == 'pending' %}active{% endif %}" href="/ops?scope=pending">평가 미완료 ({{ counts.pending }})</a>
+    <a class="tab {% if scope == 'rejected' %}active{% endif %}" href="/ops?scope=rejected">서류 탈락 ({{ counts.rejected }})</a>
   </nav>
+  {% endif %}
 
   <section class="panel">
     {% if runs %}
@@ -53,7 +56,7 @@
         <tr>
           <th>지원자</th>
           <th>직무 · 경력</th>
-          <th>최종 판정</th>
+          <th>서류 심사 의견</th>
           <th>다수결 요약</th>
           <th>면접 특이사항</th>
           <th>상태 · 심사 ID</th>
@@ -67,13 +70,13 @@
           <td>{{ r.target_role }}{% if r.years_of_exp is not none %} · {{ r.years_of_exp }}년{% endif %}</td>
           <td>
             {% if r.final_decision == "합격" %}
-              <span class="badge badge-pass">합격</span>
+              <span class="badge badge-pass">{{ r.opinion_label }}</span>
             {% elif r.final_decision == "조건부합격" %}
-              <span class="badge badge-cond">조건부합격</span>
+              <span class="badge badge-cond">{{ r.opinion_label }}</span>
             {% elif r.final_decision == "불합격" %}
-              <span class="badge badge-rej">불합격</span>
+              <span class="badge badge-rej">{{ r.opinion_label }}</span>
             {% else %}
-              <span class="badge badge-neutral">{{ r.status }}</span>
+              <span class="badge badge-neutral">{{ r.opinion_label }} · {{ r.status }}</span>
             {% endif %}
           </td>
           <td>{{ r.vote_text }}</td>
@@ -90,13 +93,13 @@
             <div>{{ r.status }} · {{ r.current_stage }}</div>
             <div class="mono">{{ r.thread_id }}</div>
           </td>
-          <td><a class="btn" href="/view/{{ r.thread_id }}">면접 브리핑 열기 →</a></td>
+          <td><a class="btn" href="{% if ops %}/ops/view/{{ r.thread_id }}{% else %}/view/{{ r.thread_id }}{% endif %}">{% if ops %}심사 기록 열기{% else %}면접 브리핑 열기{% endif %} →</a></td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
     {% else %}
-      <p class="empty">심사 기록이 없음</p>
+      <p class="empty">{% if ops %}심사 기록이 없음{% else %}대면 면접 후보가 없음{% endif %}</p>
     {% endif %}
   </section>
 </main>
