@@ -1,14 +1,5 @@
 from typing import Any
 
-from hr_screener.domain.briefing import (
-    is_interview_candidate,
-    meeting_reasons,
-    open_checks,
-    screening_opinion_label,
-    unconfirmed_facts,
-)
-from hr_screener.domain.review import INCOMPLETE_DECISION
-
 SEVERITY_LABELS = {"high": "필수 확인", "medium": "주의", "info": "참고"}
 CATEGORY_LABELS = {
     "salary": "처우",
@@ -63,7 +54,6 @@ def summarize_run_row(row: dict[str, Any]) -> dict[str, Any]:
             "status": row["status"],
             "current_stage": row.get("current_stage") or "-",
             "final_decision": None,
-            "opinion_label": screening_opinion_label(None),
             "interview_eligible": False,
             "vote_text": "-",
             "special_notes": [],
@@ -72,7 +62,9 @@ def summarize_run_row(row: dict[str, Any]) -> dict[str, Any]:
 
     applicant = card.get("applicant") or {}
     decision = (card.get("decision") or {}).get("final_decision")
-    eligible = is_interview_candidate(card)
+    eligible = card.get("interview_eligible")
+    if eligible is None:
+        eligible = decision in ("합격", "조건부합격")
     notes = card.get("special_notes") or []
     return {
         "thread_id": row["thread_id"],
@@ -82,8 +74,7 @@ def summarize_run_row(row: dict[str, Any]) -> dict[str, Any]:
         "status": row["status"],
         "current_stage": row.get("current_stage") or "-",
         "final_decision": decision,
-        "opinion_label": screening_opinion_label(decision),
-        "interview_eligible": eligible,
+        "interview_eligible": bool(eligible),
         "vote_text": _vote_text(card.get("vote_summary")),
         "special_notes": notes,
         "high_note_count": sum(1 for n in notes if n.get("severity") == "high"),
@@ -97,9 +88,7 @@ def filter_runs_by_scope(
     summaries = [summarize_run_row(r) for r in rows]
     finalists = [s for s in summaries if s["interview_eligible"]]
     rejected = [s for s in summaries if s["final_decision"] == "불합격"]
-    pending = [
-        s for s in summaries if s["final_decision"] in (None, INCOMPLETE_DECISION)
-    ]
+    pending = [s for s in summaries if s["final_decision"] is None]
     counts = {
         "all": len(summaries),
         "finalists": len(finalists),
@@ -110,8 +99,6 @@ def filter_runs_by_scope(
         return finalists, counts
     if scope == "rejected":
         return rejected, counts
-    if scope == "pending":
-        return pending, counts
     return summaries, counts
 
 
@@ -157,7 +144,7 @@ def build_briefing_view(row: dict[str, Any]) -> dict[str, Any] | None:
             "토론 쟁점 · 특이사항 확인",
             notes[0]["title"] if notes else "협업·조직 적합도 확인",
         ),
-        ("서류 심사 후속", f"{screening_opinion_label(card['decision']['final_decision'])} 기준 확인"),
+        ("최종 판정 후속", f"{card['decision']['final_decision']} 기준 확인"),
     ]
     questions = [
         {
@@ -178,21 +165,16 @@ def build_briefing_view(row: dict[str, Any]) -> dict[str, Any] | None:
             "cap_text": _format_krw(cap),
             "salary_status": salary_check["status"],
             "salary_diff_text": diff_text,
-            "opinion_label": screening_opinion_label(
-                card["decision"]["final_decision"]
-            ),
+            "final_decision": card["decision"]["final_decision"],
             "decision_reason": card["decision"]["decision_reason"],
-            "interview_eligible": is_interview_candidate(card),
+            "interview_eligible": card.get(
+                "interview_eligible",
+                card["decision"]["final_decision"] in ("합격", "조건부합격"),
+            ),
             "vote_text": _vote_text(card.get("vote_summary")),
             "score_summary": card.get("score_summary") or {},
             "high_notes": [n for n in notes if n.get("severity") == "high"],
         },
-        "meeting_reasons": meeting_reasons(card),
-        "unconfirmed_facts": unconfirmed_facts(card),
-        "open_checks": [
-            {**c, "severity_label": SEVERITY_LABELS[c["severity"]]}
-            for c in open_checks(card)
-        ],
         "special_notes": notes,
         "question_guides": questions,
         "facts": facts,

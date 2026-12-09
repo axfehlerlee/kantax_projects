@@ -27,7 +27,6 @@ from hr_screener.application.ports import (
     ScreeningTracer,
 )
 from hr_screener.application.screening import arun_screening, publish_run, run_screening
-from hr_screener.domain.briefing import is_interview_candidate
 from hr_screener.domain.errors import DocumentFetchError, DocumentReadError
 from hr_screener.domain.evidence import content_hash
 from hr_screener.domain.state import validate_thread_id
@@ -254,38 +253,13 @@ def create_app(
 
     # ---------- 화면 ----------
 
-    # 면접관 보드: 대면 면접 후보군만 노출 (평가 미완료·서류 탈락은 HR 운영 화면에서만 확인)
     @app.get("/", response_class=HTMLResponse)
-    def index(request: Request):
+    def index(request: Request, scope: str = "all"):
         try:
             owner = current_owner(request)
         except HTTPException:
             return TEMPLATES.TemplateResponse(request, "login.html", {"error": None})
-        runs, counts = filter_runs_by_scope(
-            active_store().list_runs(owner), "finalists"
-        )
-        return TEMPLATES.TemplateResponse(
-            request,
-            "index.html",
-            {
-                "owner": owner,
-                "runs": runs,
-                "counts": counts,
-                "scope": "finalists",
-                "ops": False,
-            },
-        )
-
-    # HR 운영 화면: 전체·평가 미완료·서류 탈락·면접 후보 분류 확인
-    @app.get("/ops", response_class=HTMLResponse)
-    def ops_index(request: Request, scope: str = "all"):
-        try:
-            owner = current_owner(request)
-        except HTTPException:
-            return TEMPLATES.TemplateResponse(request, "login.html", {"error": None})
-        valid_scope = (
-            scope if scope in ("all", "pending", "rejected", "finalists") else "all"
-        )
+        valid_scope = scope if scope in ("all", "finalists", "rejected") else "all"
         runs, counts = filter_runs_by_scope(
             active_store().list_runs(owner), valid_scope
         )
@@ -297,7 +271,6 @@ def create_app(
                 "runs": runs,
                 "counts": counts,
                 "scope": valid_scope,
-                "ops": True,
             },
         )
 
@@ -317,42 +290,16 @@ def create_app(
             status_code=401,
         )
 
-    # 면접관 브리핑: 대면 면접 후보만 열람 (그 외는 카드 내용 없이 안내만 제공)
     @app.get("/view/{thread_id}", response_class=HTMLResponse)
     def view(request: Request, thread_id: str, owner: str = Depends(current_owner)):
         row = owned_row(parse_id(thread_id), owner)
-        if not is_interview_candidate(row.get("dossier")):
-            return TEMPLATES.TemplateResponse(
-                request,
-                "dossier.html",
-                {"row": row, "briefing": None, "ops": False, "restricted": True},
-                status_code=403,
-            )
         return TEMPLATES.TemplateResponse(
             request,
             "dossier.html",
             {
                 "row": row,
+                "card": row["dossier"],
                 "briefing": build_briefing_view(row),
-                "ops": False,
-                "restricted": False,
-            },
-        )
-
-    # HR 운영용 상세: 후보 여부와 무관하게 심사 기록 확인
-    @app.get("/ops/view/{thread_id}", response_class=HTMLResponse)
-    def ops_view(
-        request: Request, thread_id: str, owner: str = Depends(current_owner)
-    ):
-        row = owned_row(parse_id(thread_id), owner)
-        return TEMPLATES.TemplateResponse(
-            request,
-            "dossier.html",
-            {
-                "row": row,
-                "briefing": build_briefing_view(row),
-                "ops": True,
-                "restricted": False,
             },
         )
 
