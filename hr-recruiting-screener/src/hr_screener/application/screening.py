@@ -106,7 +106,70 @@ def run_screening(
             trace.set_output(_trace_output_summary(card))
             _record_screening_scores(trace, card)
 
-    store.save(thread_id, "completed", "compose_card", dossier=card)
+    store.save(thread_id, "completed", stage or "compose_card", dossier=card)
+    return card
+
+
+# 비동기 심사 실행·재개: AsyncPostgresSaver·FastAPI 비동기 서빙용 astream 파이프라인
+async def arun_screening(
+    graph: Any,
+    candidate: dict[str, Any],
+    thread_id: str,
+    store: RunStore,
+    tracer: ScreeningTracer | None = None,
+    owner: str | None = None,
+) -> dict[str, Any]:
+    thread_id = validate_thread_id(thread_id)
+    config: dict[str, Any] = {"configurable": {"thread_id": thread_id}}
+
+    existing = store.load(thread_id)
+    if existing and existing["status"] == "completed":
+        return existing["dossier"]
+
+    snapshot = await graph.aget_state(config)
+    if snapshot.values and not snapshot.next:
+        card = snapshot.values["card"]
+        store.save(thread_id, "completed", "compose_card", dossier=card)
+        return card
+
+    start_input = None if snapshot.next else make_initial_state(candidate)
+    stage = snapshot.next[0] if snapshot.next else None
+    store.save(thread_id, "running", stage, target_role=candidate["target_role"])
+
+    trace_cm = (
+        tracer.trace_screening(thread_id, candidate, owner=owner)
+        if tracer is not None
+        else nullcontext(None)
+    )
+    with trace_cm as trace:
+        if trace is not None:
+            callbacks = trace.callbacks()
+            if callbacks:
+                config["callbacks"] = callbacks
+        try:
+            async for chunk in graph.astream(
+                start_input, config, stream_mode="updates"
+            ):
+                for node in chunk:
+                    stage = node
+                    store.save(thread_id, "running", stage)
+        except Exception as exc:
+            pending = (await graph.aget_state(config)).next
+            failed_stage = pending[0] if pending else stage
+            store.save(
+                thread_id,
+                "failed",
+                failed_stage,
+                last_error=f"{type(exc).__name__}: {exc}",
+            )
+            raise
+
+        card = (await graph.aget_state(config)).values["card"]
+        if trace is not None:
+            trace.set_output(_trace_output_summary(card))
+            _record_screening_scores(trace, card)
+
+    store.save(thread_id, "completed", stage or "compose_card", dossier=card)
     return card
 
 

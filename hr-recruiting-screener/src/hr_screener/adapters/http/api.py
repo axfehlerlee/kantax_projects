@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import json
@@ -25,7 +26,7 @@ from hr_screener.application.ports import (
     RunStore,
     ScreeningTracer,
 )
-from hr_screener.application.screening import publish_run, run_screening
+from hr_screener.application.screening import arun_screening, publish_run, run_screening
 from hr_screener.domain.errors import DocumentFetchError, DocumentReadError
 from hr_screener.domain.evidence import content_hash
 from hr_screener.domain.state import validate_thread_id
@@ -53,9 +54,9 @@ def compute_input_hash(application: dict[str, Any], resume_bytes: bytes) -> str:
     ).hexdigest()
 
 
-# 앱 생성: 저장소·그래프 생성기·문서 수집기·PDF 추출기·Notion 클라이언트를 주입받아 FastAPI 앱 구성
+# 앱 생성: 저장소·그래프 생성기·문서 수집기·PDF 추출기·lifespan·비동기 모드를 주입받아 FastAPI 앱 구성
 def create_app(
-    store: RunStore,
+    store: RunStore | None,
     graph_factory: Callable[[dict[str, Any]], Any],
     document_source: DocumentSource,
     pdf_extractor: PdfExtractor | None = None,
@@ -64,14 +65,22 @@ def create_app(
     application_loader: Callable[[str], dict[str, Any]] | None = None,
     timeout_seconds: float = 120.0,
     tracer: ScreeningTracer | None = None,
+    lifespan: Any = None,
+    use_async: bool = False,
 ) -> FastAPI:
-    app = FastAPI(title="HR Screener", docs_url=None, redoc_url=None)
+    app = FastAPI(title="HR Screener", docs_url=None, redoc_url=None, lifespan=lifespan)
     keys = (
         api_keys
         if api_keys is not None
         else parse_api_keys(os.environ.get(API_KEYS_ENV))
     )
     executor = ThreadPoolExecutor(max_workers=4)
+
+    def active_store() -> RunStore:
+        current = store if store is not None else getattr(app.state, "run_store", None)
+        if current is None:
+            raise HTTPException(status_code=503, detail="저장소가 초기화되지 않음")
+        return current
 
     # 호출자 확인: 헤더 또는 쿠키의 키를 상수 시간으로 비교해 소유자 이름 반환 (키가 설정되지 않으면 모두 거부)
     def current_owner(request: Request) -> str:
@@ -93,7 +102,7 @@ def create_app(
 
     # 소유 기록 조회: 없거나 다른 사람 기록이면 같은 404 (존재 여부 비노출)
     def owned_row(thread_id: str, owner: str) -> dict[str, Any]:
-        row = store.load(thread_id)
+        row = active_store().load(thread_id)
         if row is None or row.get("owner") != owner:
             raise HTTPException(status_code=404, detail="심사 기록 없음")
         return row
@@ -109,8 +118,10 @@ def create_app(
             publication=publication,
         ).model_dump()
 
-    @app.post("/v1/candidate/screen")
-    def screen(body: ScreenRequest, owner: str = Depends(current_owner)):
+    def prepare_screen(
+        body: ScreenRequest, owner: str
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        run_store = active_store()
         try:
             application = (application_loader or _no_loader)(body.application_file)
             resume = document_source.fetch(body.resume_file)
@@ -118,7 +129,7 @@ def create_app(
             raise HTTPException(status_code=404, detail="문서를 찾을 수 없음")
         input_hash = compute_input_hash(application, resume["content"])
 
-        created, row = store.claim(
+        created, row = run_store.claim(
             body.thread_id, owner, input_hash, application.get("target_role")
         )
         if not created:
@@ -129,10 +140,10 @@ def create_app(
                     status_code=409, detail="같은 심사 ID에 다른 입력이 지정됨"
                 )
             if row["status"] == "completed":
-                return public_view(row)
+                return public_view(row), None
             if row["status"] == "failed":
                 # 실패 기록 재개: 한 요청만 선점하고 나머지는 진행 중으로 응답
-                if not store.transition(body.thread_id, ["failed"], "pending"):
+                if not run_store.transition(body.thread_id, ["failed"], "pending"):
                     raise HTTPException(status_code=409, detail="이미 진행 중인 심사")
             else:
                 raise HTTPException(status_code=409, detail="이미 진행 중인 심사")
@@ -145,35 +156,77 @@ def create_app(
                 pdf_extractor or _no_pdf_extractor,
             )
         except DocumentReadError:
-            store.save(
+            run_store.save(
                 body.thread_id, "failed", "ingest", last_error="DocumentReadError"
             )
             raise HTTPException(status_code=422, detail="문서를 읽을 수 없음")
+        return None, candidate
 
-        future = executor.submit(
-            run_screening,
-            graph_factory(candidate),
-            candidate,
-            body.thread_id,
-            store,
-            tracer,
-            owner,
+    def timeout_response(thread_id: str) -> JSONResponse:
+        return JSONResponse(
+            status_code=504,
+            content={
+                "detail": "처리 시간 초과, 조회 경로에서 진행 상태 확인",
+                "thread_id": thread_id,
+                "dossier_url": f"/v1/candidate/{thread_id}/dossier",
+            },
         )
-        try:
-            future.result(timeout=timeout_seconds)
-        except FutureTimeout:
-            # 실행은 계속되며 결과는 조회 경로에서 확인
-            return JSONResponse(
-                status_code=504,
-                content={
-                    "detail": "처리 시간 초과, 조회 경로에서 진행 상태 확인",
-                    "thread_id": body.thread_id,
-                    "dossier_url": f"/v1/candidate/{body.thread_id}/dossier",
-                },
+
+    if use_async:
+
+        @app.post("/v1/candidate/screen")
+        async def screen_async(
+            body: ScreenRequest, owner: str = Depends(current_owner)
+        ):
+            cached, candidate = prepare_screen(body, owner)
+            if cached is not None:
+                return cached
+            assert candidate is not None
+            run_store = active_store()
+            try:
+                await asyncio.wait_for(
+                    arun_screening(
+                        graph_factory(candidate),
+                        candidate,
+                        body.thread_id,
+                        run_store,
+                        tracer,
+                        owner,
+                    ),
+                    timeout=timeout_seconds,
+                )
+            except asyncio.TimeoutError:
+                return timeout_response(body.thread_id)
+            except Exception:
+                raise HTTPException(status_code=500, detail="심사 중 오류가 발생함")
+            return public_view(run_store.load(body.thread_id))
+
+    else:
+
+        @app.post("/v1/candidate/screen")
+        def screen(body: ScreenRequest, owner: str = Depends(current_owner)):
+            cached, candidate = prepare_screen(body, owner)
+            if cached is not None:
+                return cached
+            assert candidate is not None
+            run_store = active_store()
+            future = executor.submit(
+                run_screening,
+                graph_factory(candidate),
+                candidate,
+                body.thread_id,
+                run_store,
+                tracer,
+                owner,
             )
-        except Exception:
-            raise HTTPException(status_code=500, detail="심사 중 오류가 발생함")
-        return public_view(store.load(body.thread_id))
+            try:
+                future.result(timeout=timeout_seconds)
+            except FutureTimeout:
+                # 실행은 계속되며 결과는 조회 경로에서 확인
+                return timeout_response(body.thread_id)
+            except Exception:
+                raise HTTPException(status_code=500, detail="심사 중 오류가 발생함")
+            return public_view(run_store.load(body.thread_id))
 
     @app.get("/v1/candidate/{thread_id}/dossier")
     def dossier(thread_id: str, owner: str = Depends(current_owner)):
@@ -188,7 +241,9 @@ def create_app(
         if notion_client is None:
             raise HTTPException(status_code=503, detail="발행 연결이 설정되지 않음")
         try:
-            result = publish_run(thread_id, store, notion_client, tracer=tracer)
+            result = publish_run(
+                thread_id, active_store(), notion_client, tracer=tracer
+            )
         except ValueError:
             raise HTTPException(status_code=409, detail="완료된 심사만 발행할 수 있음")
         status = {"published": 200, "in_progress": 202}.get(result["status"], 502)
@@ -203,7 +258,9 @@ def create_app(
         except HTTPException:
             return TEMPLATES.TemplateResponse(request, "login.html", {"error": None})
         valid_scope = scope if scope in ("all", "finalists", "rejected") else "all"
-        runs, counts = filter_runs_by_scope(store.list_runs(owner), valid_scope)
+        runs, counts = filter_runs_by_scope(
+            active_store().list_runs(owner), valid_scope
+        )
         return TEMPLATES.TemplateResponse(
             request,
             "index.html",
