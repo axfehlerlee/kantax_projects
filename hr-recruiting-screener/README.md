@@ -118,7 +118,7 @@ flowchart TD
 | --- | --- |
 | `POST /v1/candidate/screen` | UUIDv4 `thread_id` 검증, 소유자·입력 해시 선점(`401`/`404`/`409`/`422`/`504`), 동기/비동기(`arun_screening`) 전체 파이프라인 실행 |
 | `GET /v1/candidate/{thread_id}/dossier` | 진행 상태(`202`/`200`), 토론 이력, 판정, 특이사항, 질문 3개, Notion 링크 조회 |
-| `POST /v1/candidate/{thread_id}/publish` | 완료 심사의 멱등 Notion 카드 발행(`thread_id:card_version`, 응답 유실 시 기존 페이지 대조) |
+| `POST /v1/candidate/{thread_id}/publish` | 완료 심사의 멱등 Notion 카드 발행(`thread_id:card_version`, 응답 유실 시 기존 페이지 대조). **대면 면접 후보(`interview_eligible`)만 발행**하며 그 외는 `409`(`not_eligible`)이고 자동 발행도 같은 조건으로 건너뜁니다. 완료되지 않은 심사의 `409`와는 응답 본문의 `status`로 구분합니다 |
 | `GET /?scope=finalists\|all\|rejected` | 최종 대면 면접 대상(`합격`·`조건부합격`)과 서류 탈락(`불합격`)을 분리해 보는 심사 보드 |
 | `GET /view/{thread_id}` | **4단 대면 면접 현장 브리핑 화면**: ① 상단 요약 배너 → ② 지원자 특이사항·배경 노트(`special_notes`) → ③ 근거 연결형 질문 3개 → ④ 접이식 원문·5인 평가 상세 |
 

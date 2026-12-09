@@ -246,7 +246,9 @@ def create_app(
             )
         except ValueError:
             raise HTTPException(status_code=409, detail="완료된 심사만 발행할 수 있음")
-        status = {"published": 200, "in_progress": 202}.get(result["status"], 502)
+        status = {"published": 200, "in_progress": 202, "not_eligible": 409}.get(
+            result["status"], 502
+        )
         return JSONResponse(status_code=status, content=result)
 
     # ---------- 화면 ----------

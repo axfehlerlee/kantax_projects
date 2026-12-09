@@ -12,7 +12,10 @@ htmlcov/
 !.env.example
 .DS_Store
 /mission-*.md
-/tests/
+/tests/*
+!/tests/__init__.py
+!/tests/test_notion.py
+!/tests/test_publish_gate.py
 /HANDOFF.md
 /HR-Recruiting-Screener-Blueprint.md
 /.agents/
