@@ -48,6 +48,11 @@ def _verified_evidence(fact: dict[str, Any]) -> dict[str, Any] | None:
     return evidence[0]
 
 
+# 원문 대조 완료 여부 공개 함수: 화면·Notion·면접 질문이 같은 기준으로 확인 필요 사실을 가림
+def is_source_verified(fact: dict[str, Any]) -> bool:
+    return _verified_evidence(fact) is not None
+
+
 # 만나는 이유: 원문 대조를 마친 사실만 최대 3건 (인용문·문서·쪽 포함)
 def meeting_reasons(card: dict[str, Any]) -> list[dict[str, Any]]:
     reasons: list[dict[str, Any]] = []

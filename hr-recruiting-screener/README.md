@@ -2,7 +2,7 @@
 
 > **4계층 클린 아키텍처 · 복합 멀티 에이전트(LangGraph) · Streamable HTTP MCP · Langfuse 중앙 프롬프트 & 트레이싱 · AsyncPostgresSaver 기반 서류 심사 및 대면 면접관 브리핑 시스템**
 
-지원자의 이력서·포트폴리오에서 원문 페이지 근거가 검증된 사실을 추출하고, 사내 연봉 밴드 MCP를 조회한 뒤, **부서별 반복 채용 체크리스트(SOP)와 1~5점 척도**를 적용한 **실무 3명 · HR 2명의 다수결 찬반 토론**과 **최대 2회 조정**을 거쳐 채용 위원장이 최종 판정과 **대면 면접 질문 3개**를 확정합니다. 통과한 지원자의 **특이사항 · 배경 · 질문 가이드**는 **대면 면접 현장용 브리핑 웹 화면**과 **Notion 심사 카드**에 일관되게 제공됩니다.
+지원자의 이력서·포트폴리오에서 원문 페이지 근거가 검증된 사실을 추출하고, 사내 연봉 밴드 MCP를 조회한 뒤, **부서별 반복 채용 체크리스트(SOP)와 1~5점 척도**를 적용한 **실무 3명 · HR 2명의 다수결 찬반 토론**과 **최대 2회 조정**을 거쳐 서류 심사 위원장이 서류 단계 의견과 **대면 면접 질문 3개**를 확정합니다. 이 시스템은 **채용 여부를 결정하거나 표시하지 않습니다.** 대면 면접 후보로 분류된 지원자의 **만나는 이유·원문 근거 · 사람이 확인할 조건 · 맞춤 질문 3개**는 **대면 면접 현장용 브리핑 웹 화면**과 **Notion 심사 카드**에 같은 순서로 제공됩니다. 평가 미완료·서류 탈락은 면접관에게 보이지 않고 HR 운영 화면에만 남습니다.
 
 ---
 
@@ -38,7 +38,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    Start["POST /v1/candidate/screen · thread_id(UUIDv4)"] --> Sup["main_supervisor · 채용 위원장"]
+    Start["POST /v1/candidate/screen · thread_id(UUIDv4)"] --> Sup["main_supervisor · 서류 심사 위원장"]
     Sup --> FactsReady{"resume_facts 확정 여부"}
     FactsReady -->|"최초 실행"| DocSub["Hierarchical Sub-graph · document_screening"]
     FactsReady -->|"재심의 (팩트 재사용)"| PeerSub["Peer Collaboration · peer_review"]
@@ -71,7 +71,7 @@ flowchart TD
     Cons --> Route{"합의 도달 또는 조정 2회"}
     Route -->|"미도달 (< 2회)"| Rec["reconcile · 조정안 생성 · 횟수+1"]
     Rec --> Sup
-    Route -->|"도달 또는 2회 상한"| Decide["supervisor_decide · 위원장 판정 확정"]
+    Route -->|"도달 또는 2회 상한"| Decide["supervisor_decide · 서류 심사 의견 확정"]
     Decide --> QGen["generate_interview_questions · 질문 3개"]
     QGen --> Card["compose_card · 다수결·점수·특이사항 조립"]
     Card --> Pub["publish_notion · 멱등 Notion 발행"]
@@ -81,10 +81,12 @@ flowchart TD
 ### 부서별 반복 채용 업무(SOP)와 다수결 판정 규칙 (`fixtures/role_rubrics.json`)
 - **실무 평가단 (3명: Codex · Claude Code · Gemini)**: `T1` 핵심 기술 스택 원문 실증 · `T2` 본인 설계 기여도/문제 해결 깊이 · `T3` 연차 대비 역량 정합성 · `T4` 운영·협업·온보딩 리스크 + **실무 기술 점수(1~5)**
 - **HR 평가단 (2명: Codex · Gemini)**: `H1` 처우·연봉 밴드 정합성 · `H2` 근속 안정성/잦은 이직 사유 · `H3` 조직 적합도/협업 태도/고용 조건 · `H4` 문서 신뢰성·보안 경계 + **HR 적합도 점수(1~5)**
-- **위원장 판정 규칙 (Claude Code 1명, 투표 집계 제외)**:
+- **서류 심사 의견 규칙 (Claude Code 1명, 투표 집계 제외)** — 내부 저장값(`합격`·`조건부합격`·`불합격`)은 화면·Notion에서 각각 "면접 진행 권고"·"조건 확인 후 면접 진행"·"대면 면접 대상 아님"으로 표시되며 채용 결정이 아닙니다:
   1. 실무 `reject` ≥ 2명(실무 과반) 또는 전체 `reject` ≥ 3명(전체 과반) → **불합격** *(대면 면접 제외)*
-  2. 유효 의견 전원 조건 없는 `approve` → **합격**
-  3. 그 외 → **조건부합격** *(정규화된 확인 조건 합집합 + 잔여 이견·특이사항 기록)*
+  2. 실무 또는 HR 중 한쪽의 유효 의견이 전혀 없으면(전원 호출 실패) → **평가 미완료** *(면접관 화면·Notion 발행 제외, HR 운영 화면의 "평가 미완료"에서 확인)*
+  3. 유효 의견 전원 조건 없는 `approve` → **합격**
+  4. 그 외 → **조건부합격** *(정규화된 확인 조건 합집합 + 잔여 이견·특이사항 기록)*
+- **면접 질문 3개**: Q1 첫 사실의 원문 검증, Q2 평가에서 나온 확인 조건(없으면 협업 경험), Q3 후보별 후속 질문입니다. Q3는 원문 확인이 안 된 사실(두 번째 사실부터) → 연봉 상한 격차(조건이 이미 다루지 않을 때) → 두 번째 사실의 기술적 판단 순으로 고르고, 근거가 없으면 기본 문구를 씁니다. 입사·채용 여부는 묻지 않습니다.
 
 ---
 
@@ -99,7 +101,7 @@ flowchart TD
 | `hr_opinion` | `hr-screener/backend/hr-opinion` | HR 독립 평가 (`review_hr`) |
 | `peer_debate` | `hr-screener/backend/peer-debate` | 교차 찬반 토론 · 조정안 반영 (`debate_tech` / `debate_hr`) |
 | `reconcile` | `hr-screener/backend/reconcile` | 충돌 사유 요약 · 조정안 생성 (`reconcile`) |
-| `supervisor_decide` | `hr-screener/backend/supervisor-decide` | 채용 위원장 최종 판정 (`supervisor_decide`) |
+| `supervisor_decide` | `hr-screener/backend/supervisor-decide` | 서류 심사 위원장 의견 확정 (`supervisor_decide`) |
 | `interview_questions` | `hr-screener/backend/interview-questions` | 맞춤형 대면 면접 질문 3개 생성 |
 
 `PromptSession`은 심사 시작 시 6종 프롬프트의 `production` 버전을 한 번 고정하여, 재심의(1~2회)나 체크포인트 재개 도중 새 버전이 배포되어도 동일 버전으로 재현 가능성을 보장합니다.
@@ -117,10 +119,12 @@ flowchart TD
 | 엔드포인트 | 역할 |
 | --- | --- |
 | `POST /v1/candidate/screen` | UUIDv4 `thread_id` 검증, 소유자·입력 해시 선점(`401`/`404`/`409`/`422`/`504`), 동기/비동기(`arun_screening`) 전체 파이프라인 실행 |
-| `GET /v1/candidate/{thread_id}/dossier` | 진행 상태(`202`/`200`), 토론 이력, 판정, 특이사항, 질문 3개, Notion 링크 조회 |
+| `GET /v1/candidate/{thread_id}/dossier` | 진행 상태(`202`/`200`), 토론 이력, 서류 심사 의견, 특이사항, 질문 3개, Notion 링크 조회 (불합격·판정 누락도 저장·조회 유지) |
 | `POST /v1/candidate/{thread_id}/publish` | 완료 심사의 멱등 Notion 카드 발행(`thread_id:card_version`, 응답 유실 시 기존 페이지 대조). **대면 면접 후보(`interview_eligible`)만 발행**하며 그 외는 `409`(`not_eligible`)이고 자동 발행도 같은 조건으로 건너뜁니다. 완료되지 않은 심사의 `409`와는 응답 본문의 `status`로 구분합니다 |
-| `GET /?scope=finalists\|all\|rejected` | 최종 대면 면접 대상(`합격`·`조건부합격`)과 서류 탈락(`불합격`)을 분리해 보는 심사 보드 |
-| `GET /view/{thread_id}` | **4단 대면 면접 현장 브리핑 화면**: ① 상단 요약 배너 → ② 지원자 특이사항·배경 노트(`special_notes`) → ③ 근거 연결형 질문 3개 → ④ 접이식 원문·5인 평가 상세 |
+| `GET /` | **면접관 보드**: 대면 면접 후보만 표시 |
+| `GET /ops?scope=all\|finalists\|pending\|rejected` | **HR 운영 화면**: 전체·대면 면접 후보·평가 미완료·서류 탈락 분류 (면접관 보드에는 노출되지 않음) |
+| `GET /view/{thread_id}` | **대면 면접 현장 브리핑 화면**(후보만, 그 외 `403`): 상단 배너 → ① 왜 만나는가·원문 인용과 쪽수 → ② 면접에서 확인할 조건(평가자 조건·필수 확인·주의) → ③ 맞춤 질문 3개 → 참고 특이사항 → 접이식 원문·5인 평가 상세 |
+| `GET /ops/view/{thread_id}` | HR 운영용 심사 기록 상세 (후보 여부와 무관) |
 
 ---
 
@@ -176,3 +180,5 @@ PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.verify_cl
 - **프롬프트 인젝션 경계**: 이력서 본문의 지시문은 명령이 아닌 데이터로만 취급하며, 검증된 `fact_id`만 근거 인용을 허용합니다.
 - **판독 불가 문서 / 외부 도구 장애**: 이미지형 PDF는 `needs_ocr`, 처우 MCP 실패는 `처우 확인 필요 — 사내 연봉 범위 재조회`로 보존해 임의 추정을 차단합니다.
 - **권한 분리 & 멱등성**: 타 소유자 `thread_id`는 존재 여부를 노출하지 않고 `404`, 동일 `thread_id`에 다른 입력 제출은 `409`, Notion 발행은 `thread_id:card_version` 키로 중복 생성을 방지합니다.
+- **면접관 노출 경계**: 면접관 화면(`/`, `/view`)과 Notion 카드는 대면 면접 후보만 다룹니다. 단, 면접관과 HR은 같은 API 키로 로그인하므로 `/ops` 분리는 주소 수준이며 키별 역할 권한은 아직 없습니다.
+- **Notion 속성**: 본문 상단은 서류 심사 결과 → 만나는 이유·원문 근거 → 사람이 확인할 조건 → 면접 질문 3개 순이며, 속성은 `서류 심사 의견`(표시 문구)·`면접 대상`을 씁니다. 실제 Notion 데이터베이스의 열 이름과 값 옵션을 같은 이름으로 맞춰야 합니다.
