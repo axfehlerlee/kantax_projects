@@ -59,7 +59,7 @@ def decided_state(candidate, bands, **overrides):
     return state
 
 
-def test_mission_case_returns_exactly_three_questions(candidate, bands):
+def test_baseline_case_returns_exactly_three_questions(candidate, bands):
     state = decided_state(candidate, bands)
     questions = generate_interview_questions(state)["interview_questions"]
     assert len(questions) == 3
