@@ -174,11 +174,29 @@ PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.verify_cl
 | **Codex** | `codex exec --sandbox read-only --skip-git-repo-check --ephemeral -` (stdin) | CLI 플래그·기동 확인 완료 *(계정 사용량 한도 도달 시 `nonzero_exit`로 안전 격리 및 집계 제외 동작 확인)* |
 | **Gemini** | `gemini -p <prompt>` | 미설치 시 `not_installed` 오류로 안전 격리 후 나머지 유효 평가자로 심사 완결 |
 
+### ⑤ (선택) Google Drive 폴더에서 지원자 서류 읽기
+기본값은 `fixtures/`의 로컬 파일입니다. Drive를 쓰려면 아래 순서로 설정합니다. **시험에는 합성 PDF만 사용하고 실제 지원자 서류는 올리지 않습니다.**
+
+1. Google Cloud에서 프로젝트를 만들고 **Google Drive API**를 켭니다.
+2. **서비스 계정**을 만들고 JSON 키를 내려받습니다. 키 파일은 저장소 밖(예: `~/.config/…`)에 두며 커밋하지 않습니다.
+3. Drive에 서류 폴더를 만들고 서비스 계정 이메일(`client_email`)에 **뷰어(보기)** 권한으로만 공유합니다. 그 폴더에 PDF를 올립니다.
+4. 폴더 주소 `…/folders/<폴더 ID>`의 `<폴더 ID>`와 각 PDF의 파일 ID(`…/file/d/<파일 ID>/…`)를 확인합니다.
+5. `.env`에 다음을 설정하고 서버를 다시 시작합니다.
+   ```bash
+   HR_SCREENER_DOCUMENT_SOURCE=drive
+   HR_SCREENER_DRIVE_FOLDER_ID=<폴더 ID>
+   HR_SCREENER_DRIVE_CREDENTIALS_FILE=<서비스 계정 JSON 키 경로>
+   ```
+6. 심사 요청의 `resume_file`에 **Drive 파일 ID**를 넣습니다(`application_file`은 기존처럼 `fixtures/` 파일명).
+
+읽기 규칙: 지정 폴더 **바로 아래**의 PDF만 허용합니다(하위 폴더·다른 폴더·휴지통·비PDF·20MB 초과는 거부). 파일 ID가 아닌 URL·경로는 Drive로 보내지 않고 거부하며, 어떤 이유로 실패해도 응답은 `404 문서를 찾을 수 없음` 하나입니다. 내려받은 내용은 메모리에서만 쓰고 디스크에 저장하지 않습니다. 단, 근거 인용문은 기존과 같이 심사 카드와 Notion 카드에 복제됩니다.
+
 ---
 
 ## 6. 보안 · 운영 가드레일
 - **프롬프트 인젝션 경계**: 이력서 본문의 지시문은 명령이 아닌 데이터로만 취급하며, 검증된 `fact_id`만 근거 인용을 허용합니다.
 - **판독 불가 문서 / 외부 도구 장애**: 이미지형 PDF는 `needs_ocr`, 처우 MCP 실패는 `처우 확인 필요 — 사내 연봉 범위 재조회`로 보존해 임의 추정을 차단합니다.
 - **권한 분리 & 멱등성**: 타 소유자 `thread_id`는 존재 여부를 노출하지 않고 `404`, 동일 `thread_id`에 다른 입력 제출은 `409`, Notion 발행은 `thread_id:card_version` 키로 중복 생성을 방지합니다.
+- **Drive 읽기 범위**: 서비스 계정은 공유받은 폴더만 볼 수 있고 읽기 전용입니다. 요청의 `resume_file`로 지정 폴더 밖 파일을 읽을 수 없으며, 키 파일과 폴더 ID는 환경 변수로만 받고 저장소에 두지 않습니다.
 - **면접관 노출 경계**: 면접관 화면(`/`, `/view`)과 Notion 카드는 대면 면접 후보만 다룹니다. 단, 면접관과 HR은 같은 API 키로 로그인하므로 `/ops` 분리는 주소 수준이며 키별 역할 권한은 아직 없습니다.
 - **Notion 속성**: 본문 상단은 서류 심사 결과 → 만나는 이유·원문 근거 → 사람이 확인할 조건 → 면접 질문 3개 순이며, 속성은 `서류 심사 의견`(표시 문구)·`면접 대상`을 씁니다. 실제 Notion 데이터베이스의 열 이름과 값 옵션을 같은 이름으로 맞춰야 합니다.
