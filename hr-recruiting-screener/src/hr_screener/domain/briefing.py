@@ -5,6 +5,7 @@ SCREENING_OPINION_LABELS = {
     "합격": "면접 진행 권고",
     "조건부합격": "조건 확인 후 면접 진행",
     "불합격": "대면 면접 대상 아님",
+    "평가 미완료": "평가 미완료",
 }
 MAX_REASON_FACTS = 3
 MAX_QUOTE_CHARS = 300  # Notion 블록 길이 제한을 넘지 않도록 원문 인용 상한
@@ -35,22 +36,27 @@ def _clip(text: str) -> str:
     return text if len(text) <= MAX_QUOTE_CHARS else text[:MAX_QUOTE_CHARS].rstrip() + "…"
 
 
-# 만나는 이유: 원문 인용이 확인된 사실만 최대 3건 (인용문·문서·쪽 포함)
+# 원문 대조 완료 여부: 검증 표시(verified)가 True이고 문서 근거(evidence)에 인용문이 있는 사실만 해당
+def _verified_evidence(fact: dict[str, Any]) -> dict[str, Any] | None:
+    if fact.get("verified") is not True:
+        return None
+    evidence = fact.get("evidence") or []
+    if not evidence or not (evidence[0].get("quote") or "").strip():
+        return None
+    if not evidence[0].get("document_id"):
+        return None
+    return evidence[0]
+
+
+# 만나는 이유: 원문 대조를 마친 사실만 최대 3건 (인용문·문서·쪽 포함)
 def meeting_reasons(card: dict[str, Any]) -> list[dict[str, Any]]:
     reasons: list[dict[str, Any]] = []
     for fact in card.get("facts") or []:
-        if fact.get("verified") is False:
+        evidence = _verified_evidence(fact)
+        if evidence is None:
             continue
-        evidence = fact.get("evidence") or []
-        if evidence:
-            quote = evidence[0].get("quote") or ""
-            document, page = evidence[0].get("document_id"), evidence[0].get("page")
-        else:
-            source = fact.get("source") or {}
-            quote = fact.get("quote") or ""
-            document, page = source.get("document"), source.get("page")
-        if not quote.strip() or not document:
-            continue
+        quote = evidence["quote"]
+        document, page = evidence["document_id"], evidence.get("page")
         reasons.append(
             {
                 "statement": fact["statement"],
@@ -61,6 +67,15 @@ def meeting_reasons(card: dict[str, Any]) -> list[dict[str, Any]]:
         if len(reasons) == MAX_REASON_FACTS:
             break
     return reasons
+
+
+# 원문 확인 필요 사실: 원문 대조를 마치지 못한 사실 (면접관 첫 화면에서 근거와 구분해 표시)
+def unconfirmed_facts(card: dict[str, Any]) -> list[str]:
+    return [
+        f["statement"]
+        for f in (card.get("facts") or [])
+        if _verified_evidence(f) is None
+    ][:MAX_REASON_FACTS]
 
 
 # 사람이 확인할 조건: 평가자 조건(중복 제거)과 필수 확인·주의 특이사항을 한 목록으로 정리

@@ -18,7 +18,11 @@ DECISION_QUESTIONS = {
     "합격": "입사 후 첫 3개월 동안 기여하고 싶은 과제와 성과를 확인할 방법을 말씀해 주세요.",
     "조건부합격": "확인 사항이 해소되지 않을 경우 입사 여부를 어떻게 판단하시나요?",
     "불합격": "이번 평가에서 보완이 필요하다고 본 점에 대해 본인의 생각을 말씀해 주세요.",
+    "평가 미완료": "가장 자신 있는 프로젝트에서 본인이 맡은 역할과 결과를 설명해 주세요.",
 }
+
+# 평가 미완료: 실무·HR 중 한쪽 평가가 전부 실패해 면접 권고 판정을 낼 수 없는 상태
+INCOMPLETE_DECISION = "평가 미완료"
 
 
 # 합의 검사 노드: 다섯 의견의 동일 판정안·조건 수용 여부 판정, is_consensus 갱신
@@ -97,11 +101,19 @@ def supervisor_decide(state: CandidateScreeningState) -> dict[str, Any]:
     )
     total_rejects = sum(1 for o in valid if o["stance"] == "reject")
 
-    # 판정 규칙: 불합격 → 합격 → 조건부합격 순서로 적용
+    # 판정 규칙: 불합격 → 평가 미완료 → 합격 → 조건부합격 순서로 적용
     conditions = sorted({c.strip() for o in valid for c in o["conditions"]})
+    missing_roles = [
+        label
+        for role, label in (("tech", "실무"), ("hr", "HR"))
+        if not any(o["role"] == role for o in valid)
+    ]
     if tech_rejects >= TECH_REJECT_LIMIT or total_rejects >= TOTAL_REJECT_LIMIT:
         decision = "불합격"
         basis = f"실무 reject {tech_rejects}명, 전체 reject {total_rejects}명"
+    elif missing_roles:
+        decision = INCOMPLETE_DECISION
+        basis = "유효 의견 없는 평가: " + ", ".join(missing_roles)
     elif all(o["stance"] == "approve" and not o["conditions"] for o in valid):
         decision = "합격"
         basis = "유효 의견 전원 approve, 조건 없음"

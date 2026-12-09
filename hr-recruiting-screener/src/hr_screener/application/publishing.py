@@ -8,6 +8,7 @@ from hr_screener.domain.briefing import (
     meeting_reasons,
     open_checks,
     screening_opinion_label,
+    unconfirmed_facts,
 )
 
 CARD_VERSION = 1
@@ -67,8 +68,12 @@ def build_notion_payload(
         blocks.append(
             {
                 "type": "paragraph",
-                "text": "원문 근거로 확인된 사실 없음 — 이력서 원문을 직접 확인",
+                "text": "원문 대조를 마친 근거 없음 — 이력서 원문을 직접 확인",
             }
+        )
+    for statement in unconfirmed_facts(card):
+        blocks.append(
+            {"type": "bulleted_list_item", "text": f"[원문 확인 필요] {statement}"}
         )
     blocks.append({"type": "heading_2", "text": "사람이 확인할 조건"})
     checks = open_checks(card)
@@ -145,7 +150,7 @@ def build_notion_payload(
             "지원자": applicant["name"],
             "직무": applicant["target_role"],
             "서류 심사 의견": screening_opinion_label(decision["final_decision"]),
-            "면접 대상": bool(card.get("interview_eligible", False)),
+            "면접 대상": is_interview_candidate(card),
             "합의 여부": rec["is_consensus"],
             "조정 횟수": rec["attempts"],
         },

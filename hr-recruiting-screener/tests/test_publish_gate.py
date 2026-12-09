@@ -8,10 +8,12 @@ from hr_screener.adapters.memory.run_store import MemoryRunStore
 from hr_screener.application import workflow_nodes
 from hr_screener.application.publishing import build_notion_payload
 from hr_screener.application.screening import publish_run, run_screening
+from hr_screener.domain.review import supervisor_decide
 from hr_screener.domain.briefing import (
     is_interview_candidate,
     meeting_reasons,
     open_checks,
+    unconfirmed_facts,
 )
 from hr_screener.infrastructure.config import load_json
 from hr_screener.infrastructure.graph.workflow import build_graph
@@ -124,16 +126,38 @@ def card(candidate, bands):
     return _screen(candidate, bands, FakeNotion(), MemoryRunStore(), str(uuid.uuid4()))
 
 
-def test_meeting_reasons_quote_original_text_with_source(card):
-    reasons = meeting_reasons(card)
-    assert 1 <= len(reasons) <= 3
-    for r in reasons:
-        assert r["quote"] and r["source_text"]
-    card["facts"][0]["verified"] = False
-    card["facts"][0]["evidence"] = []
-    assert card["facts"][0]["statement"] not in [
-        r["statement"] for r in meeting_reasons(card)
+def _verify_first_fact(card, quote="원문 인용문"):
+    card["facts"][0]["verified"] = True
+    card["facts"][0]["evidence"] = [
+        {"document_id": "resume.pdf", "page": 2, "quote": quote, "content_hash": "h"}
     ]
+
+
+def test_meeting_reasons_quote_original_text_with_source(card):
+    _verify_first_fact(card)
+    reasons = meeting_reasons(card)
+    assert len(reasons) == 1
+    assert reasons[0]["quote"] == "원문 인용문"
+    assert reasons[0]["source_text"] == "resume.pdf 2쪽"
+    card["facts"][0]["verified"] = False
+    assert meeting_reasons(card) == []
+
+
+def test_unverified_quote_is_not_a_reason_but_listed_as_needs_check(card):
+    # 검증 표시 없이 인용문·쪽 번호만 있는 사실은 근거로 올리지 않음
+    fact = card["facts"][0]
+    fact.pop("verified", None)
+    fact.pop("evidence", None)
+    fact["quote"] = "검증되지 않은 인용"
+    fact["source"] = {"document": "resume.pdf", "page": 1}
+    assert meeting_reasons(card) == []
+    assert fact["statement"] in unconfirmed_facts(card)
+    texts = [b["text"] for b in build_notion_payload(card, "t")["children"]]
+    assert any(t == f"[원문 확인 필요] {fact['statement']}" for t in texts)
+    assert not any("검증되지 않은 인용" in t for t in texts)
+    # verified만 True이고 evidence가 없어도 근거가 아님
+    fact["verified"] = True
+    assert meeting_reasons(card) == []
 
 
 def test_open_checks_include_evaluator_conditions_and_salary(card):
@@ -198,9 +222,75 @@ def test_open_checks_keep_concern_from_evaluator_without_conditions(card):
 
 
 def test_meeting_reasons_clip_long_quotes(card):
-    card["facts"][0]["verified"] = True
-    card["facts"][0]["evidence"] = [
-        {"document_id": "resume.pdf", "page": 1, "quote": "가" * 1000}
-    ]
+    _verify_first_fact(card, quote="가" * 1000)
     reason = meeting_reasons(card)[0]
     assert len(reason["quote"]) <= 301 and reason["quote"].endswith("…")
+
+
+# ---------- 평가 미완료와 발행 ----------
+
+
+def _fail_all_hr(monkeypatch):
+    original = workflow_nodes.fake_opinion
+
+    def patched(role, participant, round_no, resume_facts):
+        opinion = original(role, participant, round_no, resume_facts)
+        if role == "hr":
+            opinion.update(status="failed")
+        elif role == "tech":
+            opinion.update(stance="approve", conditions=[])
+        return opinion
+
+    monkeypatch.setattr(workflow_nodes, "fake_opinion", patched)
+
+
+def test_all_hr_failed_is_incomplete_and_never_published(
+    candidate, bands, monkeypatch
+):
+    _fail_all_hr(monkeypatch)
+    store, notion, tid = MemoryRunStore(), FakeNotion(), str(uuid.uuid4())
+    card = _screen(candidate, bands, notion, store, tid)
+    assert card["decision"]["final_decision"] == "평가 미완료"
+    assert card["interview_eligible"] is False
+    # 자동 발행·수동 발행 모두 막히고 내부 저장·조회는 유지
+    assert notion.create_calls == 0
+    assert publish_run(tid, store, notion)["status"] == "not_eligible"
+    assert notion.create_calls == 0
+    assert store.load(tid)["status"] == "completed"
+
+
+def test_supervisor_marks_incomplete_only_when_a_whole_role_is_missing():
+    def op(role, p, status="ok", stance="approve"):
+        return {
+            "role": role,
+            "participant": p,
+            "status": status,
+            "stance": stance,
+            "conditions": [],
+            "reason": "r",
+        }
+
+    tech = [op("tech", p) for p in ("codex", "claude_code", "gemini")]
+    state = {
+        "tech_review": {"opinions": tech},
+        "hr_review": {"opinions": [op("hr", "codex", "failed"), op("hr", "gemini")]},
+        "is_consensus": False,
+        "reconciliation_attempts": 2,
+    }
+    # 한쪽 평가자가 일부만 실패하면 기존대로 남은 의견으로 판정
+    assert supervisor_decide(state)["final_decision"] == "합격"
+    state["hr_review"]["opinions"][1]["status"] = "failed"
+    out = supervisor_decide(state)
+    assert out["final_decision"] == "평가 미완료" and "HR" in out["decision_reason"]
+    # 실무 과반 반대는 평가 미완료보다 우선해 불합격
+    for o in tech[:2]:
+        o["stance"] = "reject"
+    assert supervisor_decide(state)["final_decision"] == "불합격"
+
+
+def test_notion_checkbox_uses_the_same_rule_as_the_gate(card):
+    legacy = {k: v for k, v in card.items() if k != "interview_eligible"}
+    legacy["decision"] = {**card["decision"], "final_decision": "조건부합격"}
+    props = build_notion_payload(legacy, "t")["properties"]
+    assert is_interview_candidate(legacy) is True
+    assert props["면접 대상"] is True
