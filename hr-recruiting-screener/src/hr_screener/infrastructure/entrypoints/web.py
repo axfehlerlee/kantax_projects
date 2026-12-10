@@ -1,5 +1,7 @@
 import json
 import os
+import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,7 @@ from hr_screener.application.ports import NotionClient, PromptStore, ScreeningTr
 from hr_screener.application.prompts import PromptSession, seed_default_prompts
 from hr_screener.application.screening import run_screening
 from hr_screener.domain.errors import DocumentFetchError
+from hr_screener.infrastructure.clients.cli_runner import run_cli
 from hr_screener.infrastructure.clients.langfuse_prompt_store import LangfusePromptStore
 from hr_screener.infrastructure.clients.langfuse_tracer import (
     LangfuseTracer,
@@ -70,6 +73,9 @@ def _extract_after(prompt: str, marker: str) -> dict[str, Any]:
     decoder = json.JSONDecoder()
     value, _ = decoder.raw_decode(tail.lstrip())
     return value if isinstance(value, dict) else {}
+
+
+EVALUATOR_ENV = "HR_SCREENER_EVALUATOR"
 
 
 # 로컬 시연용 결정적 평가 실행기: 외부 API 없이 체크리스트·점수·조정안 수용 흐름을 재현
@@ -237,20 +243,39 @@ def demo_runner(participant: str, prompt: str) -> str:
     )
 
 
+# 심사 요청 응답 대기: 실제 AI는 여러 번 호출하므로 길게 (초과하면 504, 조회로 확인)
+def _default_timeout(runner: Callable[[str, str], str]) -> float:
+    return 300.0 if runner is run_cli else 120.0
+
+
 # 시연용 평가 제공자 조립: 중앙 프롬프트 저장소(버전 고정) + 직무 루브릭 + 트레이서 결합
 def make_demo_provider(
     rubrics: dict[str, Any],
     target_role: str = "backend",
     prompt_store: PromptStore | None = None,
     tracer: ScreeningTracer | None = None,
+    runner: Callable[[str, str], str] = demo_runner,
 ) -> CliAgentProvider:
     if prompt_store is None:
         prompt_store = MemoryPromptStore()
         seed_default_prompts(prompt_store, target_role)
     session = PromptSession(prompt_store, target_role)
     return CliAgentProvider(
-        runner=demo_runner, prompt_session=session, rubrics=rubrics, tracer=tracer
+        runner=runner, prompt_session=session, rubrics=rubrics, tracer=tracer
     )
+
+
+# 평가 실행기 선택: 환경 변수 HR_SCREENER_EVALUATOR로 demo(기본, 대역)·cli(실제 AI) 중 선택
+def create_evaluator_runner() -> Callable[[str, str], str]:
+    kind = (os.environ.get(EVALUATOR_ENV) or "demo").strip().lower()
+    if kind == "demo":
+        return demo_runner
+    if kind == "cli":
+        missing = [name for name in ("codex", "claude") if shutil.which(name) is None]
+        if missing:
+            raise ValueError(f"CLI 없음: {', '.join(missing)} 설치·로그인 후 다시 시작")
+        return run_cli
+    raise ValueError(f"{EVALUATOR_ENV}는 demo 또는 cli만 허용")
 
 
 def _make_application_loader(root: Path):
@@ -312,6 +337,7 @@ def build_web_app(
     seed_demo: bool = True,
     use_langfuse: bool = False,
 ) -> FastAPI:
+    runner = create_evaluator_runner()
     keys = (
         api_keys
         if api_keys is not None
@@ -350,6 +376,7 @@ def build_web_app(
             candidate["target_role"],
             prompt_store=prompt_store,
             tracer=tracer,
+            runner=runner,
         )
         return build_graph(
             candidate, bands, checkpointer=saver, agent_provider=provider, tracer=tracer
@@ -362,6 +389,7 @@ def build_web_app(
         pdf_extractor=create_pdf_extractor(),
         api_keys=keys,
         application_loader=app_loader,
+        timeout_seconds=_default_timeout(runner),
         tracer=tracer,
     )
 
@@ -373,8 +401,11 @@ def build_async_web_app(
     api_keys: dict[str, str] | None = None,
     use_langfuse: bool = False,
     notion_client: NotionClient | None = None,
-    timeout_seconds: float = 120.0,
+    timeout_seconds: float | None = None,
 ) -> FastAPI:
+    runner = create_evaluator_runner()
+    if timeout_seconds is None:
+        timeout_seconds = _default_timeout(runner)
     keys = (
         api_keys
         if api_keys is not None
@@ -402,6 +433,7 @@ def build_async_web_app(
             candidate["target_role"],
             prompt_store=prompt_store,
             tracer=tracer,
+            runner=runner,
         )
         return build_graph(
             candidate,

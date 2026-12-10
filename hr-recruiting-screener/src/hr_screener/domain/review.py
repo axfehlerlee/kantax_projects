@@ -93,16 +93,13 @@ def supervisor_decide(state: CandidateScreeningState) -> dict[str, Any]:
     failed = [
         f"{o['role']}/{o['participant']}" for o in opinions if o["status"] != "ok"
     ]
-    if not valid:
-        raise ValueError("유효한 평가 의견 없음: 판정 불가")
-
     # 반대 집계: 실무 reject 수와 전체 reject 수
     tech_rejects = sum(
         1 for o in valid if o["role"] == "tech" and o["stance"] == "reject"
     )
     total_rejects = sum(1 for o in valid if o["stance"] == "reject")
 
-    # 판정 규칙: 불합격 → 평가 미완료 → 합격 → 조건부합격 순서로 적용
+    # 판정 규칙: 불합격 → 평가 미완료(전원 실패 포함) → 합격 → 조건부합격 순서로 적용
     conditions = sorted({c.strip() for o in valid for c in o["conditions"]})
     missing_roles = [
         label
