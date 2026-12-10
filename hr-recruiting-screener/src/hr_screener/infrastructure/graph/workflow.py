@@ -1,3 +1,4 @@
+from functools import partial
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
@@ -73,12 +74,17 @@ def build_graph(
             getattr(agent_provider, "max_workers", 1),
         ),
     )
+    reconcile_node = domain_review.reconcile
+    questions_node = domain_review.generate_interview_questions
+    # AI 작성 설정: 조정안·면접 질문을 평가 측이 작성 (판정은 항상 코드 규칙)
+    if getattr(agent_provider, "generates_text", False):
+        reconcile_node = partial(reconcile_node, propose=agent_provider.propose)
+        questions_node = partial(questions_node, draft=agent_provider.draft_questions)
+
     graph.add_node("check_consensus", domain_review.check_consensus)
-    graph.add_node("reconcile", domain_review.reconcile)
+    graph.add_node("reconcile", reconcile_node)
     graph.add_node("supervisor_decide", domain_review.supervisor_decide)
-    graph.add_node(
-        "generate_interview_questions", domain_review.generate_interview_questions
-    )
+    graph.add_node("generate_interview_questions", questions_node)
     graph.add_node("compose_card", domain_card.compose_card)
 
     graph.add_edge(START, "main_supervisor")

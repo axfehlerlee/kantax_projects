@@ -1,3 +1,4 @@
+import json
 import subprocess
 import threading
 from contextlib import nullcontext
@@ -7,7 +8,8 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from hr_screener.domain.errors import AgentCallError
+from hr_screener.adapters.agents.cli_provider import validate_drafted_questions
+from hr_screener.domain.errors import AgentCallError, AgentResponseError
 from hr_screener.infrastructure.clients import cli_runner, gemini_api
 from hr_screener.infrastructure.clients.cli_runner import (
     CODEX_DISABLED_FEATURES,
@@ -134,7 +136,7 @@ def _fake_which(monkeypatch, which):
 
 def test_demo_evaluator_is_the_default(monkeypatch):
     monkeypatch.delenv(web.EVALUATOR_ENV, raising=False)
-    assert web.create_evaluator() == (web.demo_runner, 1, 120.0)
+    assert web.create_evaluator() == (web.demo_runner, 1, 120.0, False)
 
 
 def test_cli_evaluator_requires_installed_tools(monkeypatch):
@@ -234,12 +236,11 @@ def test_gemini_does_not_keep_retrying(monkeypatch, responses, expected_calls):
 
 
 # ---------- 동시 호출 ----------
-def _screen(runner, max_workers):
+def _screen(runner, max_workers, generates_text=False):
     import uuid
 
     from langgraph.checkpoint.memory import InMemorySaver
 
-    from hr_screener.adapters.agents.cli_provider import CliAgentProvider
     from hr_screener.adapters.memory.run_store import MemoryRunStore
     from hr_screener.application.screening import run_screening
     from hr_screener.infrastructure.config import load_json
@@ -247,10 +248,11 @@ def _screen(runner, max_workers):
 
     fixtures = Path(__file__).parent.parent / "fixtures"
     candidate = load_json(fixtures / "candidate_backend.json")
-    provider = CliAgentProvider(
+    provider = web.make_demo_provider(
+        load_json(fixtures / "role_rubrics.json"),
         runner=runner,
-        rubrics=load_json(fixtures / "role_rubrics.json"),
         max_workers=max_workers,
+        generates_text=generates_text,
     )
     graph = build_graph(
         candidate,
@@ -289,7 +291,7 @@ def test_cli_settings_run_three_at_once_and_wait_longer(monkeypatch):
     monkeypatch.setenv(web.EVALUATOR_ENV, "cli")
     monkeypatch.setenv("GEMINI_API_KEY", "k-synthetic")
     _fake_which(monkeypatch, lambda name: f"/bin/{name}")
-    assert web.create_evaluator() == (web.run_cli, 3, 600.0)
+    assert web.create_evaluator() == (web.run_cli, 3, 600.0, True)
 
 
 def test_gemini_stops_a_slow_body_at_the_deadline(monkeypatch):
@@ -312,3 +314,65 @@ def test_gemini_blank_text_is_an_empty_response(monkeypatch):
     with pytest.raises(AgentCallError) as caught:
         run_cli("gemini", "p")
     assert caught.value.kind == "empty_response"
+
+
+# ---------- 조정안·면접 질문 AI 작성 ----------
+RECONCILE_MARK, QUESTION_MARK = "합의 조정자", "면접 가이드 작성자"
+DRAFTED = ["역할을 설명해 주세요.", "협의 범위를 말씀해 주세요.", "결과를 설명해 주세요."]
+
+
+def _writing_runner(proposal_reply, question_reply, calls):
+    def runner(participant, prompt):
+        if RECONCILE_MARK in prompt:
+            calls.append(("reconcile", participant))
+            return proposal_reply
+        if QUESTION_MARK in prompt:
+            calls.append(("questions", participant))
+            return question_reply
+        return web.demo_runner(participant, prompt)
+
+    return runner
+
+
+def test_ai_writes_proposal_and_questions_without_changing_the_decision():
+    calls = []
+    runner = _writing_runner(
+        json.dumps({"proposal": "연봉 협의 가능 여부를\n확인"}),
+        json.dumps({"interview_questions": DRAFTED}),
+        calls,
+    )
+    card = _screen(runner, 1, generates_text=True)
+    assert card["interview_questions"] == DRAFTED
+    assert "[조정 1회] 조정안: 연봉 협의 가능 여부를 확인" in card["reconciliation"]["reasons"]
+    assert {participant for _, participant in calls} == {"claude_code"}
+    assert calls[-1][0] == "questions"
+    assert card["decision"]["final_decision"] == "조건부합격"
+
+
+def test_unusable_ai_text_falls_back_to_rules():
+    runner = _writing_runner("JSON 아님", "JSON 아님", [])
+    card = _screen(runner, 1, generates_text=True)
+    assert card["interview_questions"] == _screen(web.demo_runner, 1)[
+        "interview_questions"
+    ]
+
+
+def test_demo_mode_never_asks_ai_to_write():
+    calls = []
+    _screen(_writing_runner("", "", calls), 1)
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "questions",
+    [
+        DRAFTED[:2],
+        [*DRAFTED[:2], " "],
+        [*DRAFTED[:2], "가" * 301],
+        [*DRAFTED[:2], "조건부합격 의견에 대해 어떻게 생각하시나요?"],
+        "질문",
+    ],
+)
+def test_unsuitable_questions_are_rejected(questions):
+    with pytest.raises(AgentResponseError):
+        validate_drafted_questions({"interview_questions": questions})

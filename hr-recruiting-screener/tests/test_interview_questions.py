@@ -93,6 +93,15 @@ def test_question_two_falls_back_without_conditions(candidate, bands):
     assert "협업" in q2
 
 
+def test_question_two_stays_readable_with_many_conditions(candidate, bands):
+    state = decided_state(candidate, bands)
+    state["tech_review"]["opinions"][0]["conditions"] = [
+        f"확인 조건 {n}" for n in range(6)
+    ]
+    q2 = generate_interview_questions(state)["interview_questions"][1]
+    assert q2.count("확인 조건") <= 3 and "(외 " in q2
+
+
 def test_question_three_follows_decision(candidate, bands):
     state = decided_state(candidate, bands)
     assert state["final_decision"] == "조건부합격"
