@@ -1,14 +1,24 @@
+import asyncio
 import json
 import subprocess
 import threading
+import uuid
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
+from langgraph.checkpoint.memory import InMemorySaver
 
+from hr_screener.adapters.http.api import create_app
+from hr_screener.adapters.memory.run_store import MemoryRunStore
+from hr_screener.adapters.memory.tracer import MemoryTracer
+from hr_screener.application.publishing import build_notion_payload
+from hr_screener.domain import card as domain_card
 from hr_screener.domain import drafting
+from hr_screener.domain import review as domain_review
 from hr_screener.domain.drafting import assemble_questions, build_proposal
 from hr_screener.domain.errors import AgentCallError
 from hr_screener.infrastructure.clients import cli_runner, gemini_api
@@ -137,7 +147,7 @@ def _fake_which(monkeypatch, which):
 
 def test_demo_evaluator_is_the_default(monkeypatch):
     monkeypatch.delenv(web.EVALUATOR_ENV, raising=False)
-    assert web.create_evaluator() == (web.demo_runner, 1, 120.0, False)
+    assert web.create_evaluator() == (web.demo_runner, 1, 120.0, False, "demo")
 
 
 def test_cli_evaluator_requires_installed_tools(monkeypatch):
@@ -162,8 +172,6 @@ def test_unknown_evaluator_is_rejected(monkeypatch):
 
 
 def test_new_screening_uses_cli_while_seeded_demo_does_not(monkeypatch):
-    from fastapi.testclient import TestClient
-
     calls = []
 
     def fake_cli(participant, prompt):
@@ -237,13 +245,18 @@ def test_gemini_does_not_keep_retrying(monkeypatch, responses, expected_calls):
 
 
 # ---------- 동시 호출 ----------
-def _screen(runner, max_workers, generates_text=False):
-    import uuid
-
-    from langgraph.checkpoint.memory import InMemorySaver
-
-    from hr_screener.adapters.memory.run_store import MemoryRunStore
-    from hr_screener.application.screening import run_screening
+def _screen(
+    runner,
+    max_workers,
+    generates_text=False,
+    tracer=None,
+    asynchronous=False,
+    mode="demo",
+    store=None,
+    thread_id=None,
+    saver=None,
+):
+    from hr_screener.application.screening import arun_screening, run_screening
     from hr_screener.infrastructure.config import load_json
     from hr_screener.infrastructure.graph.workflow import build_graph
 
@@ -254,15 +267,19 @@ def _screen(runner, max_workers, generates_text=False):
         runner=runner,
         max_workers=max_workers,
         generates_text=generates_text,
+        mode=mode,
     )
     graph = build_graph(
         candidate,
         load_json(fixtures / "salary_bands.json"),
-        checkpointer=InMemorySaver(),
+        checkpointer=saver or InMemorySaver(),
         agent_provider=provider,
     )
     tid = str(uuid.uuid4())
-    return run_screening(graph, candidate, tid, MemoryRunStore(), owner="o")
+    args = (graph, candidate, thread_id or tid, store or MemoryRunStore())
+    if asynchronous:
+        return asyncio.run(arun_screening(*args, tracer=tracer, owner="o"))
+    return run_screening(*args, tracer=tracer, owner="o")
 
 
 def test_evaluators_run_together_and_keep_order():
@@ -292,7 +309,7 @@ def test_cli_settings_run_three_at_once_and_wait_longer(monkeypatch):
     monkeypatch.setenv(web.EVALUATOR_ENV, "cli")
     monkeypatch.setenv("GEMINI_API_KEY", "k-synthetic")
     _fake_which(monkeypatch, lambda name: f"/bin/{name}")
-    assert web.create_evaluator() == (web.run_cli, 3, 600.0, True)
+    assert web.create_evaluator() == (web.run_cli, 3, 600.0, True, "cli")
 
 
 def test_gemini_stops_a_slow_body_at_the_deadline(monkeypatch):
@@ -478,3 +495,144 @@ def test_question_basis_states_whether_the_fact_was_verified(
     }
     base = drafting.question_bases(state)[0]
     assert base["kind"] == kind and phrase in base["lead"]
+
+
+# ---------- 감사 기록 ----------
+@pytest.mark.parametrize(
+    "generates_text, reply, questions_by",
+    [(False, None, "rules"), (True, "good", "ai"), (True, "JSON 아님", "rules")],
+)
+def test_card_records_who_wrote_the_questions(generates_text, reply, questions_by):
+    reply = _good_questions() if reply == "good" else reply
+    card = _screen(_writing_runner(PICK, reply, []), 1, generates_text=generates_text)
+    assert card["audit"]["questions_by"] == questions_by
+    assert card["audit"]["prompt_versions"]["tech_opinion"] == 1
+    # 작성 프롬프트는 호출한 경우에만 기록
+    assert ("interview_questions" in card["audit"]["prompt_versions"]) == generates_text
+    assert card["audit"]["mode"] == "demo"
+    assert "trace_id" not in card["audit"]
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_card_keeps_the_trace_id_of_the_screening(asynchronous):
+    card = _screen(
+        web.demo_runner, 1, tracer=MemoryTracer(), asynchronous=asynchronous
+    )
+    assert card["audit"]["trace_id"] == "mem-1"
+    assert "resumed" not in card["audit"]
+    notion = build_notion_payload(card, "tid")["children"][-1]["text"]
+    assert "시연용 대역" in notion and "tech_opinion v1" in notion
+
+
+def test_briefing_page_shows_the_audit_record():
+    client = TestClient(web.build_web_app())
+    client.post("/login", data={"api_key": "demo-key"})
+    page = client.get("/ops").text
+    thread_id = page.split("/ops/view/", 1)[1].split('"', 1)[0]
+    detail = client.get(f"/ops/view/{thread_id}").text
+    assert "감사 기록" in detail and thread_id in detail
+    assert "질문 작성: 코드 규칙" in detail and "tech_opinion v1" in detail
+
+
+def test_audit_lists_only_prompts_that_were_called():
+    demo = _screen(web.demo_runner, 1)["audit"]["prompt_versions"]
+    assert set(demo) == {"tech_opinion", "hr_opinion", "peer_debate"}
+    runner = _writing_runner(PICK, _good_questions(), [])
+    written = _screen(runner, 1, generates_text=True)["audit"]["prompt_versions"]
+    assert set(written) == set(demo) | {"reconcile", "interview_questions"}
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_resumed_screening_is_marked(monkeypatch, asynchronous):
+    original = domain_review.supervisor_decide
+
+    def broken(state):
+        raise RuntimeError("synthetic")
+
+    store, thread_id = MemoryRunStore(), str(uuid.uuid4())
+    saver = InMemorySaver()
+    monkeypatch.setattr(domain_review, "supervisor_decide", broken)
+    run = dict(
+        store=store, thread_id=thread_id, asynchronous=asynchronous, saver=saver
+    )
+    with pytest.raises(RuntimeError):
+        _screen(web.demo_runner, 1, **run)
+    monkeypatch.setattr(domain_review, "supervisor_decide", original)
+
+    card = _screen(web.demo_runner, 1, **run)
+
+    assert card["audit"]["resumed"] is True
+    notion = build_notion_payload(card, thread_id)["children"][-1]["text"]
+    assert "중단 후 재개" in notion
+
+
+def test_cli_setting_is_recorded_and_shown_as_real_ai(monkeypatch):
+    monkeypatch.setenv(web.EVALUATOR_ENV, "cli")
+    monkeypatch.setenv("GEMINI_API_KEY", "k-synthetic")
+    _fake_which(monkeypatch, lambda name: f"/bin/{name}")
+    evaluator = web.create_evaluator()._replace(runner=web.demo_runner)
+    monkeypatch.setattr(web, "create_evaluator", lambda: evaluator)
+    client = TestClient(web.build_web_app(seed_demo=False))
+    headers = {"X-API-Key": "demo-key"}
+    thread_id = str(uuid.uuid4())
+    body = {
+        "thread_id": thread_id,
+        "application_file": "candidate_backend.json",
+        "resume_file": "resume_backend.pdf",
+    }
+
+    response = client.post("/v1/candidate/screen", json=body, headers=headers)
+
+    assert response.status_code == 200, response.text
+    client.post("/login", data={"api_key": "demo-key"})
+    detail = client.get(f"/ops/view/{thread_id}").text
+    assert "평가 방식: 실제 AI" in detail and "평가 의견은 시연용 대역" not in detail
+
+
+def test_cards_without_audit_still_publish_and_render():
+    card = _screen(web.demo_runner, 1)
+    del card["audit"]
+    assert "평가 방식" not in str(build_notion_payload(card, "tid"))
+    store = MemoryRunStore()
+    thread_id = str(uuid.uuid4())
+    store.claim(thread_id, "o", "hash")
+    store.save(thread_id, "completed", "compose_card", dossier=card)
+    page = TestClient(
+        create_app(
+            graph_factory=lambda candidate: None,
+            store=store,
+            document_source=None,
+            api_keys={"o": "demo-key"},
+        )
+    )
+    page.post("/login", data={"api_key": "demo-key"})
+    detail = page.get(f"/ops/view/{thread_id}").text
+    assert "감사 정보가 기록되지 않았습니다" in detail
+
+
+@pytest.mark.parametrize(
+    "module, node",
+    [(domain_review, "supervisor_decide"), (domain_card, "compose_card")],
+)
+def test_resumed_audit_keeps_prompts_used_before_the_stop(monkeypatch, module, node):
+    original = getattr(module, node)
+
+    def broken(state):
+        raise RuntimeError("synthetic")
+
+    run = dict(
+        generates_text=True,
+        saver=InMemorySaver(),
+        store=MemoryRunStore(),
+        thread_id=str(uuid.uuid4()),
+    )
+    runner = _writing_runner(PICK, _good_questions(), [])
+    monkeypatch.setattr(module, node, broken)
+    with pytest.raises(RuntimeError):
+        _screen(runner, 1, **run)
+    monkeypatch.setattr(module, node, original)
+
+    audit = _screen(runner, 1, **run)["audit"]
+
+    assert audit["resumed"] is True
+    assert {"reconcile", "interview_questions"} <= set(audit["prompt_versions"])

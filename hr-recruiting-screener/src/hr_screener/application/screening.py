@@ -47,6 +47,20 @@ def _record_screening_scores(trace: Any, card: dict[str, Any]) -> None:
         trace.score("hr_avg_score", float(scores["hr_avg"]), data_type="NUMERIC")
 
 
+# 감사 정보 보강: 재개 여부와 트레이서가 발급한 번호 추가 (감사 정보 없는 카드는 그대로)
+def _complete_audit(card: dict[str, Any], trace: Any, resumed: bool) -> dict[str, Any]:
+    if "audit" not in card:
+        return card
+    extra: dict[str, Any] = {}
+    # 재개하면 프롬프트 버전을 다시 고정하므로 앞 단계와 다를 수 있음
+    if resumed:
+        extra["resumed"] = True
+    trace_id = getattr(trace, "trace_id", None)
+    if trace_id:
+        extra["trace_id"] = trace_id
+    return {**card, "audit": {**card["audit"], **extra}}
+
+
 # 심사 실행·재개: 상태 저장·체크포인트·트레이서를 사용해 같은 심사 ID로 실행하고 카드 반환
 def run_screening(
     graph: Any,
@@ -102,7 +116,9 @@ def run_screening(
             )
             raise
 
-        card = graph.get_state(config).values["card"]
+        card = _complete_audit(
+            graph.get_state(config).values["card"], trace, bool(snapshot.next)
+        )
         if trace is not None:
             trace.set_output(_trace_output_summary(card))
             _record_screening_scores(trace, card)
@@ -169,7 +185,9 @@ async def arun_screening(
             )
             raise
 
-        card = (await graph.aget_state(config)).values["card"]
+        card = _complete_audit(
+            (await graph.aget_state(config)).values["card"], trace, bool(snapshot.next)
+        )
         if trace is not None:
             trace.set_output(_trace_output_summary(card))
             _record_screening_scores(trace, card)

@@ -253,6 +253,7 @@ def make_demo_provider(
     runner: Callable[[str, str], str] = demo_runner,
     max_workers: int = 1,
     generates_text: bool = False,
+    mode: str = "demo",
 ) -> CliAgentProvider:
     if prompt_store is None:
         prompt_store = MemoryPromptStore()
@@ -265,6 +266,7 @@ def make_demo_provider(
         tracer=tracer,
         max_workers=max_workers,
         generates_text=generates_text,
+        mode=mode,
     )
 
 
@@ -275,6 +277,8 @@ class Evaluator(NamedTuple):
     timeout_seconds: float
     # 조정안·면접 질문도 AI가 작성할지
     generates_text: bool = False
+    # 감사 기록에 남기는 평가 방식
+    mode: str = "demo"
 
 
 # 평가 실행기 선택: 환경 변수 HR_SCREENER_EVALUATOR로 demo(기본, 대역)·cli(실제 AI) 중 선택
@@ -290,7 +294,7 @@ def create_evaluator() -> Evaluator:
         if not (os.environ.get(GEMINI_KEY_ENV) or "").strip():
             raise ValueError(f"{GEMINI_KEY_ENV} 없음: .env에 설정하고 다시 시작")
         # 실제 AI는 여러 번 호출하므로 대기를 길게 (초과하면 504, 조회로 확인)
-        return Evaluator(run_cli, 3, 600.0, generates_text=True)
+        return Evaluator(run_cli, 3, 600.0, generates_text=True, mode="cli")
     raise ValueError(f"{EVALUATOR_ENV}는 demo 또는 cli만 허용")
 
 
@@ -395,6 +399,7 @@ def build_web_app(
             runner=evaluator.runner,
             max_workers=evaluator.max_workers,
             generates_text=evaluator.generates_text,
+            mode=evaluator.mode,
         )
         return build_graph(
             candidate, bands, checkpointer=saver, agent_provider=provider, tracer=tracer
@@ -454,6 +459,7 @@ def build_async_web_app(
             runner=evaluator.runner,
             max_workers=evaluator.max_workers,
             generates_text=evaluator.generates_text,
+            mode=evaluator.mode,
         )
         return build_graph(
             candidate,
