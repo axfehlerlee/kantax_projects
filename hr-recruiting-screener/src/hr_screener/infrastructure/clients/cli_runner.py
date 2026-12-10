@@ -1,25 +1,70 @@
+import os
 import subprocess
+import tempfile
 
 from hr_screener.domain.errors import AgentCallError
+from hr_screener.infrastructure.clients.gemini_api import run_gemini
 
-CALL_TIMEOUT_SECONDS = 60
+CALL_TIMEOUT_SECONDS = 120
 
 
-# CLI 명령 구성: 프롬프트가 명령행에 노출되지 않도록 표준 입력으로 전달 (gemini는 인자 방식, 설치 환경에서 확인 필요)
-def build_command(participant: str, prompt: str) -> tuple[list[str], str | None]:
+# codex에서 끄는 기능: 명령 실행·파일 보기·브라우저·앱·플러그인 등 도구 전부
+CODEX_DISABLED_FEATURES = (
+    "shell_tool",
+    "unified_exec",
+    "view_image",
+    "apps",
+    "plugins",
+    "hooks",
+    "memories",
+    "multi_agent",
+    "browser_use",
+    "browser_use_external",
+    "in_app_browser",
+    "computer_use",
+    "image_generation",
+    "skill_search",
+    "tool_suggest",
+)
+# 하위 프로세스에 넘기는 환경 변수: 실행과 CLI 인증에 필요한 것만 (앱의 비밀 값은 제외)
+ENV_NAMES = (
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TMPDIR",
+    "CODEX_HOME",
+    "CLAUDE_CONFIG_DIR",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "SSL_CERT_FILE",
+)
+ENV_PREFIXES = ("OPENAI_", "ANTHROPIC_")
+
+
+# CLI 명령 구성: 이력서가 섞인 프롬프트는 표준 입력으로 전달하고, 도구를 쓸 수 없게 실행
+def build_command(participant: str, prompt: str) -> tuple[list[str], str]:
     if participant == "codex":
-        return (
-            [
-                "codex",
-                "exec",
-                "--sandbox",
-                "read-only",
-                "--skip-git-repo-check",
-                "--ephemeral",
-                "-",
-            ],
-            prompt,
-        )
+        command = [
+            "codex",
+            "exec",
+            "--sandbox",
+            "read-only",
+            "--skip-git-repo-check",
+            "--ephemeral",
+            "--ignore-user-config",
+            "--ignore-rules",
+            "-c",
+            'web_search="disabled"',
+        ]
+        for feature in CODEX_DISABLED_FEATURES:
+            command += ["--disable", feature]
+        return [*command, "-"], prompt
     if participant == "claude_code":
         return (
             [
@@ -27,26 +72,47 @@ def build_command(participant: str, prompt: str) -> tuple[list[str], str | None]
                 "-p",
                 "--tools",
                 "",
+                "--strict-mcp-config",
+                "--safe-mode",
+                "--setting-sources",
+                "",
+                "--disable-slash-commands",
                 "--output-format",
                 "text",
                 "--no-session-persistence",
             ],
             prompt,
         )
-    if participant == "gemini":
-        return (["gemini", "-p", prompt], None)
     raise AgentCallError("unknown_participant", participant)
 
 
-# CLI 실행기: 세 CLI를 비대화형으로 호출해 표준 출력 반환
+# 환경 변수 정리: 허용 목록만 골라 하위 프로세스에 전달
+def child_env() -> dict[str, str]:
+    return {
+        name: value
+        for name, value in os.environ.items()
+        if name in ENV_NAMES or name.startswith(ENV_PREFIXES)
+    }
+
+
+# 평가자 실행기: gemini는 API로, 나머지는 빈 임시 폴더에서 CLI를 비대화형으로 호출
 def run_cli(
     participant: str, prompt: str, timeout: float = CALL_TIMEOUT_SECONDS
 ) -> str:
+    if participant == "gemini":
+        return run_gemini(prompt, timeout)
     command, stdin = build_command(participant, prompt)
     try:
-        done = subprocess.run(
-            command, input=stdin, capture_output=True, text=True, timeout=timeout
-        )
+        with tempfile.TemporaryDirectory(prefix="hr-eval-") as workdir:
+            done = subprocess.run(
+                command,
+                input=stdin,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                cwd=workdir,
+                env=child_env(),
+            )
     except FileNotFoundError as exc:
         raise AgentCallError("not_installed", command[0]) from exc
     except PermissionError as exc:

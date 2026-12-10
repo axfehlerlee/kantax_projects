@@ -5,7 +5,10 @@ from typing import Any
 from hr_screener.adapters.agents.cli_provider import CliAgentProvider
 from hr_screener.adapters.memory.prompt_store import MemoryPromptStore
 from hr_screener.application.prompts import PromptSession, seed_default_prompts
-from hr_screener.infrastructure.clients.cli_runner import run_cli
+from hr_screener.infrastructure.clients.cli_runner import (
+    CALL_TIMEOUT_SECONDS,
+    run_cli,
+)
 from hr_screener.infrastructure.config import load_json
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
@@ -19,7 +22,7 @@ def verify_participants(
         ("tech", "claude_code"),
         ("hr", "codex"),
     ),
-    timeout: float = 90.0,
+    timeout: float = CALL_TIMEOUT_SECONDS,
 ) -> list[dict[str, Any]]:
     rubrics = load_json(FIXTURES_DIR / "role_rubrics.json")
     prompt_store = MemoryPromptStore()

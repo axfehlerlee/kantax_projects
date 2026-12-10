@@ -1,7 +1,9 @@
 import json
 import os
+import shutil
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from fastapi import FastAPI
 from langgraph.checkpoint.memory import InMemorySaver
@@ -20,6 +22,8 @@ from hr_screener.application.ports import NotionClient, PromptStore, ScreeningTr
 from hr_screener.application.prompts import PromptSession, seed_default_prompts
 from hr_screener.application.screening import run_screening
 from hr_screener.domain.errors import DocumentFetchError
+from hr_screener.infrastructure.clients.cli_runner import run_cli
+from hr_screener.infrastructure.clients.gemini_api import API_KEY_ENV as GEMINI_KEY_ENV
 from hr_screener.infrastructure.clients.langfuse_prompt_store import LangfusePromptStore
 from hr_screener.infrastructure.clients.langfuse_tracer import (
     LangfuseTracer,
@@ -70,6 +74,9 @@ def _extract_after(prompt: str, marker: str) -> dict[str, Any]:
     decoder = json.JSONDecoder()
     value, _ = decoder.raw_decode(tail.lstrip())
     return value if isinstance(value, dict) else {}
+
+
+EVALUATOR_ENV = "HR_SCREENER_EVALUATOR"
 
 
 # 로컬 시연용 결정적 평가 실행기: 외부 API 없이 체크리스트·점수·조정안 수용 흐름을 재현
@@ -243,14 +250,44 @@ def make_demo_provider(
     target_role: str = "backend",
     prompt_store: PromptStore | None = None,
     tracer: ScreeningTracer | None = None,
+    runner: Callable[[str, str], str] = demo_runner,
+    max_workers: int = 1,
 ) -> CliAgentProvider:
     if prompt_store is None:
         prompt_store = MemoryPromptStore()
         seed_default_prompts(prompt_store, target_role)
     session = PromptSession(prompt_store, target_role)
     return CliAgentProvider(
-        runner=demo_runner, prompt_session=session, rubrics=rubrics, tracer=tracer
+        runner=runner,
+        prompt_session=session,
+        rubrics=rubrics,
+        tracer=tracer,
+        max_workers=max_workers,
     )
+
+
+# 평가 설정: 실행기와 그에 맞는 동시 호출 수·심사 응답 대기 시간
+class Evaluator(NamedTuple):
+    runner: Callable[[str, str], str]
+    max_workers: int
+    timeout_seconds: float
+
+
+# 평가 실행기 선택: 환경 변수 HR_SCREENER_EVALUATOR로 demo(기본, 대역)·cli(실제 AI) 중 선택
+def create_evaluator() -> Evaluator:
+    kind = (os.environ.get(EVALUATOR_ENV) or "demo").strip().lower()
+    if kind == "demo":
+        return Evaluator(demo_runner, 1, 120.0)
+    if kind == "cli":
+        missing = [name for name in ("codex", "claude") if shutil.which(name) is None]
+        if missing:
+            raise ValueError(f"CLI 없음: {', '.join(missing)} 설치·로그인 후 다시 시작")
+        # 평가자 구성이 하나라도 빠진 채 판정하지 않도록 시작할 때 막음
+        if not (os.environ.get(GEMINI_KEY_ENV) or "").strip():
+            raise ValueError(f"{GEMINI_KEY_ENV} 없음: .env에 설정하고 다시 시작")
+        # 실제 AI는 여러 번 호출하므로 대기를 길게 (초과하면 504, 조회로 확인)
+        return Evaluator(run_cli, 3, 600.0)
+    raise ValueError(f"{EVALUATOR_ENV}는 demo 또는 cli만 허용")
 
 
 def _make_application_loader(root: Path):
@@ -312,6 +349,7 @@ def build_web_app(
     seed_demo: bool = True,
     use_langfuse: bool = False,
 ) -> FastAPI:
+    evaluator = create_evaluator()
     keys = (
         api_keys
         if api_keys is not None
@@ -350,6 +388,8 @@ def build_web_app(
             candidate["target_role"],
             prompt_store=prompt_store,
             tracer=tracer,
+            runner=evaluator.runner,
+            max_workers=evaluator.max_workers,
         )
         return build_graph(
             candidate, bands, checkpointer=saver, agent_provider=provider, tracer=tracer
@@ -362,6 +402,7 @@ def build_web_app(
         pdf_extractor=create_pdf_extractor(),
         api_keys=keys,
         application_loader=app_loader,
+        timeout_seconds=evaluator.timeout_seconds,
         tracer=tracer,
     )
 
@@ -373,8 +414,11 @@ def build_async_web_app(
     api_keys: dict[str, str] | None = None,
     use_langfuse: bool = False,
     notion_client: NotionClient | None = None,
-    timeout_seconds: float = 120.0,
+    timeout_seconds: float | None = None,
 ) -> FastAPI:
+    evaluator = create_evaluator()
+    if timeout_seconds is None:
+        timeout_seconds = evaluator.timeout_seconds
     keys = (
         api_keys
         if api_keys is not None
@@ -402,6 +446,8 @@ def build_async_web_app(
             candidate["target_role"],
             prompt_store=prompt_store,
             tracer=tracer,
+            runner=evaluator.runner,
+            max_workers=evaluator.max_workers,
         )
         return build_graph(
             candidate,

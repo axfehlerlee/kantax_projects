@@ -11,7 +11,8 @@ from hr_screener.infrastructure.files.pdf_reader import extract_pages
 
 OCR_ENV = "HR_SCREENER_OCR"
 TESSERACT_LANGUAGES = ("kor", "eng")
-RENDER_DPI = 300
+# 합성 한국어 스캔본 비교에서 300·200보다 150이 글자 일치율이 높았음
+RENDER_DPI = 150
 MAX_RENDER_PIXELS = 25_000_000
 MAX_OCR_PAGES = 10
 OCR_TIMEOUT_SECONDS = 60.0

@@ -114,13 +114,14 @@ def test_failed_participant_is_excluded_and_reported(candidate, bands):
     assert "집계 제외: tech/codex" in result["decision_reason"]
 
 
-def test_no_valid_opinion_raises(candidate, bands):
+def test_no_valid_opinion_is_incomplete(candidate, bands):
     state = reviewed_state(candidate, bands)
     for key in ("tech_review", "hr_review"):
         for opinion in state[key]["opinions"]:
             opinion["status"] = "failed"
-    with pytest.raises(ValueError):
-        supervisor_decide(state)
+    result = supervisor_decide(state)
+    assert result["final_decision"] == "평가 미완료"
+    assert "실무, HR" in result["decision_reason"]
 
 
 def test_returns_only_decision_fields_and_keeps_state(candidate, bands):
