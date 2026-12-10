@@ -339,7 +339,16 @@
   {% else %}
   <section class="card block">
     <h1>심사 {{ row.thread_id }}</h1>
-    <p class="meta">아직 심사 결과가 생성되지 않았습니다. (현재 상태: {{ row.status }})</p>
+    {% if row.status in ("pending", "running") and stale_run %}
+      <p class="meta">진행 갱신이 없어 응답을 확인할 수 없습니다. 자동 새로 고침을 중단했습니다. 심사 ID와 함께 운영자에게 알려 주세요.</p>
+    {% elif row.status in ("pending", "running") %}
+      <p class="meta">심사 진행 중입니다. (현재 단계: {{ row.current_stage or "접수" }}) 3초마다 새로 고칩니다.</p>
+      <script>setTimeout(function () { location.reload(); }, 3000);</script>
+    {% elif row.status == "failed" %}
+      <p class="meta">심사가 실패했습니다. (멈춘 단계: {{ row.current_stage or "접수" }}) 심사 ID와 함께 운영자에게 알려 주세요.</p>
+    {% else %}
+      <p class="meta">아직 심사 결과가 생성되지 않았습니다. (현재 상태: {{ row.status }})</p>
+    {% endif %}
   </section>
   {% endif %}
 {% endblock %}

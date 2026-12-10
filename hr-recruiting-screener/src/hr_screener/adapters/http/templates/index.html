@@ -15,6 +15,12 @@
     .stat-cond .stat-label { color:var(--cond); }
     .stat-warn .stat-label { color:var(--rej); }
 
+    .request { padding:16px 18px; margin-bottom:20px; }
+    .request form { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin-top:10px; }
+    .request label { display:flex; flex-direction:column; gap:4px; flex:1 1 240px; font-size:13px; font-weight:600; color:var(--muted); }
+    .request input { padding:9px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; color:var(--ink); }
+    .form-error { margin:8px 0 0; color:var(--rej); font-weight:600; }
+
     .panel { overflow:hidden; }
     .panel-head { padding:14px 18px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:8px; }
     .panel-head h2 { font-size:16px; }
@@ -53,6 +59,38 @@
   </div>
 
   {% if ops %}
+  <section class="card request" aria-label="심사 요청">
+    <h2>새 심사 요청</h2>
+    {% if form_error %}<p class="form-error" role="alert">{{ form_error }}</p>{% endif %}
+    <form id="screening-request-form" method="post" action="/ops/screen">
+      <label>지원서 파일
+        <input name="application_file" list="applications" required maxlength="200" autocomplete="off">
+      </label>
+      <label>이력서 파일
+        <input name="resume_file" list="resumes" required maxlength="200" autocomplete="off">
+      </label>
+      <button class="btn" type="submit">심사 시작</button>
+      <datalist id="applications">{% for name in examples.applications %}<option value="{{ name }}">{% endfor %}</datalist>
+      <datalist id="resumes">{% for name in examples.resumes %}<option value="{{ name }}">{% endfor %}</datalist>
+    </form>
+    <script>
+      const screeningForm = document.getElementById("screening-request-form");
+      const screeningButton = screeningForm.querySelector('button[type="submit"]');
+      screeningForm.addEventListener("submit", function (event) {
+        if (screeningForm.dataset.submitting === "true") {
+          event.preventDefault();
+          return;
+        }
+        screeningForm.dataset.submitting = "true";
+        screeningButton.disabled = true;
+      });
+      window.addEventListener("pageshow", function () {
+        delete screeningForm.dataset.submitting;
+        screeningButton.disabled = false;
+      });
+    </script>
+  </section>
+
   <nav class="tabs" aria-label="HR 운영 필터">
     <a class="tab {% if scope == 'all' %}active{% endif %}" href="/ops?scope=all">전체 ({{ counts.all }})</a>
     <a class="tab {% if scope == 'finalists' %}active{% endif %}" href="/ops?scope=finalists">대면 면접 후보 ({{ counts.finalists }})</a>

@@ -350,6 +350,16 @@ def seed_demo_runs(
     return seeded
 
 
+# 요청 폼 예시: 로컬 문서 소스일 때 fixtures의 지원서·이력서 파일 이름
+def _form_examples(fixtures_dir: Path, doc_source: Any) -> dict[str, list[str]]:
+    examples = {
+        "applications": sorted(p.name for p in fixtures_dir.glob("candidate_*.json"))
+    }
+    if isinstance(doc_source, LocalDocumentSource):
+        examples["resumes"] = sorted(p.name for p in fixtures_dir.glob("*.pdf"))
+    return examples
+
+
 # 웹 앱 조립(Composition Root): 4계층의 드라이버·어댑터·유스케이스를 연결한 FastAPI 앱 반환
 def build_web_app(
     fixtures_dir: Path = FIXTURES_DIR,
@@ -414,6 +424,7 @@ def build_web_app(
         application_loader=app_loader,
         timeout_seconds=evaluator.timeout_seconds,
         tracer=tracer,
+        form_examples=_form_examples(fixtures_dir, doc_source),
     )
 
 
@@ -483,6 +494,7 @@ def build_async_web_app(
         tracer=tracer,
         lifespan=lifespan,
         use_async=True,
+        form_examples=_form_examples(fixtures_dir, doc_source),
     )
 
 
