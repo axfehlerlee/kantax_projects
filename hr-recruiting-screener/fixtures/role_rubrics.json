@@ -39,7 +39,7 @@
         "required_vars": ["final_decision", "decision_reason", "facts", "special_notes", "conflict_reasons"]
       }
     },
-    "model_note": "기본 모델은 gpt-6-luna이나, 개발환경에서는 3개 AI 에이전트(Codex, Claude Code, Gemini) 어댑터로 다수결 토론 구성"
+    "model_note": "단일 모델 대신, 개발환경에서는 3개 AI 에이전트(Codex, Claude Code, Gemini) 어댑터로 다수결 토론 구성"
   },
   "scoring_scale": {
     "range": [1, 5],
