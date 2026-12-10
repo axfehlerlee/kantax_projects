@@ -1,4 +1,5 @@
 import copy
+import difflib
 import hashlib
 from typing import Any
 
@@ -22,6 +23,30 @@ def document_status(pages: list[dict[str, Any]]) -> str:
 # 공백 제거: OCR이 글자 사이 공백을 다르게 읽어도 같은 문장으로 비교
 def _compact(text: str) -> str:
     return "".join(text.split())
+
+
+# OCR 오타 허용 기준: 관련 없는 문장은 걸리지 않도록 높게 잡고, 짧은 인용문은 완전 일치만 인정
+OCR_HINT_SIMILARITY = 0.8
+OCR_FUZZY_MIN_CHARS = 8
+
+
+# OCR 위치 후보 판정: 공백을 뺀 인용문이 그대로 있거나 몇 글자만 다른 구간이 있는지 확인
+def _appears_in_ocr(quote: str, text: str) -> bool:
+    needle, haystack = _compact(quote), _compact(text)
+    if needle in haystack:
+        return True
+    if len(needle) < OCR_FUZZY_MIN_CHARS:
+        return False
+    matcher = difflib.SequenceMatcher(autojunk=False)
+    matcher.set_seq2(needle)
+    for start in range(max(1, len(haystack) - len(needle) + 1)):
+        matcher.set_seq1(haystack[start : start + len(needle)])
+        if (
+            matcher.quick_ratio() >= OCR_HINT_SIMILARITY
+            and matcher.ratio() >= OCR_HINT_SIMILARITY
+        ):
+            return True
+    return False
 
 
 # 근거 연결: 팩트의 인용문이 문서 어느 페이지에 있는지 찾아 evidence와 검증 여부 기록
@@ -50,7 +75,7 @@ def attach_evidence(
                 (
                     p
                     for p in sorted(pages, key=lambda p: p["page"] != claimed)
-                    if p.get("status") == "ocr" and _compact(quote) in _compact(p["text"])
+                    if p.get("status") == "ocr" and _appears_in_ocr(quote, p["text"])
                 ),
                 None,
             )
