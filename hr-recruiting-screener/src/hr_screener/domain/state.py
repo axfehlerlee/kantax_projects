@@ -3,7 +3,7 @@ import uuid
 from typing import Annotated, Any, List, TypedDict
 
 
-# 공통 심사 상태: 노드 간 공유 필드 (발제 12개 필드 + decision_reason + card)
+# 공통 심사 상태: 노드 간 공유 필드 (공통 12개 필드 + decision_reason + card)
 class CandidateScreeningState(TypedDict):
     applicant_name: str
     target_role: str
