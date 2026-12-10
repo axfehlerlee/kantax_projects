@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from hr_screener.application.ports import NotionClient, RunStore, ScreeningTracer
+from hr_screener.application.prompts import mask_data
 from hr_screener.domain.briefing import (
     is_interview_candidate,
     meeting_reasons,
@@ -25,10 +26,12 @@ def _opinion_line(o: dict[str, Any]) -> str:
     return f"{o['participant']} · {o['stance']} · {o['reason']}{conditions}"
 
 
-# 카드 → Notion 발행 데이터: 속성(심사 ID·직무·판정 등)과 본문 블록(팩트·평가·쟁점·질문) 구성
+# 카드 → Notion 발행 데이터: 연락처·주민번호를 가린 뒤 속성과 본문 블록(팩트·평가·쟁점·질문) 구성
 def build_notion_payload(
     card: dict[str, Any], thread_id: str, card_version: int = CARD_VERSION
 ) -> dict[str, Any]:
+    # 인용문을 자르기 전에 먼저 가림: 잘린 번호 일부가 남지 않도록 (원본 카드는 바꾸지 않음)
+    card = mask_data(card)
     applicant = card["applicant"]
     decision = card["decision"]
     rec = card["reconciliation"]

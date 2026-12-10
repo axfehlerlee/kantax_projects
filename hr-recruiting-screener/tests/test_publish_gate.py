@@ -6,6 +6,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from hr_screener.adapters.memory.run_store import MemoryRunStore
 from hr_screener.application import workflow_nodes
+from hr_screener.application.prompts import mask_sensitive
 from hr_screener.application.publishing import build_notion_payload
 from hr_screener.application.screening import publish_run, run_screening
 from hr_screener.domain.review import supervisor_decide
@@ -294,3 +295,67 @@ def test_notion_checkbox_uses_the_same_rule_as_the_gate(card):
     props = build_notion_payload(legacy, "t")["properties"]
     assert is_interview_candidate(legacy) is True
     assert props["면접 대상"] is True
+
+
+# ---------- Notion 발행 전 민감정보 마스킹 ----------
+
+CONTACTS = ("leak@example.com", "010-1234-5678", "900101-1234567")
+
+
+def _payload_text(card):
+    return str(build_notion_payload(card, "11111111-1111-4111-8111-111111111111"))
+
+
+def test_notion_payload_masks_contacts_in_every_text_field(card):
+    leak = " ".join(CONTACTS)
+    card["facts"][0]["statement"] += f" {leak}"
+    card["facts"][0]["evidence"] = [
+        {"document_id": "resume.pdf", "page": 1, "quote": f"원문 {leak}"}
+    ]
+    card["facts"][0]["verified"] = True
+    card["tech_review"]["opinions"][0]["reason"] = leak
+    card["hr_review"]["opinions"][0]["conditions"] = [leak]
+    card["interview_questions"][0] = leak
+    card["decision"]["decision_reason"] = leak
+    card["special_notes"] = [{"severity": "high", "title": leak, "detail": leak}]
+
+    text = _payload_text(card)
+
+    assert not any(value in text for value in CONTACTS)
+    for marker in ("[이메일]", "[전화번호]", "[주민번호]"):
+        assert marker in text
+    assert "11111111-1111-4111-8111-111111111111" in text
+    # 내부 카드는 원문 유지
+    assert card["decision"]["decision_reason"] == leak
+
+
+def test_notion_masking_runs_before_long_quotes_are_clipped(card):
+    quote = "가" * 292 + " 010-1234-5678"
+    card["facts"][0]["verified"] = True
+    card["facts"][0]["evidence"] = [
+        {"document_id": "resume.pdf", "page": 1, "quote": quote}
+    ]
+    assert "010-12" not in _payload_text(card)
+
+
+@pytest.mark.parametrize(
+    "phone",
+    [
+        "010-1234-5678",
+        "010.1234.5678",
+        "010 1234 5678",
+        "01012345678",
+        "+82 10-1234-5678",
+        "+82-10-1234-5678",
+    ],
+)
+def test_mask_covers_common_phone_formats(phone):
+    assert mask_sensitive(f"연락처 {phone} 끝") == "연락처 [전화번호] 끝"
+
+
+@pytest.mark.parametrize(
+    "plain", ["2019-2024 재직", "처리량 10,000건", "p95 120.5ms", "버전 1.2.3"]
+)
+def test_mask_leaves_ordinary_numbers_alone(plain):
+    assert mask_sensitive(plain) == plain
+
