@@ -27,6 +27,9 @@ DECISION_QUESTIONS = {
 # 질문 2에 그대로 옮기는 확인 조건의 최대 개수
 QUESTION_CONDITION_LIMIT = 3
 
+# 확인 조건이 하나도 없을 때의 조정안
+NO_CONDITION_PROPOSAL = "조건 없이 판정안 통일 요청"
+
 # 평가 미완료: 실무·HR 중 한쪽 평가가 전부 실패해 면접 권고 판정을 낼 수 없는 상태
 INCOMPLETE_DECISION = "평가 미완료"
 
@@ -86,7 +89,7 @@ def reconcile(
     proposal = propose(state, attempt) if propose is not None else None
     if not proposal:
         conditions = sorted({c.strip() for o in opinions for c in o["conditions"]})
-        proposal = " / ".join(conditions) if conditions else "조건 없이 판정안 통일 요청"
+        proposal = " / ".join(conditions) if conditions else NO_CONDITION_PROPOSAL
     reasons.append(f"[조정 {attempt}회] 조정안: {proposal}")
 
     return {

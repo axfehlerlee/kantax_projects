@@ -14,7 +14,11 @@ from hr_screener.domain.drafting import (
     question_bases,
 )
 from hr_screener.domain.errors import AgentCallError, AgentResponseError
-from hr_screener.domain.review import SUPERVISOR, generate_interview_questions
+from hr_screener.domain.review import (
+    NO_CONDITION_PROPOSAL,
+    SUPERVISOR,
+    generate_interview_questions,
+)
 
 STANCES = {"approve", "conditional", "reject"}
 CHECK_STATUSES = {"pass", "warn", "fail", "unknown"}
@@ -119,8 +123,6 @@ class CliAgentProvider:
         self.max_workers = max_workers
         # 평가 방식 표시 (demo: 대역, cli: 실제 AI)
         self.mode = mode
-        # 위원장 작성 단계에서 실제로 호출한 프롬프트
-        self.written: set[str] = set()
         # 조정안·면접 질문까지 AI가 작성할지 (중앙 프롬프트 세션이 있어야 함)
         self.generates_text = generates_text and prompt_session is not None
         self.trace = trace
@@ -343,6 +345,21 @@ class CliAgentProvider:
             "status": "ok",
         }
 
+    # 작성 프롬프트 판별: 재개해도 같은 결과가 나오도록 심사 상태에서 계산
+    def _written_prompts(self, state: dict[str, Any]) -> set[str]:
+        if not self.generates_text:
+            return set()
+        written = set()
+        # 확인 조건이 있었던 조정만 조정안 작성을 호출함
+        if any(
+            "] 조정안:" in reason and not reason.endswith(NO_CONDITION_PROPOSAL)
+            for reason in state["conflict_reasons"]
+        ):
+            written.add("reconcile")
+        if state["final_decision"] in DRAFTING_DECISIONS:
+            written.add("interview_questions")
+        return written
+
     # 감사 정보: 평가 방식·고정한 프롬프트 버전·면접 질문 작성 주체
     def describe_run(self, state: dict[str, Any]) -> dict[str, Any]:
         # 규칙 질문은 상태만으로 다시 만들 수 있으므로 비교해 작성 주체를 판별
@@ -350,13 +367,12 @@ class CliAgentProvider:
             state["interview_questions"]
             != generate_interview_questions(state)["interview_questions"]
         )
+        used = {*EVALUATION_PROMPTS, *self._written_prompts(state)}
         return {
             "mode": self.mode,
             # 평가·토론은 항상 실행, 작성 프롬프트는 호출한 것만
             "prompt_versions": {
-                key: version
-                for key, version in self.versions.items()
-                if key in EVALUATION_PROMPTS or key in self.written
+                key: version for key, version in self.versions.items() if key in used
             },
             "questions_by": "ai" if drafted else "rules",
         }
@@ -375,7 +391,6 @@ class CliAgentProvider:
             except ValueError as exc:
                 raise AgentResponseError(str(exc)) from exc
 
-        self.written.add(kind)
         # 프롬프트 저장소·실행기의 어떤 오류도 심사를 멈추지 않음
         try:
             prompt, prompt_obj = self.prompt_session.render_with_template(

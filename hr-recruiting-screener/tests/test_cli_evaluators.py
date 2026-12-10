@@ -16,6 +16,7 @@ from hr_screener.adapters.http.api import create_app
 from hr_screener.adapters.memory.run_store import MemoryRunStore
 from hr_screener.adapters.memory.tracer import MemoryTracer
 from hr_screener.application.publishing import build_notion_payload
+from hr_screener.domain import card as domain_card
 from hr_screener.domain import drafting
 from hr_screener.domain import review as domain_review
 from hr_screener.domain.drafting import assemble_questions, build_proposal
@@ -607,3 +608,31 @@ def test_cards_without_audit_still_publish_and_render():
     page.post("/login", data={"api_key": "demo-key"})
     detail = page.get(f"/ops/view/{thread_id}").text
     assert "감사 정보가 기록되지 않았습니다" in detail
+
+
+@pytest.mark.parametrize(
+    "module, node",
+    [(domain_review, "supervisor_decide"), (domain_card, "compose_card")],
+)
+def test_resumed_audit_keeps_prompts_used_before_the_stop(monkeypatch, module, node):
+    original = getattr(module, node)
+
+    def broken(state):
+        raise RuntimeError("synthetic")
+
+    run = dict(
+        generates_text=True,
+        saver=InMemorySaver(),
+        store=MemoryRunStore(),
+        thread_id=str(uuid.uuid4()),
+    )
+    runner = _writing_runner(PICK, _good_questions(), [])
+    monkeypatch.setattr(module, node, broken)
+    with pytest.raises(RuntimeError):
+        _screen(runner, 1, **run)
+    monkeypatch.setattr(module, node, original)
+
+    audit = _screen(runner, 1, **run)["audit"]
+
+    assert audit["resumed"] is True
+    assert {"reconcile", "interview_questions"} <= set(audit["prompt_versions"])
