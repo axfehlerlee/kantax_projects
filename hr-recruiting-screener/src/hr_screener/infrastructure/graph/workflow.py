@@ -85,7 +85,15 @@ def build_graph(
     graph.add_node("reconcile", reconcile_node)
     graph.add_node("supervisor_decide", domain_review.supervisor_decide)
     graph.add_node("generate_interview_questions", questions_node)
-    graph.add_node("compose_card", domain_card.compose_card)
+    describe_run = getattr(agent_provider, "describe_run", None)
+
+    def _compose_card(state: CandidateScreeningState) -> dict[str, Any]:
+        update = domain_card.compose_card(state)
+        if describe_run is not None:
+            update["card"]["audit"] = describe_run(state)
+        return update
+
+    graph.add_node("compose_card", _compose_card)
 
     graph.add_edge(START, "main_supervisor")
     graph.add_conditional_edges(

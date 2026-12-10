@@ -7,7 +7,10 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
+from hr_screener.adapters.memory.tracer import MemoryTracer
+from hr_screener.application.publishing import build_notion_payload
 from hr_screener.domain import drafting
 from hr_screener.domain.drafting import assemble_questions, build_proposal
 from hr_screener.domain.errors import AgentCallError
@@ -237,7 +240,7 @@ def test_gemini_does_not_keep_retrying(monkeypatch, responses, expected_calls):
 
 
 # ---------- 동시 호출 ----------
-def _screen(runner, max_workers, generates_text=False):
+def _screen(runner, max_workers, generates_text=False, tracer=None):
     import uuid
 
     from langgraph.checkpoint.memory import InMemorySaver
@@ -262,7 +265,9 @@ def _screen(runner, max_workers, generates_text=False):
         agent_provider=provider,
     )
     tid = str(uuid.uuid4())
-    return run_screening(graph, candidate, tid, MemoryRunStore(), owner="o")
+    return run_screening(
+        graph, candidate, tid, MemoryRunStore(), tracer=tracer, owner="o"
+    )
 
 
 def test_evaluators_run_together_and_keep_order():
@@ -478,3 +483,34 @@ def test_question_basis_states_whether_the_fact_was_verified(
     }
     base = drafting.question_bases(state)[0]
     assert base["kind"] == kind and phrase in base["lead"]
+
+
+# ---------- 감사 기록 ----------
+@pytest.mark.parametrize(
+    "generates_text, reply, questions_by",
+    [(False, None, "rules"), (True, "good", "ai"), (True, "JSON 아님", "rules")],
+)
+def test_card_records_who_wrote_the_questions(generates_text, reply, questions_by):
+    reply = _good_questions() if reply == "good" else reply
+    card = _screen(_writing_runner(PICK, reply, []), 1, generates_text=generates_text)
+    assert card["audit"]["questions_by"] == questions_by
+    assert card["audit"]["prompt_versions"]["interview_questions"] == 1
+    assert card["audit"]["mode"] == "demo"
+    assert "trace_id" not in card["audit"]
+
+
+def test_card_keeps_the_trace_id_of_the_screening():
+    card = _screen(web.demo_runner, 1, tracer=MemoryTracer())
+    assert card["audit"]["trace_id"] == "mem-1"
+    notion = build_notion_payload(card, "tid")["children"][-1]["text"]
+    assert "시연용 대역" in notion and "tech_opinion v1" in notion
+
+
+def test_briefing_page_shows_the_audit_record():
+    client = TestClient(web.build_web_app())
+    client.post("/login", data={"api_key": "demo-key"})
+    page = client.get("/ops").text
+    thread_id = page.split("/ops/view/", 1)[1].split('"', 1)[0]
+    detail = client.get(f"/ops/view/{thread_id}").text
+    assert "감사 기록" in detail and thread_id in detail
+    assert "질문 작성: 코드 규칙" in detail and "interview_questions v1" in detail

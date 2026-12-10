@@ -14,7 +14,7 @@ from hr_screener.domain.drafting import (
     question_bases,
 )
 from hr_screener.domain.errors import AgentCallError, AgentResponseError
-from hr_screener.domain.review import SUPERVISOR
+from hr_screener.domain.review import SUPERVISOR, generate_interview_questions
 
 STANCES = {"approve", "conditional", "reject"}
 CHECK_STATUSES = {"pass", "warn", "fail", "unknown"}
@@ -110,10 +110,13 @@ class CliAgentProvider:
         tracer: ScreeningTracer | None = None,
         max_workers: int = 1,
         generates_text: bool = False,
+        mode: str = "demo",
     ):
         self.runner = runner
         # 동시에 호출할 평가자 수 (1이면 순서대로)
         self.max_workers = max_workers
+        # 평가 방식 표시 (demo: 대역, cli: 실제 AI)
+        self.mode = mode
         # 조정안·면접 질문까지 AI가 작성할지 (중앙 프롬프트 세션이 있어야 함)
         self.generates_text = generates_text and prompt_session is not None
         self.trace = trace
@@ -334,6 +337,19 @@ class CliAgentProvider:
             "acknowledged_issues": list(dict.fromkeys(issues)),
             **parsed,
             "status": "ok",
+        }
+
+    # 감사 정보: 평가 방식·고정한 프롬프트 버전·면접 질문 작성 주체
+    def describe_run(self, state: dict[str, Any]) -> dict[str, Any]:
+        # 규칙 질문은 상태만으로 다시 만들 수 있으므로 비교해 작성 주체를 판별
+        drafted = self.generates_text and (
+            state["interview_questions"]
+            != generate_interview_questions(state)["interview_questions"]
+        )
+        return {
+            "mode": self.mode,
+            "prompt_versions": dict(self.versions),
+            "questions_by": "ai" if drafted else "rules",
         }
 
     # 위원장 작성: 중앙 프롬프트 컴파일 → 호출 → 근거 대조 (실패 시 None, 호출 측이 규칙으로 대체)

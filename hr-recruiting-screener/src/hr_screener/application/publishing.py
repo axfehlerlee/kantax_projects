@@ -27,6 +27,17 @@ def _opinion_line(o: dict[str, Any]) -> str:
 
 
 # 카드 → Notion 발행 데이터: 연락처·주민번호를 가린 뒤 속성과 본문 블록(팩트·평가·쟁점·질문) 구성
+# 감사 기록 문단: 평가 방식·프롬프트 버전 (감사 정보가 없는 카드는 생략)
+def _audit_blocks(audit: dict[str, Any] | None) -> list[dict[str, str]]:
+    if not audit:
+        return []
+    versions = ", ".join(
+        f"{key} v{version}" for key, version in audit["prompt_versions"].items()
+    )
+    mode = "실제 AI" if audit["mode"] == "cli" else "시연용 대역"
+    return [{"type": "paragraph", "text": f"평가 방식: {mode} · 프롬프트: {versions}"}]
+
+
 def build_notion_payload(
     card: dict[str, Any], thread_id: str, card_version: int = CARD_VERSION
 ) -> dict[str, Any]:
@@ -144,6 +155,7 @@ def build_notion_payload(
         ],
         {"type": "heading_2", "text": "심사 기록(내부)"},
         {"type": "paragraph", "text": decision["decision_reason"]},
+        *_audit_blocks(card.get("audit")),
     ]
     return {
         "key": publish_key(thread_id, card_version),

@@ -47,6 +47,14 @@ def _record_screening_scores(trace: Any, card: dict[str, Any]) -> None:
         trace.score("hr_avg_score", float(scores["hr_avg"]), data_type="NUMERIC")
 
 
+# 추적 번호 기록: 트레이서가 발급한 번호를 카드 감사 정보에 추가
+def _with_trace_id(card: dict[str, Any], trace: Any) -> dict[str, Any]:
+    trace_id = getattr(trace, "trace_id", None)
+    if not trace_id:
+        return card
+    return {**card, "audit": {**card.get("audit", {}), "trace_id": trace_id}}
+
+
 # 심사 실행·재개: 상태 저장·체크포인트·트레이서를 사용해 같은 심사 ID로 실행하고 카드 반환
 def run_screening(
     graph: Any,
@@ -102,7 +110,7 @@ def run_screening(
             )
             raise
 
-        card = graph.get_state(config).values["card"]
+        card = _with_trace_id(graph.get_state(config).values["card"], trace)
         if trace is not None:
             trace.set_output(_trace_output_summary(card))
             _record_screening_scores(trace, card)
@@ -169,7 +177,7 @@ async def arun_screening(
             )
             raise
 
-        card = (await graph.aget_state(config)).values["card"]
+        card = _with_trace_id((await graph.aget_state(config)).values["card"], trace)
         if trace is not None:
             trace.set_output(_trace_output_summary(card))
             _record_screening_scores(trace, card)

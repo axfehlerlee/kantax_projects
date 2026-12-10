@@ -200,4 +200,5 @@ def build_briefing_view(row: dict[str, Any]) -> dict[str, Any] | None:
         "hr_review": card["hr_review"],
         "reconciliation": card["reconciliation"],
         "notion_url": card.get("notion_url"),
+        "audit": card.get("audit"),
     }

@@ -253,6 +253,7 @@ def make_demo_provider(
     runner: Callable[[str, str], str] = demo_runner,
     max_workers: int = 1,
     generates_text: bool = False,
+    mode: str = "demo",
 ) -> CliAgentProvider:
     if prompt_store is None:
         prompt_store = MemoryPromptStore()
@@ -265,6 +266,7 @@ def make_demo_provider(
         tracer=tracer,
         max_workers=max_workers,
         generates_text=generates_text,
+        mode=mode,
     )
 
 
@@ -395,6 +397,7 @@ def build_web_app(
             runner=evaluator.runner,
             max_workers=evaluator.max_workers,
             generates_text=evaluator.generates_text,
+            mode="cli" if evaluator.generates_text else "demo",
         )
         return build_graph(
             candidate, bands, checkpointer=saver, agent_provider=provider, tracer=tracer
@@ -454,6 +457,7 @@ def build_async_web_app(
             runner=evaluator.runner,
             max_workers=evaluator.max_workers,
             generates_text=evaluator.generates_text,
+            mode="cli" if evaluator.generates_text else "demo",
         )
         return build_graph(
             candidate,
