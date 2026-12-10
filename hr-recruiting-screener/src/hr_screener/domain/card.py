@@ -109,6 +109,15 @@ def collect_special_notes(state: CandidateScreeningState) -> list[dict[str, str]
             f"{doc_name}에서 텍스트를 추출하지 못해 원문 직접 확인 필요",
         )
 
+    if doc.get("status") == "ocr":
+        add(
+            "document",
+            "medium",
+            "document",
+            "OCR로 읽은 문서",
+            "글자 인식 결과는 틀릴 수 있어 근거로 인정하지 않음. 원본 확인 필요",
+        )
+
     # 3) 원문 근거 미확인 팩트
     unverified = [
         f["statement"] for f in facts["facts"] if f.get("verified", True) is False

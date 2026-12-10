@@ -28,6 +28,7 @@ from hr_screener.infrastructure.clients.langfuse_tracer import (
 from hr_screener.infrastructure.config import get_database_url, load_json
 from hr_screener.infrastructure.files.local_source import LocalDocumentSource
 from hr_screener.infrastructure.files.source_factory import create_document_source
+from hr_screener.infrastructure.files.ocr import create_pdf_extractor
 from hr_screener.infrastructure.files.pdf_reader import extract_pages
 from hr_screener.infrastructure.graph.workflow import build_graph
 from hr_screener.infrastructure.persistence.async_checkpointer import (
@@ -358,7 +359,7 @@ def build_web_app(
         store=store,
         graph_factory=graph_factory,
         document_source=doc_source,
-        pdf_extractor=extract_pages,
+        pdf_extractor=create_pdf_extractor(),
         api_keys=keys,
         application_loader=app_loader,
         tracer=tracer,
@@ -416,7 +417,7 @@ def build_async_web_app(
         store=None,
         graph_factory=graph_factory,
         document_source=doc_source,
-        pdf_extractor=extract_pages,
+        pdf_extractor=create_pdf_extractor(),
         notion_client=notion_client,
         api_keys=keys,
         application_loader=app_loader,
