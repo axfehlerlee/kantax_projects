@@ -62,7 +62,7 @@
   <section class="card request" aria-label="심사 요청">
     <h2>새 심사 요청</h2>
     {% if form_error %}<p class="form-error" role="alert">{{ form_error }}</p>{% endif %}
-    <form method="post" action="/ops/screen">
+    <form id="screening-request-form" method="post" action="/ops/screen">
       <label>지원서 파일
         <input name="application_file" list="applications" required maxlength="200" autocomplete="off">
       </label>
@@ -73,6 +73,22 @@
       <datalist id="applications">{% for name in examples.applications %}<option value="{{ name }}">{% endfor %}</datalist>
       <datalist id="resumes">{% for name in examples.resumes %}<option value="{{ name }}">{% endfor %}</datalist>
     </form>
+    <script>
+      const screeningForm = document.getElementById("screening-request-form");
+      const screeningButton = screeningForm.querySelector('button[type="submit"]');
+      screeningForm.addEventListener("submit", function (event) {
+        if (screeningForm.dataset.submitting === "true") {
+          event.preventDefault();
+          return;
+        }
+        screeningForm.dataset.submitting = "true";
+        screeningButton.disabled = true;
+      });
+      window.addEventListener("pageshow", function () {
+        delete screeningForm.dataset.submitting;
+        screeningButton.disabled = false;
+      });
+    </script>
   </section>
 
   <nav class="tabs" aria-label="HR 운영 필터">

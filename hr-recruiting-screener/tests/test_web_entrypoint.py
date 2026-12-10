@@ -1,14 +1,31 @@
+import json
+import logging
+import re
+import shutil
+import subprocess
 import time
+import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from langgraph.checkpoint.memory import InMemorySaver
+
+from hr_screener.adapters.http.api import create_app
+from hr_screener.adapters.memory.run_store import MemoryRunStore
+from hr_screener.domain import review as domain_review
+from hr_screener.infrastructure.config import load_json
 
 from hr_screener.infrastructure.entrypoints.web import (
     DEFAULT_DEMO_KEYS,
     DEMO_CASES,
     build_web_app,
+    _make_application_loader,
 )
+from hr_screener.infrastructure.files.local_source import LocalDocumentSource
+from hr_screener.infrastructure.files.pdf_reader import extract_pages
+from hr_screener.infrastructure.graph.workflow import build_graph
 
 DEMO_HDR = {"X-API-Key": DEFAULT_DEMO_KEYS["kant-hr"]}
 
@@ -61,13 +78,23 @@ def _ops_client():
     return client
 
 
-def _wait_for_result(client, location):
-    for _ in range(100):
-        page = client.get(location).text
-        if "심사 진행 중" not in page:
-            return page
+def _wait_until(predicate, timeout=15):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        result = predicate()
+        if result:
+            return result
         time.sleep(0.05)
-    raise AssertionError("심사가 끝나지 않음")
+    raise AssertionError("제한 시간 안에 기대 상태에 도달하지 않음")
+
+
+def _wait_for_result(client, location):
+    def completed_page():
+        page = client.get(location)
+        assert page.status_code == 200
+        return page.text if "심사 진행 중" not in page.text else None
+
+    return _wait_until(completed_page)
 
 
 def test_ops_form_starts_a_screening_and_shows_the_result():
@@ -95,7 +122,6 @@ def test_ops_form_starts_a_screening_and_shows_the_result():
     [
         ("없는파일.json", "resume_backend.pdf", 404),
         ("candidate_backend.json", "../pyproject.toml", 404),
-        ("   ", "resume_backend.pdf", 404),
     ],
 )
 def test_ops_form_reports_bad_input_on_the_same_page(application, resume, status):
@@ -152,3 +178,213 @@ def test_ops_form_works_on_the_async_app():
         assert response.status_code == 303
         page = _wait_for_result(client, response.headers["location"])
     assert "맞춤 질문 3개" in page
+
+
+FIXTURES = Path(__file__).parent.parent / "fixtures"
+FORM_DATA = {
+    "application_file": "candidate_backend.json",
+    "resume_file": "resume_backend.pdf",
+}
+
+
+@pytest.fixture(params=[False, True], ids=["sync", "async"])
+def form_mode(request):
+    return request.param
+
+
+def _form_app(use_async, factory=None, timeout_seconds=120):
+    bands = load_json(FIXTURES / "salary_bands.json")
+    saver = InMemorySaver()
+    store = MemoryRunStore()
+    app = create_app(
+        store=store,
+        graph_factory=factory
+        or (lambda candidate: build_graph(candidate, bands, checkpointer=saver)),
+        document_source=LocalDocumentSource(FIXTURES),
+        pdf_extractor=extract_pages,
+        api_keys={"owner": "fixture-key", "other": "other-key"},
+        application_loader=_make_application_loader(FIXTURES),
+        timeout_seconds=timeout_seconds,
+        use_async=use_async,
+    )
+    return app, store
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Site": "same-site"},
+        {"Origin": "https://outside.invalid"},
+        {"Origin": "http://testserver:8001"},
+        {"Referer": "https://outside.invalid/form"},
+        {"Origin": "null"},
+        {"Sec-Fetch-Site": "same-origin", "Origin": "https://outside.invalid"},
+    ],
+)
+def test_form_rejects_foreign_origin_before_ingestion(form_mode, headers):
+    calls = []
+    app, store = _form_app(form_mode, factory=lambda candidate: calls.append(candidate))
+    with TestClient(app) as client:
+        client.post("/login", data={"api_key": "fixture-key"})
+        response = client.post("/ops/screen", data=FORM_DATA, headers=headers)
+    assert response.status_code == 403
+    assert store.list_runs("owner") == []
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Sec-Fetch-Site": "same-origin"},
+        {"Sec-Fetch-Site": "none"},
+        {"Origin": "http://testserver"},
+        {"Origin": "http://testserver:80"},
+        {"Referer": "http://testserver/ops"},
+    ],
+)
+def test_form_accepts_same_origin_and_headerless_requests(form_mode, headers):
+    app, store = _form_app(form_mode)
+    with TestClient(app) as client:
+        client.post("/login", data={"api_key": "fixture-key"})
+        response = client.post(
+            "/ops/screen", data=FORM_DATA, headers=headers, follow_redirects=False
+        )
+        assert response.status_code == 303
+        assert "맞춤 질문 3개" in _wait_for_result(client, response.headers["location"])
+    assert len(store.list_runs("owner")) == 1
+
+
+@pytest.mark.parametrize("field", ["application_file", "resume_file"])
+def test_form_explains_blank_input_without_creating_run(form_mode, field):
+    app, store = _form_app(form_mode)
+    with TestClient(app) as client:
+        response = client.post(
+            "/ops/screen",
+            data={**FORM_DATA, field: "   "},
+            headers={"X-API-Key": "fixture-key"},
+        )
+    assert response.status_code == 422
+    assert "지원서·이력서 파일 이름을 입력해 주세요" in response.text
+    assert "문서를 찾을 수 없음" not in response.text
+    assert store.list_runs("owner") == []
+
+
+def test_form_start_failure_records_stage_and_safe_log(form_mode, caplog):
+    def broken_factory(candidate):
+        raise RuntimeError("synthetic-private-detail")
+
+    app, store = _form_app(form_mode, factory=broken_factory)
+    with TestClient(app) as client, caplog.at_level(logging.ERROR):
+        response = client.post(
+            "/ops/screen", data=FORM_DATA, headers={"X-API-Key": "fixture-key"}
+        )
+    assert response.status_code == 500
+    assert "심사를 시작하지 못함" in response.text
+    (row,) = store.list_runs("owner")
+    assert (row["status"], row["current_stage"], row["last_error"]) == (
+        "failed",
+        "start",
+        "RuntimeError",
+    )
+    assert row["thread_id"] in caplog.text
+    assert "screening_start_failed" in caplog.text
+    assert "synthetic-private-detail" not in caplog.text + response.text
+
+
+def test_background_failure_is_logged_and_explained(form_mode, monkeypatch, caplog):
+    def broken_questions(state):
+        raise RuntimeError("synthetic-private-detail")
+
+    monkeypatch.setattr(domain_review, "generate_interview_questions", broken_questions)
+    app, store = _form_app(form_mode)
+    with TestClient(app) as client, caplog.at_level(logging.ERROR):
+        client.post("/login", data={"api_key": "fixture-key"})
+        response = client.post("/ops/screen", data=FORM_DATA, follow_redirects=False)
+        assert response.status_code == 303
+        page = _wait_for_result(client, response.headers["location"])
+        _wait_until(lambda: "screening_failed" in caplog.text)
+    (row,) = store.list_runs("owner")
+    assert row["status"] == "failed"
+    assert row["thread_id"] in caplog.text and "RuntimeError" in caplog.text
+    assert "synthetic-private-detail" not in caplog.text + page
+    assert "심사 ID와 함께 운영자에게 알려 주세요" in page
+    assert "서버 로그를 확인" not in page
+
+
+@pytest.mark.parametrize(
+    "status, age, timeout, refresh",
+    [
+        ("pending", 10, 120, True),
+        ("running", 10, 120, True),
+        ("pending", 240, 120, False),
+        ("running", 240, 120, False),
+        ("running", 240, 500, True),
+        ("failed", 10, 120, False),
+    ],
+)
+def test_ops_view_refresh_stops_for_stale_or_failed_run(
+    form_mode, status, age, timeout, refresh
+):
+    app, store = _form_app(form_mode, timeout_seconds=timeout)
+    tid = str(uuid.uuid4())
+    store.claim(tid, "owner", "synthetic-input")
+    store.save(tid, status, "peer_review")
+    store.rows[tid]["updated_at"] = datetime.now(timezone.utc) - timedelta(seconds=age)
+    with TestClient(app) as client:
+        response = client.get(f"/ops/view/{tid}", headers={"X-API-Key": "fixture-key"})
+    assert response.status_code == 200
+    assert ("location.reload()" in response.text) is refresh
+    if not refresh and status != "failed":
+        assert "자동 새로 고침을 중단" in response.text
+        assert store.load(tid)["status"] == status
+
+
+def test_ops_view_hides_other_owners_run(form_mode):
+    app, store = _form_app(form_mode)
+    tid = str(uuid.uuid4())
+    store.claim(tid, "owner", "synthetic-input")
+    with TestClient(app) as client:
+        response = client.get(f"/ops/view/{tid}", headers={"X-API-Key": "other-key"})
+    assert response.status_code == 404
+    assert tid not in response.text
+
+
+def test_submit_script_blocks_duplicate_and_resets_on_history_return():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("JavaScript 실행기 미설치")
+    with _ops_client() as client:
+        html = client.get("/ops").text
+    (script,) = [
+        s
+        for s in re.findall(r"<script>(.*?)</script>", html, re.S)
+        if "screeningForm" in s
+    ]
+    harness = """
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const events = {};
+const button = {disabled: false};
+const form = {dataset: {}, querySelector: () => button,
+    addEventListener: (name, callback) => {events[name] = callback;}};
+const window = {addEventListener: (name, callback) => {events[name] = callback;}};
+vm.runInNewContext(SCRIPT, {document: {getElementById: () => form}, window});
+let blocked = 0;
+const event = {preventDefault: () => {blocked++;}};
+events.submit(event);
+assert.equal(button.disabled, true);
+assert.equal(blocked, 0);
+events.submit(event);
+assert.equal(blocked, 1);
+events.pageshow();
+assert.equal(button.disabled, false);
+events.submit(event);
+assert.equal(blocked, 1);
+assert.equal(button.disabled, true);
+""".replace("SCRIPT", json.dumps(script))
+    result = subprocess.run(
+        [node], input=harness, text=True, capture_output=True, timeout=10
+    )
+    assert result.returncode == 0, result.stderr

@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Any
 
 from hr_screener.domain.briefing import (
@@ -22,6 +23,24 @@ CATEGORY_LABELS = {
 
 
 STANCE_LABELS = {"approve": "찬성", "conditional": "조건부", "reject": "반대"}
+
+
+# 진행 갱신 지연 판별: 실행 제한 시간과 정리 여유 60초 경과 시 운영자 확인 대상
+def is_run_stale(row: dict[str, Any], timeout_seconds: float) -> bool:
+    if row["status"] not in ("pending", "running"):
+        return False
+    updated = row.get("updated_at")
+    if isinstance(updated, str):
+        try:
+            updated = datetime.fromisoformat(updated)
+        except ValueError:
+            return True
+    if not isinstance(updated, datetime):
+        return True
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=timezone.utc)
+    elapsed = (datetime.now(timezone.utc) - updated).total_seconds()
+    return elapsed > timeout_seconds + 60
 
 
 def _debate_entry(opinion: dict[str, Any], previous: dict[str, Any] | None):
@@ -77,11 +96,7 @@ def build_debate_rounds(card: dict[str, Any]) -> list[dict[str, Any]]:
             {
                 "title": f"{number}회차 토론",
                 "proposal": next(
-                    (
-                        r[len(marker) :].strip()
-                        for r in reasons
-                        if r.startswith(marker)
-                    ),
+                    (r[len(marker) :].strip() for r in reasons if r.startswith(marker)),
                     None,
                 ),
                 "entries": entries,
@@ -226,7 +241,10 @@ def build_briefing_view(row: dict[str, Any]) -> dict[str, Any] | None:
             "토론 쟁점 · 특이사항 확인",
             notes[0]["title"] if notes else "협업·조직 적합도 확인",
         ),
-        ("서류 심사 후속", f"{screening_opinion_label(card['decision']['final_decision'])} 기준 확인"),
+        (
+            "서류 심사 후속",
+            f"{screening_opinion_label(card['decision']['final_decision'])} 기준 확인",
+        ),
     ]
     questions = [
         {
