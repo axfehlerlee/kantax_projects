@@ -347,6 +347,9 @@ def test_notion_masking_runs_before_long_quotes_are_clipped(card):
         "01012345678",
         "+82 10-1234-5678",
         "+82-10-1234-5678",
+        "+82 (0)10-1234-5678",
+        "+82 010-1234-5678",
+        "+821012345678",
     ],
 )
 def test_mask_covers_common_phone_formats(phone):
@@ -354,7 +357,17 @@ def test_mask_covers_common_phone_formats(phone):
 
 
 @pytest.mark.parametrize(
-    "plain", ["2019-2024 재직", "처리량 10,000건", "p95 120.5ms", "버전 1.2.3"]
+    "plain",
+    [
+        "2019-2024 재직",
+        "처리량 10,000건",
+        "p95 120.5ms",
+        "버전 1.2.3",
+        "특허 10-2010-1234567",
+        "사번 2010-1234-5678",
+        "주문번호 20101234567890",
+        "010-1234-56789",
+    ],
 )
 def test_mask_leaves_ordinary_numbers_alone(plain):
     assert mask_sensitive(plain) == plain
