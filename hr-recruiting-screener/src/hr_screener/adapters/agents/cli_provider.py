@@ -18,6 +18,8 @@ from hr_screener.domain.review import SUPERVISOR, generate_interview_questions
 
 STANCES = {"approve", "conditional", "reject"}
 CHECK_STATUSES = {"pass", "warn", "fail", "unknown"}
+# 모든 심사가 거치는 평가·토론 프롬프트 (세션이 없는 하위 호환 템플릿 이름 포함)
+EVALUATION_PROMPTS = ("tech_opinion", "hr_opinion", "peer_debate", "opinion", "response")
 # 면접 질문을 AI가 작성하는 판정 (면접 대상이 아니면 규칙 질문 사용)
 DRAFTING_DECISIONS = ("합격", "조건부합격")
 
@@ -117,6 +119,8 @@ class CliAgentProvider:
         self.max_workers = max_workers
         # 평가 방식 표시 (demo: 대역, cli: 실제 AI)
         self.mode = mode
+        # 위원장 작성 단계에서 실제로 호출한 프롬프트
+        self.written: set[str] = set()
         # 조정안·면접 질문까지 AI가 작성할지 (중앙 프롬프트 세션이 있어야 함)
         self.generates_text = generates_text and prompt_session is not None
         self.trace = trace
@@ -348,7 +352,12 @@ class CliAgentProvider:
         )
         return {
             "mode": self.mode,
-            "prompt_versions": dict(self.versions),
+            # 평가·토론은 항상 실행, 작성 프롬프트는 호출한 것만
+            "prompt_versions": {
+                key: version
+                for key, version in self.versions.items()
+                if key in EVALUATION_PROMPTS or key in self.written
+            },
             "questions_by": "ai" if drafted else "rules",
         }
 
@@ -366,6 +375,7 @@ class CliAgentProvider:
             except ValueError as exc:
                 raise AgentResponseError(str(exc)) from exc
 
+        self.written.add(kind)
         # 프롬프트 저장소·실행기의 어떤 오류도 심사를 멈추지 않음
         try:
             prompt, prompt_obj = self.prompt_session.render_with_template(
