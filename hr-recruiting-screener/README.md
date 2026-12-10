@@ -193,6 +193,20 @@ PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.verify_cl
 
 폴더 지정: PDF는 `HR_SCREENER_DRIVE_FOLDER_ID` 폴더에 직접 올립니다. 하위 폴더에 올렸다면 PDF가 들어 있는 그 하위 폴더의 ID를 지정합니다.
 
+### ⑥ (선택) 이미지로만 된 PDF 읽기 (OCR)
+기본값은 꺼짐이며, 글자가 없는 PDF는 `needs_ocr`로 남습니다. 켜려면 이 컴퓨터에 **Tesseract**와 한국어·영어 데이터를 설치합니다.
+
+```bash
+# macOS (Homebrew): brew install tesseract tesseract-lang
+# Ubuntu: sudo apt-get install tesseract-ocr tesseract-ocr-kor
+uv sync --extra ocr
+HR_SCREENER_OCR=tesseract uv run --extra ocr uvicorn --app-dir src hr_screener.infrastructure.entrypoints.web:build_web_app --factory --host 127.0.0.1 --port 8090
+```
+
+- 글자가 없는 쪽만 최대 10쪽까지 OCR로 읽습니다. 이미지는 메모리에서만 다루고 외부로 보내지 않습니다.
+- **OCR 결과는 원문 근거로 인정하지 않습니다.** 인용문이 OCR 결과에서만 발견되면 "원문 확인 필요"로 두고 확인할 쪽을 알려 줍니다.
+- 글자 인식은 틀릴 수 있고, 한 쪽에 수 초가 걸립니다. 글자와 이미지가 섞인 쪽은 OCR 대상이 아닙니다.
+
 ---
 
 ## 6. 보안 · 운영 가드레일

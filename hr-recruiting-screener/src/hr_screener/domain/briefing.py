@@ -74,10 +74,18 @@ def meeting_reasons(card: dict[str, Any]) -> list[dict[str, Any]]:
     return reasons
 
 
+# OCR 안내 덧붙이기: OCR로 찾은 쪽이 있으면 원본에서 확인할 위치를 알려 줌
+def _with_ocr_hint(fact: dict[str, Any]) -> str:
+    hint = fact.get("ocr_hint")
+    if not hint:
+        return fact["statement"]
+    return f"{fact['statement']} (OCR로 {hint['page']}쪽에서 찾음 · 원본 확인)"
+
+
 # 원문 확인 필요 사실: 원문 대조를 마치지 못한 사실 (면접관 첫 화면에서 근거와 구분해 표시)
 def unconfirmed_facts(card: dict[str, Any]) -> list[str]:
     return [
-        f["statement"]
+        _with_ocr_hint(f)
         for f in (card.get("facts") or [])
         if _verified_evidence(f) is None
     ][:MAX_REASON_FACTS]

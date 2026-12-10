@@ -44,3 +44,4 @@ htmlcov/
 /.agents/
 /.vscode/
 !/tests/test_drive_source.py
+!/tests/test_ocr.py

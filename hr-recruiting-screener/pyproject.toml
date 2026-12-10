@@ -17,6 +17,12 @@ dependencies = [
     "python-multipart>=0.0.34",
 ]
 
+[project.optional-dependencies]
+ocr = [
+    "pillow>=10.1",
+    "pypdfium2>=4.30",
+]
+
 [dependency-groups]
 dev = [
     "black>=26.12.0",
