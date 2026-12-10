@@ -1,4 +1,5 @@
 import json
+import logging
 from collections.abc import Callable
 from contextlib import nullcontext
 from typing import Any
@@ -6,16 +7,21 @@ from typing import Any
 from hr_screener.application import prompts
 from hr_screener.application.ports import PromptTemplate, ScreeningTracer
 from hr_screener.application.prompts import PromptSession
-from hr_screener.domain.card import collect_special_notes
+from hr_screener.domain.drafting import (
+    assemble_questions,
+    build_proposal,
+    collect_conditions,
+    question_bases,
+)
 from hr_screener.domain.errors import AgentCallError, AgentResponseError
 from hr_screener.domain.review import SUPERVISOR
 
 STANCES = {"approve", "conditional", "reject"}
 CHECK_STATUSES = {"pass", "warn", "fail", "unknown"}
-PROPOSAL_MAX_CHARS = 500
-QUESTION_MAX_CHARS = 300
-# 지원자에게 읽어 줄 질문에 들어가면 안 되는 심사 결과 표현
-DECISION_WORDS = ("합격", "탈락", "채용 여부", "채용 결정")
+# 면접 질문을 AI가 작성하는 판정 (면접 대상이 아니면 규칙 질문 사용)
+DRAFTING_DECISIONS = ("합격", "조건부합격")
+
+logger = logging.getLogger(__name__)
 
 
 # JSON 객체 추출: 코드 블록 표시나 앞뒤 설명이 섞여 있어도 첫 JSON 객체를 읽음
@@ -81,31 +87,6 @@ def validate_opinion(data: dict[str, Any], known_fact_ids: set[str]) -> dict[str
         result["special_notes"] = [n.strip() for n in notes if n.strip()]
 
     return result
-
-
-# 조정안 검증: proposal 문자열을 한 줄·제한 길이로 정리
-def validate_proposal(data: dict[str, Any]) -> str:
-    proposal = data.get("proposal")
-    if not isinstance(proposal, str) or not proposal.strip():
-        raise AgentResponseError("proposal 없음")
-    return " ".join(proposal.split())[:PROPOSAL_MAX_CHARS]
-
-
-# 면접 질문 검증: 길이가 제한된 질문 정확히 3개, 심사 결과 표현 없음
-def validate_drafted_questions(data: dict[str, Any]) -> list[str]:
-    questions = data.get("interview_questions")
-    if (
-        not isinstance(questions, list)
-        or len(questions) != 3
-        or not all(isinstance(q, str) and q.strip() for q in questions)
-    ):
-        raise AgentResponseError("interview_questions는 문자열 3개여야 함")
-    cleaned = [" ".join(q.split()) for q in questions]
-    if any(len(q) > QUESTION_MAX_CHARS for q in cleaned):
-        raise AgentResponseError("질문이 너무 김")
-    if any(word in q for q in cleaned for word in DECISION_WORDS):
-        raise AgentResponseError("질문에 심사 결과 표현 포함")
-    return cleaned
 
 
 def _generation_name(kind: str, role: str) -> str:
@@ -355,46 +336,64 @@ class CliAgentProvider:
             "status": "ok",
         }
 
-    # 위원장 작성: 중앙 프롬프트 컴파일 → 호출 → 검증 (실패 시 None, 호출 측이 규칙으로 대체)
+    # 위원장 작성: 중앙 프롬프트 컴파일 → 호출 → 근거 대조 (실패 시 None, 호출 측이 규칙으로 대체)
     def _write(
         self,
         kind: str,
         round_no: int,
         variables: dict[str, Any],
-        parse: Callable[[dict[str, Any]], Any],
+        check: Callable[[dict[str, Any]], Any],
     ) -> Any:
-        prompt, prompt_obj = self.prompt_session.render_with_template(
-            kind, **variables
-        )
-        parsed, _ = self._call(
-            kind,
-            "supervisor",
-            SUPERVISOR,
-            round_no,
-            prompt,
-            parse,
-            prompt_obj,
-            prompt_obj.name,
-            prompt_obj.version,
-        )
+        def parse(data: dict[str, Any]) -> Any:
+            try:
+                return check(data)
+            except ValueError as exc:
+                raise AgentResponseError(str(exc)) from exc
+
+        # 프롬프트 저장소·실행기의 어떤 오류도 심사를 멈추지 않음
+        try:
+            prompt, prompt_obj = self.prompt_session.render_with_template(
+                kind, **variables
+            )
+            parsed, _ = self._call(
+                kind,
+                "supervisor",
+                SUPERVISOR,
+                round_no,
+                prompt,
+                parse,
+                prompt_obj,
+                prompt_obj.name,
+                prompt_obj.version,
+            )
+        except Exception as exc:
+            logger.warning("%s 작성 실패, 규칙으로 대체: %s", kind, type(exc).__name__)
+            return None
         return parsed
 
-    # 조정안 작성: 실무·HR 최신 의견을 읽고 양측이 검토할 단일 조정안 생성
+    # 조정안 작성: 평가자들이 낸 조건 중 양측이 검토할 것을 고름
     def propose(self, state: dict[str, Any], attempt: int) -> str | None:
-        variables = prompts.build_reconcile_vars(
+        tech = state["tech_review"]["opinions"]
+        hr = state["hr_review"]["opinions"]
+        conditions = collect_conditions(tech + hr)
+        if not conditions:
+            return None
+        variables = prompts.build_reconcile_vars(attempt, tech, hr, self.rubrics)
+        return self._write(
+            "reconcile",
             attempt,
-            state["tech_review"]["opinions"],
-            state["hr_review"]["opinions"],
-            self.rubrics,
+            variables,
+            lambda data: build_proposal(conditions, data.get("selected_conditions")),
         )
-        return self._write("reconcile", attempt, variables, validate_proposal)
 
-    # 면접 질문 작성: 확정 의견·팩트·특이사항·조정 기록 기반 질문 3개 생성
+    # 면접 질문 작성: 코드가 만든 근거 목록에서 3개를 골라 이어지는 질문만 작성
     def draft_questions(self, state: dict[str, Any]) -> list[str] | None:
-        variables = prompts.build_interview_vars(state, collect_special_notes(state))
+        if state["final_decision"] not in DRAFTING_DECISIONS:
+            return None
+        bases = question_bases(state)
         return self._write(
             "interview_questions",
             state["reconciliation_attempts"],
-            variables,
-            validate_drafted_questions,
+            prompts.build_interview_vars(bases),
+            lambda data: assemble_questions(bases, data.get("interview_questions")),
         )

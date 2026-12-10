@@ -2,6 +2,7 @@ from collections.abc import Callable
 from typing import Any
 
 from hr_screener.domain.briefing import is_source_verified
+from hr_screener.domain.drafting import is_salary_condition
 from hr_screener.domain.state import CandidateScreeningState
 
 # 참가자 배치: 위원장 1명 + 평가자 5명 (실무 3명, HR 2명)
@@ -167,7 +168,7 @@ def _follow_up_question(
 
     check = resume["salary_check"]
     expected, cap = resume.get("expected_salary"), check.get("cap")
-    covered = any("연봉" in c or "처우" in c for c in conditions)
+    covered = any(is_salary_condition(c) for c in conditions)
     if check["status"] == "초과" and expected is not None and cap is not None and not covered:
         return (
             f"희망 연봉 {expected:,}원은 사내 상한 {cap:,}원보다 {expected - cap:,}원 높습니다. "
@@ -216,19 +217,21 @@ def generate_interview_questions(
         q1 = "가장 자신 있는 프로젝트에서 본인이 맡은 역할과 설계 결정을 설명해 주세요."
 
     # 질문 2: 평가 쟁점 확인 (조건이 없으면 협업 경험 질문으로 대체)
+    # 처우 조건을 앞에 두어 개수 제한에 걸려 빠지지 않게 함
+    shown = sorted(conditions, key=lambda c: not is_salary_condition(c))
+    shown = shown[:QUESTION_CONDITION_LIMIT]
     if conditions:
         q2 = "평가 과정에서 다음 확인 사항이 나왔습니다. 이에 대한 입장을 말씀해 주세요: " + " / ".join(
-            conditions[:QUESTION_CONDITION_LIMIT]
+            shown
         )
-        # 조건이 많으면 질문이 읽을 수 없이 길어지므로 나머지는 건수만 표시
-        omitted = len(conditions) - QUESTION_CONDITION_LIMIT
-        if omitted > 0:
-            q2 += f" (외 {omitted}건은 평가 의견에서 확인)"
+        # 조건이 많으면 질문이 읽을 수 없이 길어지므로 일부만 옮김
+        if len(conditions) > len(shown):
+            q2 += " 등"
     else:
         q2 = "협업 중 의견이 갈렸던 경험과 해결 방법을 말씀해 주세요."
 
     # 질문 3: 후보별 후속 질문 (근거가 없으면 판정별 기본 문구)
-    q3 = _follow_up_question(state, conditions)
+    q3 = _follow_up_question(state, shown)
 
     questions = [q1, q2, q3]
     validate_interview_questions(questions)

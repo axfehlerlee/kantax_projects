@@ -120,15 +120,16 @@ def verify_seeded_prompts(
             ),
         },
         "interview_questions": {
-            "final_decision": "조건부합격",
-            "decision_reason": "처우 협의 조건으로 조건부합격",
-            "facts": json.dumps(sample_facts["facts"], ensure_ascii=False),
-            "special_notes": json.dumps(
-                [{"category": "salary", "title": "희망 연봉 상한 초과"}],
+            "bases": json.dumps(
+                [
+                    {
+                        "basis": "f1",
+                        "kind": "fact",
+                        "lead": "이력서의 좌석 예약 API에 관해 여쭙겠습니다.",
+                        "text": "",
+                    }
+                ],
                 ensure_ascii=False,
-            ),
-            "conflict_reasons": json.dumps(
-                ["[조정 1회] 조정안: 연봉 협의"], ensure_ascii=False
             ),
         },
     }

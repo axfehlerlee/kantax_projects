@@ -8,8 +8,9 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from hr_screener.adapters.agents.cli_provider import validate_drafted_questions
-from hr_screener.domain.errors import AgentCallError, AgentResponseError
+from hr_screener.domain import drafting
+from hr_screener.domain.drafting import assemble_questions, build_proposal
+from hr_screener.domain.errors import AgentCallError
 from hr_screener.infrastructure.clients import cli_runner, gemini_api
 from hr_screener.infrastructure.clients.cli_runner import (
     CODEX_DISABLED_FEATURES,
@@ -318,43 +319,71 @@ def test_gemini_blank_text_is_an_empty_response(monkeypatch):
 
 # ---------- 조정안·면접 질문 AI 작성 ----------
 RECONCILE_MARK, QUESTION_MARK = "합의 조정자", "면접 가이드 작성자"
-DRAFTED = ["역할을 설명해 주세요.", "협의 범위를 말씀해 주세요.", "결과를 설명해 주세요."]
+SALARY = web.SALARY_CONDITION
+PICK = json.dumps({"selected_conditions": [SALARY]}, ensure_ascii=False)
+BODIES = [
+    "맡은 범위와 설계 결정을 설명해 주세요.",
+    "협의할 수 있는 범위를 말씀해 주세요.",
+    "협업하며 의견이 갈렸던 경험이 있나요?",
+]
+
+
+def _drafts(*pairs):
+    return [{"basis": basis, "question": body} for basis, body in pairs]
+
+
+def _good_questions():
+    return json.dumps(
+        {"interview_questions": _drafts(*zip(("f1", "salary", "work"), BODIES))},
+        ensure_ascii=False,
+    )
 
 
 def _writing_runner(proposal_reply, question_reply, calls):
     def runner(participant, prompt):
         if RECONCILE_MARK in prompt:
-            calls.append(("reconcile", participant))
-            return proposal_reply
-        if QUESTION_MARK in prompt:
-            calls.append(("questions", participant))
-            return question_reply
-        return web.demo_runner(participant, prompt)
+            reply, kind = proposal_reply, "reconcile"
+        elif QUESTION_MARK in prompt:
+            reply, kind = question_reply, "questions"
+        else:
+            return web.demo_runner(participant, prompt)
+        calls.append((kind, participant))
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
 
     return runner
 
 
 def test_ai_writes_proposal_and_questions_without_changing_the_decision():
     calls = []
-    runner = _writing_runner(
-        json.dumps({"proposal": "연봉 협의 가능 여부를\n확인"}),
-        json.dumps({"interview_questions": DRAFTED}),
-        calls,
+    card = _screen(
+        _writing_runner(PICK, _good_questions(), calls), 1, generates_text=True
     )
-    card = _screen(runner, 1, generates_text=True)
-    assert card["interview_questions"] == DRAFTED
-    assert "[조정 1회] 조정안: 연봉 협의 가능 여부를 확인" in card["reconciliation"]["reasons"]
+    first, second, third = card["interview_questions"]
+    assert "원문 근거를 찾지 못했습니다" in first and BODIES[0] in first
+    assert "사내 상한 60,000,000원" in second and BODIES[1] in second
+    assert third == BODIES[2]
+    assert f"[조정 1회] 조정안: {SALARY}" in card["reconciliation"]["reasons"]
     assert {participant for _, participant in calls} == {"claude_code"}
     assert calls[-1][0] == "questions"
     assert card["decision"]["final_decision"] == "조건부합격"
 
 
-def test_unusable_ai_text_falls_back_to_rules():
-    runner = _writing_runner("JSON 아님", "JSON 아님", [])
-    card = _screen(runner, 1, generates_text=True)
-    assert card["interview_questions"] == _screen(web.demo_runner, 1)[
-        "interview_questions"
-    ]
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "JSON 아님",
+        json.dumps({"selected_conditions": ["새로 만든 조건"]}, ensure_ascii=False),
+        AgentCallError("timeout", "synthetic"),
+        RuntimeError("synthetic"),
+    ],
+)
+def test_unusable_ai_reply_falls_back_to_rules(reply):
+    card = _screen(_writing_runner(reply, reply, []), 1, generates_text=True)
+    rules = _screen(web.demo_runner, 1)
+    assert card["interview_questions"] == rules["interview_questions"]
+    assert card["reconciliation"]["reasons"] == rules["reconciliation"]["reasons"]
 
 
 def test_demo_mode_never_asks_ai_to_write():
@@ -363,16 +392,89 @@ def test_demo_mode_never_asks_ai_to_write():
     assert calls == []
 
 
+@pytest.mark.parametrize("decision", ["불합격", "평가 미완료"])
+def test_no_drafting_call_for_non_interview_candidates(decision):
+    provider = web.make_demo_provider(
+        {}, runner=lambda *a: pytest.fail("호출되면 안 됨"), generates_text=True
+    )
+    assert provider.draft_questions({"final_decision": decision}) is None
+
+
+def test_proposal_is_built_only_from_existing_conditions():
+    conditions = ["가 확인", "나 확인"]
+    assert build_proposal(conditions, ["나  확인", "가 확인"]) == "나 확인 / 가 확인"
+    for selected in ([], ["다 확인"], ["가 확인"] * 4, "가 확인"):
+        with pytest.raises(ValueError):
+            build_proposal(conditions, selected)
+
+
+BASES = [
+    {"basis": "f1", "kind": "fact", "lead": "좌석 예약 API 구현 (r 2쪽).", "text": ""},
+    {"basis": "f2", "kind": "unverified", "lead": "Kafka 운영 미확인.", "text": ""},
+    {"basis": "salary", "kind": "salary_over", "lead": "연봉 상한 초과.", "text": ""},
+    {"basis": "work", "kind": "general", "lead": "", "text": ""},
+]
+GOOD = [("f1", BODIES[0]), ("f2", "직접 해 본 일이 있나요?"), ("salary", BODIES[1])]
+
+
+def _replaced(index, pair):
+    return _drafts(*(pair if i == index else p for i, p in enumerate(GOOD)))
+
+
+def test_grounded_questions_keep_the_code_written_lead():
+    questions = assemble_questions(BASES, _drafts(*GOOD))
+    assert questions[1] == "Kafka 운영 미확인. 직접 해 본 일이 있나요?"
+
+
 @pytest.mark.parametrize(
-    "questions",
+    "drafts",
     [
-        DRAFTED[:2],
-        [*DRAFTED[:2], " "],
-        [*DRAFTED[:2], "가" * 301],
-        [*DRAFTED[:2], "조건부합격 의견에 대해 어떻게 생각하시나요?"],
-        "질문",
+        _drafts(*GOOD[:2]),
+        _replaced(2, ("f9", "질문")),
+        _replaced(2, ("f1", "다른 질문입니다.")),
+        _replaced(0, ("work", BODIES[2])),
+        _replaced(1, ("work", BODIES[2])),
+        _replaced(2, ("work", BODIES[2])),
+        _replaced(0, ("f1", "Kubernetes 운영 경험을 설명해 주세요.")),
+        _replaced(0, ("f1", "10만 건을 어떻게 처리했나요?")),
+        _replaced(0, ("f1", "Kafka는 어떻게 썼나요?")),
+        _replaced(2, ("salary", BODIES[0])),
+        _replaced(2, ("salary", "가" * 301)),
+        _replaced(2, ("salary", "조건부합격 의견을 어떻게 보시나요?")),
+        _replaced(2, ("salary", "입사 의향이 있으신가요?")),
     ],
 )
-def test_unsuitable_questions_are_rejected(questions):
-    with pytest.raises(AgentResponseError):
-        validate_drafted_questions({"interview_questions": questions})
+def test_ungrounded_or_repeated_questions_are_rejected(drafts):
+    with pytest.raises(ValueError):
+        assemble_questions(BASES, drafts)
+
+
+def test_passing_a_certificate_is_not_a_screening_result():
+    drafts = _replaced(0, ("f1", "정보처리기사 합격 이후 맡은 일을 설명해 주세요."))
+    assert len(assemble_questions(BASES, drafts)) == 3
+
+
+@pytest.mark.parametrize(
+    "verified, kind, phrase",
+    [(True, "fact", "(resume.pdf 2쪽)"), (False, "unverified", "원문 근거를 찾지 못")],
+)
+def test_question_basis_states_whether_the_fact_was_verified(
+    monkeypatch, verified, kind, phrase
+):
+    monkeypatch.setattr(drafting, "is_source_verified", lambda fact: verified)
+    state = {
+        "resume_facts": {
+            "facts": [
+                {
+                    "fact_id": "f1",
+                    "statement": "좌석 예약 API를 구현했다",
+                    "source": {"document": "resume.pdf", "page": 2},
+                }
+            ],
+            "salary_check": {"status": "부합"},
+        },
+        "tech_review": {"opinions": []},
+        "hr_review": {"opinions": []},
+    }
+    base = drafting.question_bases(state)[0]
+    assert base["kind"] == kind and phrase in base["lead"]

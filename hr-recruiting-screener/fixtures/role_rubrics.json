@@ -36,7 +36,7 @@
       "interview_questions": {
         "name": "hr-screener/{role}/interview-questions",
         "owner_node": "generate_interview_questions",
-        "required_vars": ["final_decision", "decision_reason", "facts", "special_notes", "conflict_reasons"]
+        "required_vars": ["bases"]
       }
     },
     "model_note": "단일 모델 대신, 개발환경에서는 3개 AI 에이전트(Codex, Claude Code, Gemini) 어댑터로 다수결 토론 구성"
