@@ -86,7 +86,7 @@ flowchart TD
   2. 실무 또는 HR 중 한쪽의 유효 의견이 전혀 없으면(전원 호출 실패) → **평가 미완료** *(면접관 화면·Notion 발행 제외, HR 운영 화면의 "평가 미완료"에서 확인)*
   3. 유효 의견 전원 조건 없는 `approve` → **합격**
   4. 그 외 → **조건부합격** *(정규화된 확인 조건 합집합 + 잔여 이견·특이사항 기록)*
-- **면접 질문 3개**: Q1 첫 사실의 원문 검증, Q2 평가에서 나온 확인 조건(없으면 협업 경험), Q3 후보별 후속 질문입니다. Q3는 원문 확인이 안 된 사실(두 번째 사실부터) → 연봉 상한 격차(조건이 이미 다루지 않을 때) → 두 번째 사실의 기술적 판단 순으로 고르고, 근거가 없으면 기본 문구를 씁니다. 입사·채용 여부는 묻지 않습니다.
+- **면접 질문 3개**: Q1 첫 사실의 원문 검증, Q2 평가에서 나온 확인 조건(처우 조건 우선 최대 3개, 없으면 협업 경험), Q3 후보별 후속 질문입니다. Q3는 원문 확인이 안 된 사실(두 번째 사실부터) → 연봉 상한 격차(조건이 이미 다루지 않을 때) → 두 번째 사실의 기술적 판단 순으로 고르고, 근거가 없으면 기본 문구를 씁니다. 입사·채용 여부는 묻지 않습니다. 위 구성은 코드 규칙(`demo`)입니다. `cli` 모드에서 면접 대상(합격·조건부합격)이면 위원장 역할의 Claude가 질문을 씁니다. 코드가 서류 사실(출처 포함)·처우 격차·평가 조건을 근거 목록으로 만들고, Claude는 근거 3개를 골라 이어지는 질문만 씁니다. 첫 질문은 서류 사실이어야 하고, 원문 미확인 사실과 연봉 상한 초과는 빠질 수 없습니다. 조정안도 평가자가 낸 조건 중에서만 고릅니다. 호출 실패, 중복, 근거에 없는 영문 용어·숫자, 심사 결과·입사 의사 표현이 있으면 코드 규칙으로 대체합니다. 한글로만 된 지어낸 전제는 이 대조로 걸러지지 않으므로 면접 전에 사람이 확인합니다. 판정은 어느 모드에서나 위 코드 규칙입니다.
 
 ---
 
@@ -100,15 +100,15 @@ flowchart TD
 | `tech_opinion` | `hr-screener/backend/tech-opinion` | 실무 독립 평가 (`review_tech`) |
 | `hr_opinion` | `hr-screener/backend/hr-opinion` | HR 독립 평가 (`review_hr`) |
 | `peer_debate` | `hr-screener/backend/peer-debate` | 교차 찬반 토론 · 조정안 반영 (`debate_tech` / `debate_hr`) |
-| `reconcile` | `hr-screener/backend/reconcile` | 충돌 사유 요약 · 조정안 생성 (`reconcile`) |
-| `supervisor_decide` | `hr-screener/backend/supervisor-decide` | 서류 심사 위원장 의견 확정 (`supervisor_decide`) |
-| `interview_questions` | `hr-screener/backend/interview-questions` | 맞춤형 대면 면접 질문 3개 생성 |
+| `reconcile` | `hr-screener/backend/reconcile` | 조정안 생성 (`reconcile`, `cli` 모드) |
+| `supervisor_decide` | `hr-screener/backend/supervisor-decide` | 등록만 하고 호출하지 않음 (판정은 코드 규칙) |
+| `interview_questions` | `hr-screener/backend/interview-questions` | 맞춤형 대면 면접 질문 3개 생성 (`cli` 모드) |
 
 `PromptSession`은 심사 시작 시 6종 프롬프트의 `production` 버전을 한 번 고정하여, 재심의(1~2회)나 체크포인트 재개 도중 새 버전이 배포되어도 동일 버전으로 재현 가능성을 보장합니다.
 
 ### ② Langfuse Observability Best Practices 적용
 - **루트 트레이스 & 속성 전파**: `propagate_attributes(session_id=thread_id, user_id=owner, tags=["feature:recruiting-screener", "role:<role>"])` 아래 `screen-candidate`(`AGENT`) 루트 관측을 열고, LangGraph `CallbackHandler`를 결합해 모든 노드·서브그래프를 계층적으로 중첩합니다.
-- **관측 타입 · 저카디널리티 명명**: `generate-tech-opinion` / `generate-hr-opinion` / `generate-peer-debate`(`GENERATION`, `model` 속성 분리 + Langfuse `TextPromptClient` 네이티브 프롬프트 링크), `extract-resume-facts` / `check-salary-band` / `publish-notion-card`(`TOOL`).
+- **관측 타입 · 저카디널리티 명명**: `generate-tech-opinion` / `generate-hr-opinion` / `generate-peer-debate` / `generate-reconciliation` / `generate-interview-questions`(`GENERATION`, `model` 속성 분리 + Langfuse `TextPromptClient` 네이티브 프롬프트 링크), `extract-resume-facts` / `check-salary-band` / `publish-notion-card`(`TOOL`).
 - **트레이스 스코어 5종**: `final_decision`, `consensus_reached`, `reconciliation_attempts`, `tech_avg_score`, `hr_avg_score`.
 - **재귀 PII 마스킹**: `Langfuse(..., mask=langfuse_mask)`로 이메일·휴대전화·주민등록번호를 전송 전 전 계층 payload에서 일괄 마스킹합니다.
 
@@ -216,8 +216,8 @@ HR_SCREENER_EVALUATOR=cli uv run --env-file .env uvicorn --app-dir src hr_screen
 ```
 
 - 이력서 내용이 각 AI 서비스로 전송됩니다. 실제 지원자 서류를 쓰기 전에 처리 동의와 서비스 약관을 확인합니다.
-- 심사 한 건에 최대 20번 호출해 수 분이 걸리고 사용량이 듭니다. 같은 단계의 평가자는 동시에 호출합니다. 600초를 넘으면 504를 반환하며 결과는 조회 경로에서 확인합니다.
-- 합성 지원자 1명 측정(Claude Code·Gemini 호출, Codex는 한도로 실패): 전체 234초, Gemini 호출 하나 22~69초였습니다.
+- 심사 한 건에 최대 23번 호출해 수 분이 걸리고 사용량이 듭니다. 같은 단계의 평가자는 동시에 호출합니다. 600초를 넘으면 504를 반환하며 결과는 조회 경로에서 확인합니다.
+- 합성 지원자 1명 측정(Claude Code·Gemini 호출, Codex는 한도로 실패, 조정안·질문 작성 호출 제외): 전체 234초, Gemini 호출 하나 22~69초였습니다.
 - 호출 하나의 제한은 120초입니다(Gemini는 재시도 포함). Gemini는 한도 초과·서버 오류·연결 실패일 때 한 번 다시 시도합니다.
 - CLI는 도구를 끈 채 빈 임시 폴더에서 실행하고, 앱의 비밀 환경 변수는 넘기지 않습니다. **단, codex 차단 옵션은 실제 호출로 검증하지 못했으므로 실제 서류에는 쓰지 않습니다.**
 - Gemini는 CLI 대신 API를 호출합니다. 도구를 선언하지 않은 텍스트 요청이라 파일이나 명령에 접근할 수 없습니다.

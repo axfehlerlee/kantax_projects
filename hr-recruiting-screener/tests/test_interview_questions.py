@@ -93,6 +93,23 @@ def test_question_two_falls_back_without_conditions(candidate, bands):
     assert "협업" in q2
 
 
+@pytest.mark.parametrize("salary_condition", ["연봉 협의 가능 여부 확인", None])
+def test_salary_is_asked_even_with_many_conditions(candidate, bands, salary_condition):
+    state = decided_state(candidate, bands)
+    conditions = [f"가 확인 조건 {n}" for n in range(6)]
+    if salary_condition:
+        conditions.append(salary_condition)
+    for opinion in state["tech_review"]["opinions"] + state["hr_review"]["opinions"]:
+        opinion["conditions"] = []
+    state["tech_review"]["opinions"][0]["conditions"] = conditions
+    _, q2, q3 = generate_interview_questions(state)["interview_questions"]
+    assert q2.endswith(" 등") and q2.count("확인") <= 5
+    if salary_condition:
+        assert salary_condition in q2 and "사내 상한" not in q3
+    else:
+        assert "사내 상한" in q3
+
+
 def test_question_three_follows_decision(candidate, bands):
     state = decided_state(candidate, bands)
     assert state["final_decision"] == "조건부합격"

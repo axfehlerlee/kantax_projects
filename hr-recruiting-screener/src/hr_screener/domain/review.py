@@ -1,6 +1,8 @@
+from collections.abc import Callable
 from typing import Any
 
 from hr_screener.domain.briefing import is_source_verified
+from hr_screener.domain.drafting import is_salary_condition
 from hr_screener.domain.state import CandidateScreeningState
 
 # 참가자 배치: 위원장 1명 + 평가자 5명 (실무 3명, HR 2명)
@@ -21,6 +23,9 @@ DECISION_QUESTIONS = {
     "불합격": "이번 평가에서 보완이 필요하다고 본 점에 대해 본인의 생각을 말씀해 주세요.",
     "평가 미완료": "가장 자신 있는 프로젝트에서 본인이 맡은 역할과 결과를 설명해 주세요.",
 }
+
+# 질문 2에 그대로 옮기는 확인 조건의 최대 개수
+QUESTION_CONDITION_LIMIT = 3
 
 # 평가 미완료: 실무·HR 중 한쪽 평가가 전부 실패해 면접 권고 판정을 낼 수 없는 상태
 INCOMPLETE_DECISION = "평가 미완료"
@@ -55,7 +60,11 @@ def check_consensus(state: CandidateScreeningState) -> dict[str, Any]:
 
 
 # 조정 노드: 충돌 사유·조정안 기록, 조정 횟수 증가
-def reconcile(state: CandidateScreeningState) -> dict[str, Any]:
+# propose: 조정안을 작성하는 평가 측 함수 (없거나 None을 돌려주면 조건 합집합 사용)
+def reconcile(
+    state: CandidateScreeningState,
+    propose: Callable[[CandidateScreeningState, int], str | None] | None = None,
+) -> dict[str, Any]:
     attempt = state["reconciliation_attempts"] + 1
     opinions = state["tech_review"]["opinions"] + state["hr_review"]["opinions"]
 
@@ -73,9 +82,11 @@ def reconcile(state: CandidateScreeningState) -> dict[str, Any]:
         for (role, stance, reason), names in grouped.items()
     ]
 
-    # 조정안 생성: 다섯 의견의 조건 합집합을 공통 조건으로 제시
-    conditions = sorted({c.strip() for o in opinions for c in o["conditions"]})
-    proposal = " / ".join(conditions) if conditions else "조건 없이 판정안 통일 요청"
+    # 조정안 생성: 작성 함수의 결과, 없으면 다섯 의견의 조건 합집합
+    proposal = propose(state, attempt) if propose is not None else None
+    if not proposal:
+        conditions = sorted({c.strip() for o in opinions for c in o["conditions"]})
+        proposal = " / ".join(conditions) if conditions else "조건 없이 판정안 통일 요청"
     reasons.append(f"[조정 {attempt}회] 조정안: {proposal}")
 
     return {
@@ -157,7 +168,7 @@ def _follow_up_question(
 
     check = resume["salary_check"]
     expected, cap = resume.get("expected_salary"), check.get("cap")
-    covered = any("연봉" in c or "처우" in c for c in conditions)
+    covered = any(is_salary_condition(c) for c in conditions)
     if check["status"] == "초과" and expected is not None and cap is not None and not covered:
         return (
             f"희망 연봉 {expected:,}원은 사내 상한 {cap:,}원보다 {expected - cap:,}원 높습니다. "
@@ -176,10 +187,19 @@ def _follow_up_question(
 
 
 # 면접 질문 생성 노드: 확정 판정·서류 사실·평가 쟁점 기반 질문 3개 생성
-def generate_interview_questions(state: CandidateScreeningState) -> dict[str, Any]:
+# draft: 질문을 작성하는 평가 측 함수 (없거나 None을 돌려주면 아래 규칙으로 구성)
+def generate_interview_questions(
+    state: CandidateScreeningState,
+    draft: Callable[[CandidateScreeningState], list[str] | None] | None = None,
+) -> dict[str, Any]:
     decision = state["final_decision"]
     if decision is None:
         raise ValueError("최종 판정 없음: 질문 생성 불가")
+
+    drafted = draft(state) if draft is not None else None
+    if drafted is not None:
+        validate_interview_questions(drafted)
+        return {"interview_questions": list(drafted)}
 
     facts = state["resume_facts"]["facts"]
     opinions = state["tech_review"]["opinions"] + state["hr_review"]["opinions"]
@@ -197,15 +217,21 @@ def generate_interview_questions(state: CandidateScreeningState) -> dict[str, An
         q1 = "가장 자신 있는 프로젝트에서 본인이 맡은 역할과 설계 결정을 설명해 주세요."
 
     # 질문 2: 평가 쟁점 확인 (조건이 없으면 협업 경험 질문으로 대체)
+    # 처우 조건을 앞에 두어 개수 제한에 걸려 빠지지 않게 함
+    shown = sorted(conditions, key=lambda c: not is_salary_condition(c))
+    shown = shown[:QUESTION_CONDITION_LIMIT]
     if conditions:
         q2 = "평가 과정에서 다음 확인 사항이 나왔습니다. 이에 대한 입장을 말씀해 주세요: " + " / ".join(
-            conditions
+            shown
         )
+        # 조건이 많으면 질문이 읽을 수 없이 길어지므로 일부만 옮김
+        if len(conditions) > len(shown):
+            q2 += " 등"
     else:
         q2 = "협업 중 의견이 갈렸던 경험과 해결 방법을 말씀해 주세요."
 
     # 질문 3: 후보별 후속 질문 (근거가 없으면 판정별 기본 문구)
-    q3 = _follow_up_question(state, conditions)
+    q3 = _follow_up_question(state, shown)
 
     questions = [q1, q2, q3]
     validate_interview_questions(questions)

@@ -1,4 +1,5 @@
 import json
+import logging
 from collections.abc import Callable
 from contextlib import nullcontext
 from typing import Any
@@ -6,10 +7,21 @@ from typing import Any
 from hr_screener.application import prompts
 from hr_screener.application.ports import PromptTemplate, ScreeningTracer
 from hr_screener.application.prompts import PromptSession
+from hr_screener.domain.drafting import (
+    assemble_questions,
+    build_proposal,
+    collect_conditions,
+    question_bases,
+)
 from hr_screener.domain.errors import AgentCallError, AgentResponseError
+from hr_screener.domain.review import SUPERVISOR
 
 STANCES = {"approve", "conditional", "reject"}
 CHECK_STATUSES = {"pass", "warn", "fail", "unknown"}
+# 면접 질문을 AI가 작성하는 판정 (면접 대상이 아니면 규칙 질문 사용)
+DRAFTING_DECISIONS = ("합격", "조건부합격")
+
+logger = logging.getLogger(__name__)
 
 
 # JSON 객체 추출: 코드 블록 표시나 앞뒤 설명이 섞여 있어도 첫 JSON 객체를 읽음
@@ -78,6 +90,10 @@ def validate_opinion(data: dict[str, Any], known_fact_ids: set[str]) -> dict[str
 
 
 def _generation_name(kind: str, role: str) -> str:
+    if kind == "reconcile":
+        return "generate-reconciliation"
+    if kind == "interview_questions":
+        return "generate-interview-questions"
     if kind == "response":
         return "generate-peer-debate"
     return "generate-tech-opinion" if role == "tech" else "generate-hr-opinion"
@@ -93,10 +109,13 @@ class CliAgentProvider:
         rubrics: dict[str, Any] | None = None,
         tracer: ScreeningTracer | None = None,
         max_workers: int = 1,
+        generates_text: bool = False,
     ):
         self.runner = runner
         # 동시에 호출할 평가자 수 (1이면 순서대로)
         self.max_workers = max_workers
+        # 조정안·면접 질문까지 AI가 작성할지 (중앙 프롬프트 세션이 있어야 함)
+        self.generates_text = generates_text and prompt_session is not None
         self.trace = trace
         self.prompt_session = prompt_session
         self.rubrics = rubrics
@@ -143,11 +162,11 @@ class CliAgentProvider:
         participant: str,
         round_no: int,
         prompt: str,
-        known_ids: set[str],
+        parse: Callable[[dict[str, Any]], Any],
         prompt_obj: PromptTemplate | None,
         prompt_name: str | None,
         prompt_version: Any,
-    ) -> tuple[dict[str, Any] | None, str | None]:
+    ) -> tuple[Any, str | None]:
         output, error = "", None
         metadata: dict[str, Any] = {
             "role": role,
@@ -173,7 +192,7 @@ class CliAgentProvider:
         with obs_cm as obs:
             try:
                 output = self.runner(participant, prompt)
-                parsed = validate_opinion(extract_json_object(output), known_ids)
+                parsed = parse(extract_json_object(output))
                 if obs is not None:
                     obs.update(
                         output=prompts.mask_data(parsed),
@@ -236,7 +255,7 @@ class CliAgentProvider:
             participant,
             round_no,
             prompt,
-            known,
+            lambda data: validate_opinion(data, known),
             prompt_obj,
             prompt_name,
             prompt_version,
@@ -279,13 +298,14 @@ class CliAgentProvider:
             )
             prompt_name, prompt_version = None, self.versions["response"]
 
+        known = set(own.get("evidence_refs", []))
         parsed, error = self._call(
             "response",
             role,
             participant,
             round_no,
             prompt,
-            set(own.get("evidence_refs", [])),
+            lambda data: validate_opinion(data, known),
             prompt_obj,
             prompt_name,
             prompt_version,
@@ -315,3 +335,65 @@ class CliAgentProvider:
             **parsed,
             "status": "ok",
         }
+
+    # 위원장 작성: 중앙 프롬프트 컴파일 → 호출 → 근거 대조 (실패 시 None, 호출 측이 규칙으로 대체)
+    def _write(
+        self,
+        kind: str,
+        round_no: int,
+        variables: dict[str, Any],
+        check: Callable[[dict[str, Any]], Any],
+    ) -> Any:
+        def parse(data: dict[str, Any]) -> Any:
+            try:
+                return check(data)
+            except ValueError as exc:
+                raise AgentResponseError(str(exc)) from exc
+
+        # 프롬프트 저장소·실행기의 어떤 오류도 심사를 멈추지 않음
+        try:
+            prompt, prompt_obj = self.prompt_session.render_with_template(
+                kind, **variables
+            )
+            parsed, _ = self._call(
+                kind,
+                "supervisor",
+                SUPERVISOR,
+                round_no,
+                prompt,
+                parse,
+                prompt_obj,
+                prompt_obj.name,
+                prompt_obj.version,
+            )
+        except Exception as exc:
+            logger.warning("%s 작성 실패, 규칙으로 대체: %s", kind, type(exc).__name__)
+            return None
+        return parsed
+
+    # 조정안 작성: 평가자들이 낸 조건 중 양측이 검토할 것을 고름
+    def propose(self, state: dict[str, Any], attempt: int) -> str | None:
+        tech = state["tech_review"]["opinions"]
+        hr = state["hr_review"]["opinions"]
+        conditions = collect_conditions(tech + hr)
+        if not conditions:
+            return None
+        variables = prompts.build_reconcile_vars(attempt, tech, hr, self.rubrics)
+        return self._write(
+            "reconcile",
+            attempt,
+            variables,
+            lambda data: build_proposal(conditions, data.get("selected_conditions")),
+        )
+
+    # 면접 질문 작성: 코드가 만든 근거 목록에서 3개를 골라 이어지는 질문만 작성
+    def draft_questions(self, state: dict[str, Any]) -> list[str] | None:
+        if state["final_decision"] not in DRAFTING_DECISIONS:
+            return None
+        bases = question_bases(state)
+        return self._write(
+            "interview_questions",
+            state["reconciliation_attempts"],
+            prompts.build_interview_vars(bases),
+            lambda data: assemble_questions(bases, data.get("interview_questions")),
+        )
