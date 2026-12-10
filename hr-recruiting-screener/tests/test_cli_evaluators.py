@@ -2,10 +2,11 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from hr_screener.domain.errors import AgentCallError
-from hr_screener.infrastructure.clients import cli_runner
+from hr_screener.infrastructure.clients import cli_runner, gemini_api
 from hr_screener.infrastructure.clients.cli_runner import (
     CODEX_DISABLED_FEATURES,
     build_command,
@@ -38,17 +39,73 @@ def test_claude_loads_no_tools_mcp_or_user_settings():
     assert command[command.index("--setting-sources") + 1] == ""
 
 
-def test_gemini_is_never_executed(monkeypatch):
+# ---------- Gemini API ----------
+def _no_subprocess(monkeypatch):
     monkeypatch.setattr(
         cli_runner.subprocess, "run", lambda *a, **k: pytest.fail("실행되면 안 됨")
     )
+
+
+def _fake_post(monkeypatch, response):
+    seen = {}
+
+    def post(url, **kwargs):
+        seen.update(kwargs, url=url)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    monkeypatch.setenv("GEMINI_API_KEY", "k-synthetic")
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.setattr(gemini_api.httpx, "post", post)
+    return seen
+
+
+def test_gemini_calls_api_without_tools_or_subprocess(monkeypatch):
+    _no_subprocess(monkeypatch)
+    parts = [{"text": "생각", "thought": True}, {"text": "결과"}]
+    seen = _fake_post(
+        monkeypatch,
+        httpx.Response(200, json={"candidates": [{"content": {"parts": parts}}]}),
+    )
+    assert run_cli("gemini", "프롬프트", timeout=7) == "결과"
+    assert seen["url"].endswith("/gemini-flash-latest:generateContent")
+    assert "k-synthetic" not in seen["url"]
+    assert seen["headers"] == {"x-goog-api-key": "k-synthetic"}
+    assert list(seen["json"]) == ["contents"]  # tools 선언 없음
+    assert seen["timeout"] == 7
+
+
+@pytest.mark.parametrize(
+    "response, kind",
+    [
+        (httpx.Response(429, json={"error": "k-synthetic"}), "http_error"),
+        (httpx.Response(200, json={"candidates": []}), "empty_response"),
+        (httpx.ReadTimeout("slow"), "timeout"),
+        (httpx.ConnectError("down"), "connection"),
+    ],
+    ids=["quota", "no-candidate", "timeout", "network"],
+)
+def test_gemini_failures_are_agent_errors_without_secrets(monkeypatch, response, kind):
+    _fake_post(monkeypatch, response)
     with pytest.raises(AgentCallError) as caught:
         run_cli("gemini", "p")
-    assert caught.value.kind == "unsupported"
+    assert caught.value.kind == kind
+    assert "k-synthetic" not in str(caught.value)
+
+
+def test_gemini_without_key_is_not_called(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(
+        gemini_api.httpx, "post", lambda *a, **k: pytest.fail("호출되면 안 됨")
+    )
+    with pytest.raises(AgentCallError) as caught:
+        run_cli("gemini", "p")
+    assert caught.value.kind == "not_configured"
 
 
 def test_child_runs_in_empty_dir_without_app_secrets(monkeypatch):
-    for name in ("LANGFUSE_SECRET_KEY", "HR_SCREENER_API_KEYS", "DATABASE_URL"):
+    for name in ("LANGFUSE_SECRET_KEY", "HR_SCREENER_API_KEYS", "DATABASE_URL", "GEMINI_API_KEY"):
         monkeypatch.setenv(name, "secret")
     monkeypatch.setenv("OPENAI_API_KEY", "cli-auth")
     seen = {}
@@ -84,6 +141,14 @@ def test_cli_evaluator_requires_installed_tools(monkeypatch):
         web.create_evaluator_runner()
 
 
+def test_cli_evaluator_requires_gemini_key(monkeypatch):
+    monkeypatch.setenv(web.EVALUATOR_ENV, "cli")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    _fake_which(monkeypatch, lambda name: f"/bin/{name}")
+    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
+        web.create_evaluator_runner()
+
+
 def test_unknown_evaluator_is_rejected(monkeypatch):
     monkeypatch.setenv(web.EVALUATOR_ENV, "gpt")
     with pytest.raises(ValueError):
@@ -100,6 +165,7 @@ def test_new_screening_uses_cli_while_seeded_demo_does_not(monkeypatch):
         raise AgentCallError("timeout", participant)
 
     monkeypatch.setenv(web.EVALUATOR_ENV, "cli")
+    monkeypatch.setenv("GEMINI_API_KEY", "k-synthetic")
     _fake_which(monkeypatch, lambda name: f"/bin/{name}")
     monkeypatch.setattr(web, "run_cli", fake_cli)
     client = TestClient(web.build_web_app(api_keys={"owner": "k"}))

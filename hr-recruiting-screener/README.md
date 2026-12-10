@@ -208,16 +208,17 @@ HR_SCREENER_OCR=tesseract uv run --extra ocr uvicorn --app-dir src hr_screener.i
 - 글자 인식은 틀릴 수 있고, 한 쪽에 수 초가 걸립니다. 글자와 이미지가 섞인 쪽은 OCR 대상이 아닙니다.
 
 ### ⑦ (선택) 실제 AI 평가자로 심사
-기본값(`demo`)은 정해진 답을 하는 대역입니다. `cli`로 바꾸면 **새로 요청한 심사**를 이 컴퓨터에 로그인된 Codex·Claude Code CLI가 평가합니다. 시작할 때 만드는 합성 지원자 3명은 항상 대역 결과입니다.
+기본값(`demo`)은 정해진 답을 하는 대역입니다. `cli`로 바꾸면 **새로 요청한 심사**를 이 컴퓨터에 로그인된 Codex·Claude Code CLI와 Gemini API가 평가합니다. `.env`에 `GEMINI_API_KEY`가 필요합니다. 시작할 때 만드는 합성 지원자 3명은 항상 대역 결과입니다.
 
 ```bash
-HR_SCREENER_EVALUATOR=cli uv run uvicorn --app-dir src hr_screener.infrastructure.entrypoints.web:build_web_app --factory --host 127.0.0.1 --port 8090
+HR_SCREENER_EVALUATOR=cli uv run --env-file .env uvicorn --app-dir src hr_screener.infrastructure.entrypoints.web:build_web_app --factory --host 127.0.0.1 --port 8090
 ```
 
 - 이력서 내용이 각 AI 서비스로 전송됩니다. 실제 지원자 서류를 쓰기 전에 처리 동의와 서비스 약관을 확인합니다.
 - 심사 한 건에 최대 20번 호출해 수 분이 걸리고 사용량이 듭니다. 300초를 넘으면 504를 반환하며 결과는 조회 경로에서 확인합니다.
 - CLI는 도구를 끈 채 빈 임시 폴더에서 실행하고, 앱의 비밀 환경 변수는 넘기지 않습니다.
-- **Gemini는 도구 차단을 확인하지 못해 호출하지 않습니다.** 해당 평가자는 실패로 기록되고 유효 의견에서 빠집니다.
+- Gemini는 CLI 대신 API를 호출합니다. 도구를 선언하지 않은 텍스트 요청이라 파일이나 명령에 접근할 수 없습니다.
+- **Gemini API 무료 등급은 입력과 응답이 Google 제품 개선에 쓰이고 사람이 검토할 수 있습니다**([약관](https://ai.google.dev/gemini-api/terms)). 합성 데이터에만 쓰고, 실제 서류는 결제가 연결된 프로젝트와 처리 동의를 확인한 뒤 사용합니다.
 
 ---
 

@@ -23,6 +23,7 @@ from hr_screener.application.prompts import PromptSession, seed_default_prompts
 from hr_screener.application.screening import run_screening
 from hr_screener.domain.errors import DocumentFetchError
 from hr_screener.infrastructure.clients.cli_runner import run_cli
+from hr_screener.infrastructure.clients.gemini_api import API_KEY_ENV as GEMINI_KEY_ENV
 from hr_screener.infrastructure.clients.langfuse_prompt_store import LangfusePromptStore
 from hr_screener.infrastructure.clients.langfuse_tracer import (
     LangfuseTracer,
@@ -274,6 +275,8 @@ def create_evaluator_runner() -> Callable[[str, str], str]:
         missing = [name for name in ("codex", "claude") if shutil.which(name) is None]
         if missing:
             raise ValueError(f"CLI 없음: {', '.join(missing)} 설치·로그인 후 다시 시작")
+        if not (os.environ.get(GEMINI_KEY_ENV) or "").strip():
+            raise ValueError(f"{GEMINI_KEY_ENV} 없음: .env에 설정하고 다시 시작")
         return run_cli
     raise ValueError(f"{EVALUATOR_ENV}는 demo 또는 cli만 허용")
 

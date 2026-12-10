@@ -3,6 +3,7 @@ import subprocess
 import tempfile
 
 from hr_screener.domain.errors import AgentCallError
+from hr_screener.infrastructure.clients.gemini_api import run_gemini
 
 CALL_TIMEOUT_SECONDS = 60
 
@@ -82,9 +83,6 @@ def build_command(participant: str, prompt: str) -> tuple[list[str], str]:
             ],
             prompt,
         )
-    if participant == "gemini":
-        # 도구 차단 방법을 확인하지 못했고 프롬프트가 명령행에 노출되므로 호출하지 않음
-        raise AgentCallError("unsupported", "gemini")
     raise AgentCallError("unknown_participant", participant)
 
 
@@ -97,10 +95,12 @@ def child_env() -> dict[str, str]:
     }
 
 
-# CLI 실행기: 빈 임시 폴더에서 CLI를 비대화형으로 호출해 표준 출력 반환
+# 평가자 실행기: gemini는 API로, 나머지는 빈 임시 폴더에서 CLI를 비대화형으로 호출
 def run_cli(
     participant: str, prompt: str, timeout: float = CALL_TIMEOUT_SECONDS
 ) -> str:
+    if participant == "gemini":
+        return run_gemini(prompt, timeout)
     command, stdin = build_command(participant, prompt)
     try:
         with tempfile.TemporaryDirectory(prefix="hr-eval-") as workdir:
