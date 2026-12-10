@@ -296,18 +296,22 @@ def render_response(
 
 
 EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
-PHONE_PATTERN = re.compile(r"01[016789][-\s]?\d{3,4}[-\s]?\d{4}")
-RRN_PATTERN = re.compile(r"\d{6}[-\s]?[1-4]\d{6}")
+# 앞뒤 숫자 경계: 긴 번호(특허·사번·주문번호)의 일부만 가려지지 않게 함
+PHONE_PATTERN = re.compile(
+    r"(?<!\d)(?:\+82[-.\s]?(?:\(0\)[-.\s]?)?0?1[016789]|01[016789])"
+    r"[-.\s]?\d{3,4}[-.\s]?\d{4}(?!\d)"
+)
+RRN_PATTERN = re.compile(r"(?<!\d)\d{6}[-\s]?[1-4]\d{6}(?!\d)")
 
 
-# 민감정보 마스킹: 이메일·휴대전화·주민등록번호 형태를 추적 기록 전에 가림 (패턴 기반, 완전한 보증 아님)
+# 민감정보 마스킹: 이메일·휴대전화·주민등록번호 형태를 외부 전송(추적·Notion) 전에 가림 (패턴 기반, 완전한 보증 아님)
 def mask_sensitive(text: str) -> str:
     text = RRN_PATTERN.sub("[주민번호]", text)
     text = PHONE_PATTERN.sub("[전화번호]", text)
     return EMAIL_PATTERN.sub("[이메일]", text)
 
 
-# 재귀 민감정보 마스킹: 트레이스 payload(dict·list·str) 전체의 민감정보를 일괄 가림
+# 재귀 민감정보 마스킹: 외부로 보내는 payload(dict·list·str) 전체의 민감정보를 일괄 가림
 def mask_data(value: Any) -> Any:
     if isinstance(value, str):
         return mask_sensitive(value)
