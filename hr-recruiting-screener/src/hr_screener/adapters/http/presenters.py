@@ -21,6 +21,75 @@ CATEGORY_LABELS = {
 }
 
 
+STANCE_LABELS = {"approve": "찬성", "conditional": "조건부", "reject": "반대"}
+
+
+def _debate_entry(opinion: dict[str, Any], previous: dict[str, Any] | None):
+    failed = opinion.get("status", "ok") != "ok"
+    changed = (
+        not failed
+        and previous is not None
+        and (
+            opinion["stance"] != previous["stance"]
+            or set(opinion["conditions"]) != set(previous["conditions"])
+        )
+    )
+    return {
+        "role_label": "실무" if opinion["role"] == "tech" else "HR",
+        "participant": opinion["participant"],
+        "stance_label": STANCE_LABELS.get(opinion["stance"], "판단 없음"),
+        "previous_label": (
+            STANCE_LABELS.get(previous["stance"], "판단 없음") if previous else None
+        ),
+        "reason": opinion["reason"],
+        "conditions": opinion["conditions"],
+        "failed": failed,
+        "changed": changed,
+    }
+
+
+# 라운드별 토론 뷰 모델: 최초 독립 평가 → 회차별 응답(직전 조정안 포함), 직전 의견 대비 변화 표시
+def build_debate_rounds(card: dict[str, Any]) -> list[dict[str, Any]]:
+    reviews = [card.get("tech_review") or {}, card.get("hr_review") or {}]
+    initial = [o for r in reviews for o in r.get("initial_opinions") or []]
+    if not initial:
+        return []
+    latest = {(o["role"], o["participant"]): o for o in initial}
+    rounds = [
+        {
+            "title": "최초 독립 평가",
+            "proposal": None,
+            "entries": [_debate_entry(o, None) for o in initial],
+        }
+    ]
+    responses = [o for r in reviews for o in r.get("responses") or []]
+    reasons = (card.get("reconciliation") or {}).get("reasons") or []
+    for number in sorted({o["round"] for o in responses}):
+        marker = f"[조정 {number - 1}회] 조정안:"
+        entries = []
+        for response in (o for o in responses if o["round"] == number):
+            key = (response["role"], response["participant"])
+            entries.append(_debate_entry(response, latest.get(key)))
+            # 응답에 실패하면 이전 의견이 그대로 남음
+            if response.get("status", "ok") == "ok":
+                latest[key] = response
+        rounds.append(
+            {
+                "title": f"{number}회차 토론",
+                "proposal": next(
+                    (
+                        r[len(marker) :].strip()
+                        for r in reasons
+                        if r.startswith(marker)
+                    ),
+                    None,
+                ),
+                "entries": entries,
+            }
+        )
+    return rounds
+
+
 def _format_krw(amount: int | None) -> str:
     if amount is None:
         return "미확인"
@@ -199,6 +268,7 @@ def build_briefing_view(row: dict[str, Any]) -> dict[str, Any] | None:
         "tech_review": card["tech_review"],
         "hr_review": card["hr_review"],
         "reconciliation": card["reconciliation"],
+        "debate_rounds": build_debate_rounds(card),
         "notion_url": card.get("notion_url"),
         "audit": card.get("audit"),
     }
