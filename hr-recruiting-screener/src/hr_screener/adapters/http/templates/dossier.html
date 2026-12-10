@@ -1,97 +1,137 @@
-<!doctype html>
-<html lang="ko">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>대면 면접관 브리핑 · {{ briefing.banner.name if briefing else row.thread_id }}</title>
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}대면 면접관 브리핑 · {{ briefing.banner.name if briefing else row.thread_id }}{% endblock %}
+{% block styles %}
   <style>
-    :root { --bg:#f6f7f9; --card:#fff; --ink:#151922; --muted:#5c6473; --line:#e3e7ee; --accent:#1f5eff; --pass:#0e7a4d; --cond:#b45309; --rej:#b91c1c; }
-    * { box-sizing: border-box; }
-    body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; background:var(--bg); color:var(--ink); line-height:1.55; }
-    main { max-width: 1020px; margin: 0 auto; padding: 24px 20px 60px; }
-    .nav { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; font-size:14px; }
-    .nav a { color:var(--accent); text-decoration:none; font-weight:600; }
-    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin-bottom:16px; }
+    .page { max-width:960px; }
+    .nav { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px; font-size:14px; }
+    .nav a { display:inline-flex; align-items:center; gap:6px; font-weight:600; }
+    .jump { position:sticky; top:0; z-index:5; display:flex; gap:6px; overflow-x:auto; padding:8px 0; margin:0 0 12px; background:linear-gradient(var(--bg) 80%, rgba(244,246,250,0)); }
+    .jump a { flex:none; padding:6px 14px; border-radius:999px; background:var(--surface); border:1px solid var(--line); color:var(--ink-2); font-size:13px; font-weight:600; }
+    .jump a:hover { background:var(--accent-soft); color:var(--accent); text-decoration:none; }
+    section[id] { scroll-margin-top:56px; }
+
+    .block { padding:22px 24px; margin-bottom:16px; }
+    .block-head { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+    .block-head .ic-wrap { width:30px; height:30px; border-radius:9px; background:var(--accent-soft); color:var(--accent); display:grid; place-items:center; flex:none; }
+
+    /* 상단 배너 */
     .banner-top { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
-    h1 { margin:0; font-size:24px; }
-    h2 { margin:0 0 12px; font-size:17px; }
-    .meta { color:var(--muted); font-size:14px; margin-top:4px; }
-    .pill { display:inline-block; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; margin-right:6px; margin-top:6px; }
-    .pill-pass { background:#e6f6ee; color:var(--pass); }
-    .pill-cond { background:#fef3c7; color:var(--cond); }
-    .pill-rej { background:#fee2e2; color:var(--rej); }
-    .pill-high { background:#fee2e2; color:var(--rej); }
-    .pill-medium { background:#fef3c7; color:var(--cond); }
-    .pill-info { background:#e8f0fe; color:var(--accent); }
-    .pill-neutral { background:#edf0f5; color:var(--muted); }
-    .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
-    .metric-label { font-size:12px; color:var(--muted); }
-    .metric-value { font-size:15px; font-weight:700; margin-top:2px; }
-    .note-item { border-left:4px solid var(--line); padding:10px 14px; background:#fafbfc; border-radius:8px; margin-bottom:10px; }
-    .note-high { border-left-color:var(--rej); background:#fff5f5; }
-    .note-medium { border-left-color:var(--cond); background:#fffbeb; }
-    .note-info { border-left-color:var(--accent); background:#f5f8ff; }
-    .note-title { font-weight:700; margin-top:4px; }
-    .note-detail { font-size:14px; color:#2f3642; margin-top:2px; }
-    .q-card { border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:10px; background:#fcfdff; }
-    .q-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; font-size:12px; color:var(--muted); }
-    .q-text { font-size:15px; font-weight:600; margin:0; }
-    details { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 18px; margin-bottom:12px; }
-    summary { cursor:pointer; font-weight:700; font-size:15px; }
-    ul { margin:10px 0 0; padding-left:20px; }
-    li { margin-bottom:6px; font-size:14px; }
-    .two-col { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:16px; margin-top:12px; }
-    .sub-box { border:1px solid var(--line); border-radius:10px; padding:12px 14px; background:#fafbfc; }
+    .banner-top h1 .meta { font-size:16px; font-weight:500; }
+    .banner-pills { margin-top:10px; }
+    .verdict { text-align:right; }
+    .verdict .badge { font-size:15px; padding:6px 14px; }
+    .verdict .meta { margin-top:6px; font-size:13px; }
+    .metrics { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-top:20px; }
+    .metric { padding:14px 16px; background:#f8fafc; border:1px solid var(--line-soft); border-radius:12px; }
+    .metric-label { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--muted); }
+    .metric-value { font-size:17px; font-weight:700; margin-top:4px; font-variant-numeric:tabular-nums; }
+    .metric .meta { font-size:13px; margin-top:2px; }
+
+    /* ① 원문 인용 */
+    .reason { padding:14px 0; border-top:1px solid var(--line-soft); }
+    .reason:first-of-type { border-top:none; padding-top:0; }
+    .reason-title { font-weight:700; font-size:16px; }
+    blockquote.quote { margin:10px 0 0; padding:10px 16px; border-left:4px solid var(--accent); background:var(--accent-soft); border-radius:0 10px 10px 0; color:var(--ink-2); }
+    blockquote.quote p { margin:0; }
+    blockquote.quote footer { margin-top:6px; display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600; color:var(--accent); }
+
+    /* 알림 항목 */
+    .note-item { border-left:4px solid var(--line); padding:12px 16px; background:#f8fafc; border-radius:0 10px 10px 0; margin-bottom:10px; }
+    .note-item:last-child { margin-bottom:0; }
+    .note-high { border-left-color:var(--rej); background:var(--rej-bg); }
+    .note-medium { border-left-color:var(--cond); background:var(--cond-bg); }
+    .note-info { border-left-color:var(--accent); background:var(--accent-soft); }
+    .note-title { font-weight:700; }
+    .note-detail { font-size:14px; color:var(--ink-2); margin-top:2px; }
+    .note-head { display:flex; flex-wrap:wrap; align-items:center; gap:4px 0; }
+
+    /* ③ 질문: 면접 중 읽는 영역이라 크게 */
+    .q-card { border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:12px; background:#fff; border-left:5px solid var(--accent); }
+    .q-card:last-child { margin-bottom:0; }
+    .q-text { font-size:19px; line-height:1.65; font-weight:700; margin:10px 0 0; color:var(--ink); }
+    .q-context { margin-top:10px; font-size:14px; color:var(--muted); }
+    .q-context b { color:var(--ink-2); font-weight:600; }
+
+    /* 접이식 상세 */
+    details { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); margin-bottom:12px; }
+    summary { cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 22px; font-weight:700; font-size:15px; }
+    summary::-webkit-details-marker { display:none; }
+    summary .ic { transition:transform .15s; color:var(--muted); }
+    details[open] summary .ic { transform:rotate(180deg); }
+    details[open] summary { border-bottom:1px solid var(--line-soft); }
+    .details-body { padding:14px 22px 20px; }
+    ul { margin:0; padding-left:20px; }
+    li { margin-bottom:8px; font-size:14px; }
+    .two-col { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px; }
+    .sub-box { border:1px solid var(--line); border-radius:12px; padding:14px 16px; background:#f8fafc; }
+    .sub-box > strong { display:block; margin-bottom:8px; }
+    .recon { margin-top:16px; }
+
+    @media (max-width:640px) {
+      .block { padding:18px 16px; }
+      .verdict { text-align:left; }
+      .q-text { font-size:18px; }
+      summary { padding:14px 16px; }
+      .details-body { padding:12px 16px 18px; }
+    }
   </style>
-</head>
-<body>
-<main>
+{% endblock %}
+{% block content %}
   <div class="nav">
-    {% if ops %}<a href="/ops">← HR 운영 목록</a>{% else %}<a href="/">← 대면 면접 후보 목록</a>{% endif %}
-    <span class="meta">심사 ID: {{ row.thread_id }} · 상태: {{ row.status }}{% if row.current_stage %} ({{ row.current_stage }}){% endif %}</span>
+    {% if ops %}<a href="/ops">{{ icon("arrow-left", 16) }} HR 운영 목록</a>{% else %}<a href="/">{{ icon("arrow-left", 16) }} 대면 면접 후보 목록</a>{% endif %}
+    <span class="meta">심사 ID: <span class="mono">{{ row.thread_id }}</span> · 상태: {{ row.status }}{% if row.current_stage %} ({{ row.current_stage }}){% endif %}</span>
   </div>
 
   {% if briefing %}
+  <nav class="jump" aria-label="브리핑 바로가기">
+    <a href="#why">만나는 이유</a>
+    <a href="#checks">확인할 조건</a>
+    <a href="#questions">맞춤 질문 3개</a>
+    <a href="#notes">특이사항</a>
+    <a href="#detail">원문·평가 상세</a>
+  </nav>
+
   {# 1단: 대면 면접관 상단 브리핑 배너 #}
-  <section class="card" aria-label="지원자 상단 요약">
+  <section class="card block" aria-label="지원자 상단 요약">
     <div class="banner-top">
       <div>
         <h1>{{ briefing.banner.name }} <span class="meta">· {{ briefing.banner.target_role }}{% if briefing.banner.years_of_exp is not none %} {{ briefing.banner.years_of_exp }}년{% endif %}</span></h1>
         {% if ops %}<div class="meta">심사 기록(내부): {{ briefing.banner.decision_reason }}</div>{% endif %}
-        <div>
+        <div class="banner-pills">
           {% if briefing.banner.interview_eligible %}
             <span class="pill pill-pass">대면 면접 후보</span>
           {% else %}
             <span class="pill pill-rej">대면 면접 대상 아님</span>
           {% endif %}
           {% for hn in briefing.banner.high_notes %}
-            <span class="pill pill-high">⚠ {{ hn.title }}</span>
+            <span class="pill pill-high">{{ icon("alert", 14) }} {{ hn.title }}</span>
           {% endfor %}
         </div>
       </div>
-      <div>
-        <span class="pill pill-neutral">서류 심사 의견: {{ briefing.banner.opinion_label }}</span>
+      <div class="verdict">
+        <span class="badge pill-info">서류 심사 의견: {{ briefing.banner.opinion_label }}</span>
         <div class="meta">채용 여부는 이 시스템에서 결정하지 않습니다.</div>
       </div>
     </div>
 
-    <div class="grid">
-      <div>
-        <div class="metric-label">희망 연봉 / 사내 상한</div>
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-label">{{ icon("wallet", 14) }} 희망 연봉 / 사내 상한</div>
         <div class="metric-value">
           {{ briefing.banner.expected_salary_text }} / {{ briefing.banner.cap_text }}
           {% if briefing.banner.salary_diff_text %}({{ briefing.banner.salary_diff_text }}){% endif %}
         </div>
         <div class="meta">처우 상태: {{ briefing.banner.salary_status }}</div>
       </div>
-      <div>
-        <div class="metric-label">다수결 집계 (실무 3 · HR 2)</div>
+      <div class="metric">
+        <div class="metric-label">{{ icon("vote", 14) }} 다수결 집계 (실무 3 · HR 2)</div>
         <div class="metric-value">{{ briefing.banner.vote_text }}</div>
         <div class="meta">조정 {{ briefing.reconciliation.attempts }}회 · 합의 {{ "도달" if briefing.reconciliation.is_consensus else "미도달" }}</div>
       </div>
       {% if briefing.banner.score_summary.tech_avg is not none or briefing.banner.score_summary.hr_avg is not none %}
-      <div>
-        <div class="metric-label">부서 평균 점수 (1~5)</div>
+      <div class="metric">
+        <div class="metric-label">{{ icon("check", 14) }} 부서 평균 점수 (1~5)</div>
         <div class="metric-value">
           실무 {{ briefing.banner.score_summary.tech_avg if briefing.banner.score_summary.tech_avg is not none else "-" }} /
           HR {{ briefing.banner.score_summary.hr_avg if briefing.banner.score_summary.hr_avg is not none else "-" }}
@@ -99,23 +139,25 @@
       </div>
       {% endif %}
       {% if briefing.notion_url %}
-      <div>
-        <div class="metric-label">Notion 심사 카드</div>
-        <div class="metric-value"><a href="{{ briefing.notion_url }}" target="_blank" rel="noopener">Notion 카드 열기 ↗</a></div>
+      <div class="metric">
+        <div class="metric-label">{{ icon("file", 14) }} Notion 심사 카드</div>
+        <div class="metric-value"><a href="{{ briefing.notion_url }}" target="_blank" rel="noopener">Notion 카드 열기 {{ icon("external", 14) }}</a></div>
       </div>
       {% endif %}
     </div>
   </section>
 
   {# ① 만나는 이유와 원문 근거 #}
-  <section class="card" aria-label="만나는 이유와 원문 근거">
-    <h2>① 왜 만나는가 · 원문 근거</h2>
+  <section class="card block" id="why" aria-label="만나는 이유와 원문 근거">
+    <div class="block-head"><span class="ic-wrap">{{ icon("quote", 16) }}</span><h2>① 왜 만나는가 · 원문 근거</h2></div>
     {% if briefing.meeting_reasons %}
       {% for r in briefing.meeting_reasons %}
-      <div class="note-item note-info">
-        <div class="note-title">{{ r.statement }}</div>
-        <div class="note-detail">원문: “{{ r.quote }}”</div>
-        <div class="meta">{{ r.source_text }}</div>
+      <div class="reason">
+        <div class="reason-title">{{ r.statement }}</div>
+        <blockquote class="quote">
+          <p>원문: “{{ r.quote }}”</p>
+          <footer>{{ icon("file", 14) }} {{ r.source_text }}</footer>
+        </blockquote>
       </div>
       {% endfor %}
     {% else %}
@@ -130,12 +172,12 @@
   </section>
 
   {# ② 사람이 확인할 조건 #}
-  <section class="card" aria-label="사람이 확인할 조건">
-    <h2>② 면접에서 확인할 조건</h2>
+  <section class="card block" id="checks" aria-label="사람이 확인할 조건">
+    <div class="block-head"><span class="ic-wrap">{{ icon("clipboard", 16) }}</span><h2>② 면접에서 확인할 조건</h2></div>
     {% if briefing.open_checks %}
       {% for c in briefing.open_checks %}
       <div class="note-item note-{{ c.severity }}">
-        <span class="pill pill-{{ c.severity }}">{{ c.severity_label }}</span>
+        <div class="note-head"><span class="pill pill-{{ c.severity }}">{{ c.severity_label }}</span></div>
         <div class="note-title">{{ c.title }}</div>
         <div class="note-detail">{{ c.detail }}</div>
       </div>
@@ -146,26 +188,24 @@
   </section>
 
   {# ③ 맞춤 질문 3개 #}
-  <section class="card" aria-label="대면 면접 질문 가이드">
-    <h2>③ 맞춤 질문 3개</h2>
+  <section class="card block" id="questions" aria-label="대면 면접 질문 가이드">
+    <div class="block-head"><span class="ic-wrap">{{ icon("question", 16) }}</span><h2>③ 맞춤 질문 3개</h2></div>
     {% for q in briefing.question_guides %}
     <div class="q-card">
-      <div class="q-head">
-        <span class="pill pill-info">Q{{ q.index }} · {{ q.tag }}</span>
-        <span>연결 배경: {{ q.context }}</span>
-      </div>
+      <span class="pill pill-info">Q{{ q.index }} · {{ q.tag }}</span>
       <p class="q-text">{{ q.text }}</p>
+      <div class="q-context"><b>연결 배경</b> · {{ q.context }}</div>
     </div>
     {% endfor %}
   </section>
 
   {# 참고: 특이사항 전체 (기존 목록) #}
-  <section class="card" aria-label="지원자 특이사항 및 배경">
-    <h2>참고: 지원자 특이사항 전체</h2>
+  <section class="card block" id="notes" aria-label="지원자 특이사항 및 배경">
+    <div class="block-head"><span class="ic-wrap">{{ icon("alert", 16) }}</span><h2>참고: 지원자 특이사항 전체</h2></div>
     {% if briefing.special_notes %}
       {% for n in briefing.special_notes %}
       <div class="note-item note-{{ n.severity }}">
-        <div>
+        <div class="note-head">
           <span class="pill pill-{{ n.severity }}">{{ n.severity_label }}</span>
           <span class="pill pill-neutral">{{ n.category_label }}</span>
           <span class="meta">출처: {{ n.source }}</span>
@@ -180,8 +220,10 @@
   </section>
 
   {# 4단: 필요 시 펼쳐보는 상세 근거 (원문 팩트 · 5인 평가 · 찬반 토론) #}
+  <div id="detail">
   <details>
-    <summary>원문 확인 사실 ({{ briefing.facts | length }}건)</summary>
+    <summary>원문 확인 사실 ({{ briefing.facts | length }}건) {{ icon("chevron", 18) }}</summary>
+    <div class="details-body">
     <ul>
     {% for f in briefing.facts %}
       <li>
@@ -196,10 +238,12 @@
       </li>
     {% endfor %}
     </ul>
+    </div>
   </details>
 
   <details>
-    <summary>실무 3인 · HR 2인 다수결 평가 및 찬반 토론 상세</summary>
+    <summary>실무 3인 · HR 2인 다수결 평가 및 찬반 토론 상세 {{ icon("chevron", 18) }}</summary>
+    <div class="details-body">
     <div class="two-col">
       {% for title, review in [("실무 평가 (3명)", briefing.tech_review), ("HR 평가 (2명)", briefing.hr_review)] %}
       <div class="sub-box">
@@ -221,24 +265,24 @@
       {% endfor %}
     </div>
     {% if briefing.reconciliation.reasons or briefing.reconciliation.residual_disagreements %}
-    <ul>
+    <ul class="recon">
       {% for r in briefing.reconciliation.reasons %}<li>{{ r }}</li>{% endfor %}
       {% for r in briefing.reconciliation.residual_disagreements %}<li><strong>잔여 이견:</strong> {{ r }}</li>{% endfor %}
     </ul>
     {% endif %}
+    </div>
   </details>
+  </div>
 
   {% elif restricted %}
-  <section class="card">
+  <section class="card block">
     <h1>면접 브리핑을 열 수 없습니다</h1>
     <p class="meta">대면 면접 후보군이 아니거나 평가가 끝나지 않은 심사입니다. HR 운영 화면에서 확인해 주세요.</p>
   </section>
   {% else %}
-  <section class="card">
+  <section class="card block">
     <h1>심사 {{ row.thread_id }}</h1>
     <p class="meta">아직 심사 결과가 생성되지 않았습니다. (현재 상태: {{ row.status }})</p>
   </section>
   {% endif %}
-</main>
-</body>
-</html>
+{% endblock %}
