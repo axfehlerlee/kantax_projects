@@ -1,6 +1,7 @@
 import copy
 import difflib
 import hashlib
+import re
 from typing import Any
 
 
@@ -30,6 +31,19 @@ OCR_HINT_SIMILARITY = 0.8
 OCR_FUZZY_MIN_CHARS = 8
 
 
+# 뜻을 뒤집는 표지: 한쪽에만 있으면 비슷해 보여도 다른 문장으로 봄
+NEGATIONS = ("없", "않", "못", "아니")
+
+
+# 뜻 보존 확인: 숫자가 같고, 부정 표현이 인용문과 어긋나지 않아야 함 (뒤이어 붙는 부정도 확인)
+def _same_meaning(needle: str, window: str, around: str) -> bool:
+    if re.findall(r"\d+", needle) != re.findall(r"\d+", window):
+        return False
+    return all(
+        mark in window if mark in needle else mark not in around for mark in NEGATIONS
+    )
+
+
 # OCR 위치 후보 판정: 공백을 뺀 인용문이 그대로 있거나 몇 글자만 다른 구간이 있는지 확인
 def _appears_in_ocr(quote: str, text: str) -> bool:
     needle, haystack = _compact(quote), _compact(text)
@@ -44,6 +58,11 @@ def _appears_in_ocr(quote: str, text: str) -> bool:
         if (
             matcher.quick_ratio() >= OCR_HINT_SIMILARITY
             and matcher.ratio() >= OCR_HINT_SIMILARITY
+            and _same_meaning(
+                needle,
+                haystack[start : start + len(needle)],
+                haystack[start : start + len(needle) + 4],
+            )
         ):
             return True
     return False
@@ -71,13 +90,16 @@ def attach_evidence(
             )
         fact.pop("ocr_hint", None)
         if quote and found is None:
+            ocr_pages = [
+                p
+                for p in sorted(pages, key=lambda p: p["page"] != claimed)
+                if p.get("status") == "ocr"
+            ]
+            # 그대로 있는 쪽을 먼저 찾고, 없을 때만 비슷한 구간을 찾음
             hint = next(
-                (
-                    p
-                    for p in sorted(pages, key=lambda p: p["page"] != claimed)
-                    if p.get("status") == "ocr" and _appears_in_ocr(quote, p["text"])
-                ),
-                None,
+                (p for p in ocr_pages if _compact(quote) in _compact(p["text"])), None
+            ) or next(
+                (p for p in ocr_pages if _appears_in_ocr(quote, p["text"])), None
             )
             if hint is not None:
                 fact["ocr_hint"] = {"document_id": file_id, "page": hint["page"]}

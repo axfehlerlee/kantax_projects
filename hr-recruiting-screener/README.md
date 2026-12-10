@@ -163,16 +163,16 @@ PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.seed_lang
 PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.run_traced_demo
 ```
 
-### ④ 실제 CLI 평가자(Codex · Claude Code) 호출 스모크 검증
+### ④ 실제 평가자 호출 스모크 검증
 ```bash
 PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.verify_cli
 ```
 
-| CLI 평가자 | 명령 구성 (`cli_runner.py`) | 실연동 검증 상태 |
+| 평가자 | 호출 방식 | 확인 상태 |
 | --- | --- | --- |
-| **Claude Code** | `claude -p --tools "" --output-format text --no-session-persistence` (stdin) | 실제 호출·JSON 스키마(`stance`, `score`, `checked_items`, `special_notes`, `evidence_refs`) 파싱·검증 통과 |
-| **Codex** | `codex exec --sandbox read-only --skip-git-repo-check --ephemeral -` (stdin) | CLI 플래그·기동 확인 완료 *(계정 사용량 한도 도달 시 `nonzero_exit`로 안전 격리 및 집계 제외 동작 확인)* |
-| **Gemini** | `gemini -p <prompt>` | 미설치 시 `not_installed` 오류로 안전 격리 후 나머지 유효 평가자로 심사 완결 |
+| **Claude Code** | `claude -p`에 도구·MCP·사용자 설정 차단 옵션 (stdin) | 실제 호출과 JSON 형식 검증 통과, 파일 읽기 차단 확인 |
+| **Codex** | `codex exec`에 도구 기능 `--disable` (stdin). 없는 기능 이름이면 실행이 거부됨 | **차단 옵션의 실제 호출은 미확인** (계정 사용량 한도) |
+| **Gemini** | Gemini API `generateContent` (도구 선언 없음) | 합성 데이터 실제 호출 통과 |
 
 ### ⑤ (선택) Google Drive 폴더에서 지원자 서류 읽기
 기본값은 `fixtures/`의 로컬 파일입니다. Drive를 쓰려면 아래 순서로 설정합니다. **시험에는 합성 PDF만 사용하고 실제 지원자 서류는 올리지 않습니다.**
@@ -205,7 +205,8 @@ HR_SCREENER_OCR=tesseract uv run --extra ocr uvicorn --app-dir src hr_screener.i
 
 - 글자가 없는 쪽만 최대 10쪽까지 OCR로 읽습니다. 이미지는 메모리에서만 다루고 외부로 보내지 않습니다.
 - **OCR 결과는 원문 근거로 인정하지 않습니다.** 인용문이 OCR 결과에서만 발견되면 "원문 확인 필요"로 두고 확인할 쪽을 알려 줍니다.
-- OCR 오타를 감안해 8글자 이상 인용문은 80% 이상 비슷한 구간이 있으면 확인할 쪽으로 안내합니다(근거 인정에는 쓰지 않음).\n- 글자 인식은 틀릴 수 있고, 한 쪽에 수 초가 걸립니다. 글자와 이미지가 섞인 쪽은 OCR 대상이 아닙니다.
+- OCR 오타를 감안해 8글자 이상 인용문은 80% 이상 비슷한 구간이 있으면 확인할 쪽으로 안내합니다(근거 인정에는 쓰지 않음). 숫자나 부정 표현이 다르면 안내하지 않습니다.
+- 글자 인식은 틀릴 수 있고, 한 쪽에 수 초가 걸립니다. 글자와 이미지가 섞인 쪽은 OCR 대상이 아닙니다.
 
 ### ⑦ (선택) 실제 AI 평가자로 심사
 기본값(`demo`)은 정해진 답을 하는 대역입니다. `cli`로 바꾸면 **새로 요청한 심사**를 이 컴퓨터에 로그인된 Codex·Claude Code CLI와 Gemini API가 평가합니다. `.env`에 `GEMINI_API_KEY`가 필요합니다. 시작할 때 만드는 합성 지원자 3명은 항상 대역 결과입니다.
@@ -217,8 +218,8 @@ HR_SCREENER_EVALUATOR=cli uv run --env-file .env uvicorn --app-dir src hr_screen
 - 이력서 내용이 각 AI 서비스로 전송됩니다. 실제 지원자 서류를 쓰기 전에 처리 동의와 서비스 약관을 확인합니다.
 - 심사 한 건에 최대 20번 호출해 수 분이 걸리고 사용량이 듭니다. 같은 단계의 평가자는 동시에 호출합니다. 600초를 넘으면 504를 반환하며 결과는 조회 경로에서 확인합니다.
 - 합성 지원자 1명 측정(Claude Code·Gemini 호출, Codex는 한도로 실패): 전체 234초, Gemini 호출 하나 22~69초였습니다.
-- 호출 하나의 제한은 120초입니다. Gemini는 한도 초과·서버 오류·연결 실패일 때 한 번 다시 시도합니다.
-- CLI는 도구를 끈 채 빈 임시 폴더에서 실행하고, 앱의 비밀 환경 변수는 넘기지 않습니다.
+- 호출 하나의 제한은 120초입니다(Gemini는 재시도 포함). Gemini는 한도 초과·서버 오류·연결 실패일 때 한 번 다시 시도합니다.
+- CLI는 도구를 끈 채 빈 임시 폴더에서 실행하고, 앱의 비밀 환경 변수는 넘기지 않습니다. **단, codex 차단 옵션은 실제 호출로 검증하지 못했으므로 실제 서류에는 쓰지 않습니다.**
 - Gemini는 CLI 대신 API를 호출합니다. 도구를 선언하지 않은 텍스트 요청이라 파일이나 명령에 접근할 수 없습니다.
 - **Gemini API 무료 등급은 입력과 응답이 Google 제품 개선에 쓰이고 사람이 검토할 수 있습니다**([약관](https://ai.google.dev/gemini-api/terms)). 합성 데이터에만 쓰고, 실제 서류는 결제가 연결된 프로젝트와 처리 동의를 확인한 뒤 사용합니다.
 

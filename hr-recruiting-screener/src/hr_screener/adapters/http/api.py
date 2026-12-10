@@ -174,6 +174,13 @@ def create_app(
         )
 
     if use_async:
+        # 응답을 먼저 돌려준 뒤에도 계속 도는 심사 작업 (참조를 잡아 중간에 사라지지 않게 함)
+        running: set[asyncio.Task] = set()
+
+        def forget(task: asyncio.Task) -> None:
+            running.discard(task)
+            if not task.cancelled():
+                task.exception()  # 실패 내용은 저장소에 기록됨
 
         @app.post("/v1/candidate/screen")
         async def screen_async(
@@ -184,18 +191,21 @@ def create_app(
                 return cached
             assert candidate is not None
             run_store = active_store()
-            try:
-                await asyncio.wait_for(
-                    arun_screening(
-                        graph_factory(candidate),
-                        candidate,
-                        body.thread_id,
-                        run_store,
-                        tracer,
-                        owner,
-                    ),
-                    timeout=timeout_seconds,
+            task = asyncio.create_task(
+                arun_screening(
+                    graph_factory(candidate),
+                    candidate,
+                    body.thread_id,
+                    run_store,
+                    tracer,
+                    owner,
                 )
+            )
+            running.add(task)
+            task.add_done_callback(forget)
+            try:
+                # 시간이 초과돼도 심사는 취소하지 않음 (결과는 조회 경로에서 확인)
+                await asyncio.wait_for(asyncio.shield(task), timeout=timeout_seconds)
             except asyncio.TimeoutError:
                 return timeout_response(body.thread_id)
             except Exception:

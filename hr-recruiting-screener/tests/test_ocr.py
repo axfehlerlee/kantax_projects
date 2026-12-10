@@ -178,6 +178,31 @@ def test_fuzzy_matching_never_applies_to_text_layer():
     assert fact["verified"] is False and "ocr_hint" not in fact
 
 
+@pytest.mark.parametrize(
+    "quote, ocr_text",
+    [
+        ("Kubernetes 운영 경험 있음", "Kubernetes 운영 경험 없음"),
+        ("희망 연봉은 6,000만 원입니다", "희망 연봉은 8,000만 원입니다"),
+        ("백엔드 서비스를 3년간 운영했다", "백엔드 서비스를 5년간 운영했다"),
+        ("대규모 서비스를 직접 운영했다", "대규모 서비스를 직접 운영하지 않았다"),
+    ],
+    ids=["negation", "salary", "years", "trailing-negation"],
+)
+def test_similar_text_with_different_meaning_gets_no_hint(quote, ocr_text):
+    [fact] = attach_evidence(
+        [{"statement": "s", "quote": quote}], _pages((ocr_text, "ocr")), "d", "h"
+    )
+    assert "ocr_hint" not in fact
+
+
+def test_exact_ocr_page_wins_over_earlier_similar_page():
+    pages = _pages(("좌석 예약 API 구현했다", "ocr"), ("좌석 예약 API를 구현했다", "ocr"))
+    [fact] = attach_evidence(
+        [{"statement": "s", "quote": "좌석 예약 API를 구현했다"}], pages, "d", "h"
+    )
+    assert fact["ocr_hint"]["page"] == 2
+
+
 # ---------- 선택과 설치 점검 ----------
 def test_ocr_is_off_by_default(monkeypatch):
     monkeypatch.delenv(OCR_ENV, raising=False)

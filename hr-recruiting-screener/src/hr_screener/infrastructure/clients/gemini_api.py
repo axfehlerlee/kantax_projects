@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import time
@@ -16,30 +17,43 @@ RETRY_DELAY_SECONDS = 5.0
 logger = logging.getLogger(__name__)
 
 
-# 요청 전송: 일시 오류는 한 번만 다시 시도 (시간 초과는 대기가 두 배가 되므로 제외)
-def _post(url: str, key: str, prompt: str, timeout: float) -> httpx.Response:
+# 요청 한 번: 응답 본문을 받는 동안에도 마감 시각을 확인해 전체 시간을 제한
+def _request(url: str, key: str, prompt: str, deadline: float) -> tuple[int, bytes]:
+    with httpx.stream(
+        "POST",
+        url,
+        headers={"x-goog-api-key": key},
+        json={"contents": [{"role": "user", "parts": [{"text": prompt}]}]},
+        timeout=max(deadline - time.monotonic(), 0.001),
+    ) as response:
+        body = bytearray()
+        for chunk in response.iter_bytes():
+            if time.monotonic() > deadline:
+                raise AgentCallError("timeout", "gemini")
+            body.extend(chunk)
+        return response.status_code, bytes(body)
+
+
+# 요청 전송: 일시 오류는 한 번만 다시 시도, 재시도까지 합쳐 제한 시간 안에서 끝냄
+def _post(url: str, key: str, prompt: str, timeout: float) -> bytes:
+    deadline = time.monotonic() + timeout
     for attempt in (1, 2):
+        # 남은 시간이 대기 시간보다 짧으면 다시 시도하지 않음
+        last = attempt == 2 or deadline - time.monotonic() <= RETRY_DELAY_SECONDS
         try:
-            response = httpx.post(
-                url,
-                headers={"x-goog-api-key": key},
-                json={"contents": [{"role": "user", "parts": [{"text": prompt}]}]},
-                timeout=timeout,
-            )
+            status, body = _request(url, key, prompt, deadline)
         except httpx.TimeoutException as exc:
             raise AgentCallError("timeout", "gemini") from exc
         except httpx.HTTPError as exc:
-            if attempt == 2:
+            if last:
                 raise AgentCallError("connection", "gemini") from exc
             logger.warning("gemini 연결 실패, 다시 시도")
         else:
-            if response.status_code == 200:
-                return response
-            logger.warning("gemini 상태 코드 %s", response.status_code)
-            if attempt == 2 or response.status_code not in RETRY_STATUS:
-                raise AgentCallError(
-                    "http_error", f"gemini 상태 코드 {response.status_code}"
-                )
+            if status == 200:
+                return body
+            logger.warning("gemini 상태 코드 %s", status)
+            if last or status not in RETRY_STATUS:
+                raise AgentCallError("http_error", f"gemini 상태 코드 {status}")
         time.sleep(RETRY_DELAY_SECONDS)
     raise AgentCallError("http_error", "gemini")
 
@@ -51,9 +65,12 @@ def run_gemini(prompt: str, timeout: float) -> str:
     if not key:
         raise AgentCallError("not_configured", API_KEY_ENV)
     model = (os.environ.get(MODEL_ENV) or "").strip() or DEFAULT_MODEL
-    response = _post(f"{API_ROOT}/{model}:generateContent", key, prompt, timeout)
+    body = _post(f"{API_ROOT}/{model}:generateContent", key, prompt, timeout)
     try:
-        parts = response.json()["candidates"][0]["content"]["parts"]
-        return "".join(p.get("text", "") for p in parts if not p.get("thought"))
+        parts = json.loads(body)["candidates"][0]["content"]["parts"]
+        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
     except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
         raise AgentCallError("empty_response", "gemini") from exc
+    if not text.strip():
+        raise AgentCallError("empty_response", "gemini")
+    return text

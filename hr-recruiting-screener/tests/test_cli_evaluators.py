@@ -1,5 +1,6 @@
 import subprocess
 import threading
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -50,16 +51,16 @@ def _no_subprocess(monkeypatch):
 def _fake_post(monkeypatch, response):
     seen = {}
 
-    def post(url, **kwargs):
+    def stream(method, url, **kwargs):
         seen.update(kwargs, url=url)
         if isinstance(response, Exception):
             raise response
-        return response
+        return nullcontext(response)
 
     monkeypatch.setenv("GEMINI_API_KEY", "k-synthetic")
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
     monkeypatch.setattr(gemini_api.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(gemini_api.httpx, "post", post)
+    monkeypatch.setattr(gemini_api.httpx, "stream", stream)
     return seen
 
 
@@ -75,7 +76,7 @@ def test_gemini_calls_api_without_tools_or_subprocess(monkeypatch):
     assert "k-synthetic" not in seen["url"]
     assert seen["headers"] == {"x-goog-api-key": "k-synthetic"}
     assert list(seen["json"]) == ["contents"]  # tools 선언 없음
-    assert seen["timeout"] == 7
+    assert 6 < seen["timeout"] <= 7
 
 
 @pytest.mark.parametrize(
@@ -99,7 +100,7 @@ def test_gemini_failures_are_agent_errors_without_secrets(monkeypatch, response,
 def test_gemini_without_key_is_not_called(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr(
-        gemini_api.httpx, "post", lambda *a, **k: pytest.fail("호출되면 안 됨")
+        gemini_api.httpx, "stream", lambda *a, **k: pytest.fail("호출되면 안 됨")
     )
     with pytest.raises(AgentCallError) as caught:
         run_cli("gemini", "p")
@@ -133,14 +134,14 @@ def _fake_which(monkeypatch, which):
 
 def test_demo_evaluator_is_the_default(monkeypatch):
     monkeypatch.delenv(web.EVALUATOR_ENV, raising=False)
-    assert web.create_evaluator_runner() is web.demo_runner
+    assert web.create_evaluator() == (web.demo_runner, 1, 120.0)
 
 
 def test_cli_evaluator_requires_installed_tools(monkeypatch):
     monkeypatch.setenv(web.EVALUATOR_ENV, "cli")
     _fake_which(monkeypatch, lambda name: None)
     with pytest.raises(ValueError, match="codex"):
-        web.create_evaluator_runner()
+        web.create_evaluator()
 
 
 def test_cli_evaluator_requires_gemini_key(monkeypatch):
@@ -148,13 +149,13 @@ def test_cli_evaluator_requires_gemini_key(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     _fake_which(monkeypatch, lambda name: f"/bin/{name}")
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
-        web.create_evaluator_runner()
+        web.create_evaluator()
 
 
 def test_unknown_evaluator_is_rejected(monkeypatch):
     monkeypatch.setenv(web.EVALUATOR_ENV, "gpt")
     with pytest.raises(ValueError):
-        web.create_evaluator_runner()
+        web.create_evaluator()
 
 
 def test_new_screening_uses_cli_while_seeded_demo_does_not(monkeypatch):
@@ -183,7 +184,7 @@ def test_new_screening_uses_cli_while_seeded_demo_does_not(monkeypatch):
         },
     )
     assert response.status_code == 200
-    assert {"codex", "claude_code"} <= set(calls)
+    assert {"codex", "claude_code", "gemini"} <= set(calls)
     assert "평가 미완료" in response.text  # 모든 호출 실패는 합격으로 세지 않음
 
 
@@ -191,16 +192,16 @@ def test_new_screening_uses_cli_while_seeded_demo_does_not(monkeypatch):
 def _sequence_post(monkeypatch, *responses):
     queue, calls = list(responses), []
 
-    def post(url, **kwargs):
+    def stream(method, url, **kwargs):
         calls.append(url)
         item = queue.pop(0)
         if isinstance(item, Exception):
             raise item
-        return item
+        return nullcontext(item)
 
     monkeypatch.setenv("GEMINI_API_KEY", "k-synthetic")
     monkeypatch.setattr(gemini_api.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(gemini_api.httpx, "post", post)
+    monkeypatch.setattr(gemini_api.httpx, "stream", stream)
     return calls
 
 
@@ -284,11 +285,30 @@ def test_evaluators_run_together_and_keep_order():
     assert card["decision"] == _screen(web.demo_runner, 1)["decision"]
 
 
-def test_demo_provider_stays_sequential(monkeypatch):
-    from hr_screener.infrastructure.config import load_json
+def test_cli_settings_run_three_at_once_and_wait_longer(monkeypatch):
+    monkeypatch.setenv(web.EVALUATOR_ENV, "cli")
+    monkeypatch.setenv("GEMINI_API_KEY", "k-synthetic")
+    _fake_which(monkeypatch, lambda name: f"/bin/{name}")
+    assert web.create_evaluator() == (web.run_cli, 3, 600.0)
 
-    rubrics = load_json(
-        Path(__file__).parent.parent / "fixtures" / "role_rubrics.json"
+
+def test_gemini_stops_a_slow_body_at_the_deadline(monkeypatch):
+    clock = iter([0.0, 0.0, 0.0, 5.0, 99.0, 99.0])
+    monkeypatch.setattr(gemini_api.time, "monotonic", lambda: next(clock))
+    slow = httpx.Response(200, content=iter([b"{", b"}"]))
+    calls = _sequence_post(monkeypatch, slow)
+    with pytest.raises(AgentCallError) as caught:
+        run_cli("gemini", "p", timeout=10)
+    assert caught.value.kind == "timeout"
+    assert len(calls) == 1
+
+
+def test_gemini_blank_text_is_an_empty_response(monkeypatch):
+    parts = [{"text": "  "}]
+    _sequence_post(
+        monkeypatch,
+        httpx.Response(200, json={"candidates": [{"content": {"parts": parts}}]}),
     )
-    assert web.make_demo_provider(rubrics).max_workers == 1
-    assert web.make_demo_provider(rubrics, runner=web.run_cli).max_workers == 3
+    with pytest.raises(AgentCallError) as caught:
+        run_cli("gemini", "p")
+    assert caught.value.kind == "empty_response"

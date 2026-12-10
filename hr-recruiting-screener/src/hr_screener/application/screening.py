@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import nullcontext
 from typing import Any
 
@@ -153,6 +154,10 @@ async def arun_screening(
                 for node in chunk:
                     stage = node
                     store.save(thread_id, "running", stage)
+        except asyncio.CancelledError:
+            # 서버 종료 등으로 취소되면 'running'에 남지 않게 기록 (같은 ID로 재개 가능)
+            store.save(thread_id, "failed", stage, last_error="CancelledError")
+            raise
         except Exception as exc:
             pending = (await graph.aget_state(config)).next
             failed_stage = pending[0] if pending else stage

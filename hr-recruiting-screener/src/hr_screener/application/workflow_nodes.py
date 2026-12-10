@@ -255,12 +255,9 @@ def fake_response(
 
 
 # 역할별 평가 공통 처리: 참가자 의견 수집과 회차 기록
-# 평가자 호출: 제공자가 허용한 수만큼 동시에 실행하고 입력 순서대로 결과 반환
+# 평가자 호출: 지정한 수만큼 동시에 실행하고 입력 순서대로 결과 반환
 # 추적 문맥이 끊기지 않도록 호출마다 현재 컨텍스트를 복사
-def _call_evaluators(
-    provider_fn: Callable | None, call: Callable, items: list[Any]
-) -> list[Any]:
-    workers = getattr(getattr(provider_fn, "__self__", None), "max_workers", 1)
+def _call_evaluators(workers: int, call: Callable, items: list[Any]) -> list[Any]:
     if workers <= 1 or len(items) <= 1:
         return [call(item) for item in items]
     with ThreadPoolExecutor(max_workers=min(workers, len(items))) as pool:
@@ -269,13 +266,14 @@ def _call_evaluators(
 
 
 def _review(
-    role: str, state: CandidateScreeningState, opinion_fn: Callable | None = None
+    role: str, state: CandidateScreeningState, opinion_fn: Callable | None = None,
+max_workers: int = 1,
 ) -> dict[str, Any]:
     round_no = state["reconciliation_attempts"] + 1
     make_opinion = opinion_fn or fake_opinion  # 제공자가 없으면 기본 응답 사용
     # 독립 평가는 서로의 답을 보지 않으므로 동시에 호출 가능
     opinions = _call_evaluators(
-        opinion_fn,
+        max_workers,
         lambda p: make_opinion(role, p, round_no, state["resume_facts"]),
         list(PARTICIPANTS_BY_ROLE[role]),
     )
@@ -284,16 +282,18 @@ def _review(
 
 # 실무 평가 노드: tech_review 필드 갱신
 def review_tech(
-    state: CandidateScreeningState, opinion_fn: Callable | None = None
+    state: CandidateScreeningState, opinion_fn: Callable | None = None,
+max_workers: int = 1,
 ) -> dict[str, Any]:
-    return {"tech_review": _review("tech", state, opinion_fn)}
+    return {"tech_review": _review("tech", state, opinion_fn, max_workers)}
 
 
 # HR 평가 노드: hr_review 필드 갱신
 def review_hr(
-    state: CandidateScreeningState, opinion_fn: Callable | None = None
+    state: CandidateScreeningState, opinion_fn: Callable | None = None,
+max_workers: int = 1,
 ) -> dict[str, Any]:
-    return {"hr_review": _review("hr", state, opinion_fn)}
+    return {"hr_review": _review("hr", state, opinion_fn, max_workers)}
 
 
 def _supports_proposal(fn: Callable) -> bool:
@@ -308,7 +308,8 @@ def _supports_proposal(fn: Callable) -> bool:
 
 # 역할별 토론 공통 처리: 다른 평가자 의견·직전 조정안 열람 후 응답 수집, 최신 의견 갱신
 def _debate(
-    role: str, state: CandidateScreeningState, response_fn: Callable | None = None
+    role: str, state: CandidateScreeningState, response_fn: Callable | None = None,
+max_workers: int = 1,
 ) -> dict[str, Any]:
     make_response = response_fn or fake_response  # 제공자가 없으면 기본 응답 사용
     round_no = state["reconciliation_attempts"] + 1
@@ -340,7 +341,7 @@ def _debate(
             )
         return make_response(role, own["participant"], round_no, own, others)
 
-    answers = _call_evaluators(response_fn, respond, own_review["opinions"])
+    answers = _call_evaluators(max_workers, respond, own_review["opinions"])
 
     updated, responses = [], []
     for own, response in zip(own_review["opinions"], answers):
@@ -376,13 +377,15 @@ def _debate(
 
 # 실무 토론 노드: tech_review의 응답 기록과 의견 갱신
 def debate_tech(
-    state: CandidateScreeningState, response_fn: Callable | None = None
+    state: CandidateScreeningState, response_fn: Callable | None = None,
+max_workers: int = 1,
 ) -> dict[str, Any]:
-    return {"tech_review": _debate("tech", state, response_fn)}
+    return {"tech_review": _debate("tech", state, response_fn, max_workers)}
 
 
 # HR 토론 노드: hr_review의 응답 기록과 의견 갱신
 def debate_hr(
-    state: CandidateScreeningState, response_fn: Callable | None = None
+    state: CandidateScreeningState, response_fn: Callable | None = None,
+max_workers: int = 1,
 ) -> dict[str, Any]:
-    return {"hr_review": _debate("hr", state, response_fn)}
+    return {"hr_review": _debate("hr", state, response_fn, max_workers)}

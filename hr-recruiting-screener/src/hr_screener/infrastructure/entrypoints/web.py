@@ -3,7 +3,7 @@ import os
 import shutil
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from fastapi import FastAPI
 from langgraph.checkpoint.memory import InMemorySaver
@@ -244,11 +244,6 @@ def demo_runner(participant: str, prompt: str) -> str:
     )
 
 
-# 심사 요청 응답 대기: 실제 AI는 여러 번 호출하므로 길게 (초과하면 504, 조회로 확인)
-def _default_timeout(runner: Callable[[str, str], str]) -> float:
-    return 600.0 if runner is run_cli else 120.0
-
-
 # 시연용 평가 제공자 조립: 중앙 프롬프트 저장소(버전 고정) + 직무 루브릭 + 트레이서 결합
 def make_demo_provider(
     rubrics: dict[str, Any],
@@ -256,6 +251,7 @@ def make_demo_provider(
     prompt_store: PromptStore | None = None,
     tracer: ScreeningTracer | None = None,
     runner: Callable[[str, str], str] = demo_runner,
+    max_workers: int = 1,
 ) -> CliAgentProvider:
     if prompt_store is None:
         prompt_store = MemoryPromptStore()
@@ -266,22 +262,31 @@ def make_demo_provider(
         prompt_session=session,
         rubrics=rubrics,
         tracer=tracer,
-        max_workers=3 if runner is run_cli else 1,
+        max_workers=max_workers,
     )
 
 
+# 평가 설정: 실행기와 그에 맞는 동시 호출 수·심사 응답 대기 시간
+class Evaluator(NamedTuple):
+    runner: Callable[[str, str], str]
+    max_workers: int
+    timeout_seconds: float
+
+
 # 평가 실행기 선택: 환경 변수 HR_SCREENER_EVALUATOR로 demo(기본, 대역)·cli(실제 AI) 중 선택
-def create_evaluator_runner() -> Callable[[str, str], str]:
+def create_evaluator() -> Evaluator:
     kind = (os.environ.get(EVALUATOR_ENV) or "demo").strip().lower()
     if kind == "demo":
-        return demo_runner
+        return Evaluator(demo_runner, 1, 120.0)
     if kind == "cli":
         missing = [name for name in ("codex", "claude") if shutil.which(name) is None]
         if missing:
             raise ValueError(f"CLI 없음: {', '.join(missing)} 설치·로그인 후 다시 시작")
+        # 평가자 구성이 하나라도 빠진 채 판정하지 않도록 시작할 때 막음
         if not (os.environ.get(GEMINI_KEY_ENV) or "").strip():
             raise ValueError(f"{GEMINI_KEY_ENV} 없음: .env에 설정하고 다시 시작")
-        return run_cli
+        # 실제 AI는 여러 번 호출하므로 대기를 길게 (초과하면 504, 조회로 확인)
+        return Evaluator(run_cli, 3, 600.0)
     raise ValueError(f"{EVALUATOR_ENV}는 demo 또는 cli만 허용")
 
 
@@ -344,7 +349,7 @@ def build_web_app(
     seed_demo: bool = True,
     use_langfuse: bool = False,
 ) -> FastAPI:
-    runner = create_evaluator_runner()
+    evaluator = create_evaluator()
     keys = (
         api_keys
         if api_keys is not None
@@ -383,7 +388,8 @@ def build_web_app(
             candidate["target_role"],
             prompt_store=prompt_store,
             tracer=tracer,
-            runner=runner,
+            runner=evaluator.runner,
+            max_workers=evaluator.max_workers,
         )
         return build_graph(
             candidate, bands, checkpointer=saver, agent_provider=provider, tracer=tracer
@@ -396,7 +402,7 @@ def build_web_app(
         pdf_extractor=create_pdf_extractor(),
         api_keys=keys,
         application_loader=app_loader,
-        timeout_seconds=_default_timeout(runner),
+        timeout_seconds=evaluator.timeout_seconds,
         tracer=tracer,
     )
 
@@ -410,9 +416,9 @@ def build_async_web_app(
     notion_client: NotionClient | None = None,
     timeout_seconds: float | None = None,
 ) -> FastAPI:
-    runner = create_evaluator_runner()
+    evaluator = create_evaluator()
     if timeout_seconds is None:
-        timeout_seconds = _default_timeout(runner)
+        timeout_seconds = evaluator.timeout_seconds
     keys = (
         api_keys
         if api_keys is not None
@@ -440,7 +446,8 @@ def build_async_web_app(
             candidate["target_role"],
             prompt_store=prompt_store,
             tracer=tracer,
-            runner=runner,
+            runner=evaluator.runner,
+            max_workers=evaluator.max_workers,
         )
         return build_graph(
             candidate,

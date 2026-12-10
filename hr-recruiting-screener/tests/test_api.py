@@ -1,3 +1,4 @@
+import asyncio
 import threading
 import time
 import uuid
@@ -7,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
 
+from hr_screener.application.screening import arun_screening
 from hr_screener.adapters.http.api import create_app, parse_api_keys
 from hr_screener.adapters.memory.run_store import MemoryRunStore
 from hr_screener.domain.errors import DocumentFetchError
@@ -272,6 +274,61 @@ def test_timeout_returns_504_and_result_arrives_later():
             break
         time.sleep(0.1)
     assert done.json()["status"] == "completed"
+
+
+def test_async_timeout_keeps_screening_running_until_done():
+    bands = load_json(FIXTURES / "salary_bands.json")
+    saver = InMemorySaver()
+
+    def factory(c):
+        graph = build_graph(c, bands, checkpointer=saver)
+        original = graph.astream
+
+        async def slow(*a, **k):
+            await asyncio.sleep(0.3)
+            async for chunk in original(*a, **k):
+                yield chunk
+
+        graph.astream = slow  # type: ignore
+        return graph
+
+    client, _, _ = make_app(factory=factory, timeout_seconds=0.05, use_async=True)
+    tid = str(uuid.uuid4())
+    with client:  # 요청 사이에 같은 이벤트 루프를 유지
+        r = client.post("/v1/candidate/screen", json=body(tid), headers=HDR)
+        assert r.status_code == 504
+        again = client.post("/v1/candidate/screen", json=body(tid), headers=HDR)
+        assert again.status_code == 409  # 아직 실행 중
+        for _ in range(40):
+            done = client.get(f"/v1/candidate/{tid}/dossier", headers=HDR)
+            if done.status_code == 200:
+                break
+            time.sleep(0.1)
+    assert done.json()["status"] == "completed"
+
+
+def test_cancelled_async_screening_is_not_left_running():
+    candidate = load_json(FIXTURES / "candidate_backend.json")
+    graph = build_graph(
+        candidate, load_json(FIXTURES / "salary_bands.json"), checkpointer=InMemorySaver()
+    )
+
+    async def hang(*a, **k):
+        await asyncio.sleep(10)
+        yield {}
+
+    graph.astream = hang  # type: ignore
+    store, tid = MemoryRunStore(), str(uuid.uuid4())
+
+    async def run():
+        task = asyncio.create_task(arun_screening(graph, candidate, tid, store))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(run())
+    assert store.load(tid)["status"] == "failed"
 
 
 def test_graph_failure_is_500_without_internal_message_and_retry_resumes():

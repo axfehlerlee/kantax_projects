@@ -70,6 +70,7 @@ def build_graph(
         build_peer_review_subgraph(
             agent_provider.opinion if agent_provider else None,
             agent_provider.response if agent_provider else None,
+            getattr(agent_provider, "max_workers", 1),
         ),
     )
     graph.add_node("check_consensus", domain_review.check_consensus)
