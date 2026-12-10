@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
@@ -67,6 +68,7 @@ def create_app(
     timeout_seconds: float = 120.0,
     tracer: ScreeningTracer | None = None,
     lifespan: Any = None,
+    form_examples: dict[str, list[str]] | None = None,
     use_async: bool = False,
 ) -> FastAPI:
     app = FastAPI(title="HR Screener", docs_url=None, redoc_url=None, lifespan=lifespan)
@@ -163,6 +165,57 @@ def create_app(
             raise HTTPException(status_code=422, detail="문서를 읽을 수 없음")
         return None, candidate
 
+    def render_ops(
+        request: Request, owner: str, scope: str, error: str | None = None, status=200
+    ):
+        valid_scope = (
+            scope if scope in ("all", "pending", "rejected", "finalists") else "all"
+        )
+        runs, counts = filter_runs_by_scope(
+            active_store().list_runs(owner), valid_scope
+        )
+        return TEMPLATES.TemplateResponse(
+            request,
+            "index.html",
+            {
+                "owner": owner,
+                "runs": runs,
+                "counts": counts,
+                "scope": valid_scope,
+                "ops": True,
+                "examples": form_examples or {},
+                "form_error": error,
+            },
+            status_code=status,
+        )
+
+    # 화면 심사 접수: 심사 ID를 서버가 만들고, 실행을 맡긴 뒤 바로 상세 화면으로 이동
+    def submit_form(
+        request: Request,
+        application_file: str,
+        resume_file: str,
+        owner: str,
+        launch: Callable[[dict[str, Any], str, str], None],
+    ):
+        body = ScreenRequest(
+            thread_id=str(uuid.uuid4()),
+            application_file=application_file.strip() or "-",
+            resume_file=resume_file.strip() or "-",
+        )
+        try:
+            _, candidate = prepare_screen(body, owner)
+        except HTTPException as exc:
+            return render_ops(request, owner, "all", str(exc.detail), exc.status_code)
+        assert candidate is not None
+        try:
+            launch(candidate, body.thread_id, owner)
+        except Exception as exc:
+            active_store().save(
+                body.thread_id, "failed", "start", last_error=type(exc).__name__
+            )
+            return render_ops(request, owner, "all", "심사를 시작하지 못함", 500)
+        return RedirectResponse(f"/ops/view/{body.thread_id}", status_code=303)
+
     def timeout_response(thread_id: str) -> JSONResponse:
         return JSONResponse(
             status_code=504,
@@ -181,6 +234,33 @@ def create_app(
             running.discard(task)
             if not task.cancelled():
                 task.exception()  # 실패 내용은 저장소에 기록됨
+
+        def launch_async(
+            candidate: dict[str, Any], thread_id: str, owner: str
+        ) -> None:
+            task = asyncio.create_task(
+                arun_screening(
+                    graph_factory(candidate),
+                    candidate,
+                    thread_id,
+                    active_store(),
+                    tracer,
+                    owner,
+                )
+            )
+            running.add(task)
+            task.add_done_callback(forget)
+
+        @app.post("/ops/screen")
+        async def screen_form_async(
+            request: Request,
+            application_file: str = Form(..., max_length=200),
+            resume_file: str = Form(..., max_length=200),
+            owner: str = Depends(current_owner),
+        ):
+            return submit_form(
+                request, application_file, resume_file, owner, launch_async
+            )
 
         @app.post("/v1/candidate/screen")
         async def screen_async(
@@ -213,6 +293,27 @@ def create_app(
             return public_view(run_store.load(body.thread_id))
 
     else:
+
+        def launch(candidate: dict[str, Any], thread_id: str, owner: str) -> None:
+            # 실패 내용은 저장소에 기록되므로 결과를 기다리지 않음
+            executor.submit(
+                run_screening,
+                graph_factory(candidate),
+                candidate,
+                thread_id,
+                active_store(),
+                tracer,
+                owner,
+            )
+
+        @app.post("/ops/screen")
+        def screen_form(
+            request: Request,
+            application_file: str = Form(..., max_length=200),
+            resume_file: str = Form(..., max_length=200),
+            owner: str = Depends(current_owner),
+        ):
+            return submit_form(request, application_file, resume_file, owner, launch)
 
         @app.post("/v1/candidate/screen")
         def screen(body: ScreenRequest, owner: str = Depends(current_owner)):
@@ -293,23 +394,7 @@ def create_app(
             owner = current_owner(request)
         except HTTPException:
             return TEMPLATES.TemplateResponse(request, "login.html", {"error": None})
-        valid_scope = (
-            scope if scope in ("all", "pending", "rejected", "finalists") else "all"
-        )
-        runs, counts = filter_runs_by_scope(
-            active_store().list_runs(owner), valid_scope
-        )
-        return TEMPLATES.TemplateResponse(
-            request,
-            "index.html",
-            {
-                "owner": owner,
-                "runs": runs,
-                "counts": counts,
-                "scope": valid_scope,
-                "ops": True,
-            },
-        )
+        return render_ops(request, owner, scope)
 
     @app.post("/login")
     def login(request: Request, api_key: str = Form(...)):

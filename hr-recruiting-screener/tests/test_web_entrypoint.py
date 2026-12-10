@@ -1,3 +1,7 @@
+import time
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
 from hr_screener.infrastructure.entrypoints.web import (
@@ -49,3 +53,102 @@ def test_build_web_app_seeds_three_scenarios_and_filters_finalists():
     assert "대면 면접 대상 아님" in s3
     assert "원문 근거 미확인" in s3
     assert "단기 이직" in s3
+
+
+def _ops_client():
+    client = TestClient(build_web_app(seed_demo=False))
+    client.post("/login", data={"api_key": "demo-key"})
+    return client
+
+
+def _wait_for_result(client, location):
+    for _ in range(100):
+        page = client.get(location).text
+        if "심사 진행 중" not in page:
+            return page
+        time.sleep(0.05)
+    raise AssertionError("심사가 끝나지 않음")
+
+
+def test_ops_form_starts_a_screening_and_shows_the_result():
+    client = _ops_client()
+    ops = client.get("/ops").text
+    assert 'action="/ops/screen"' in ops
+    assert "candidate_backend.json" in ops and "resume_backend.pdf" in ops
+
+    response = client.post(
+        "/ops/screen",
+        data={
+            "application_file": "candidate_backend.json",
+            "resume_file": "resume_backend.pdf",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/ops/view/")
+    assert "맞춤 질문 3개" in _wait_for_result(client, response.headers["location"])
+
+
+@pytest.mark.parametrize(
+    "application, resume, status",
+    [
+        ("없는파일.json", "resume_backend.pdf", 404),
+        ("candidate_backend.json", "../pyproject.toml", 404),
+        ("   ", "resume_backend.pdf", 404),
+    ],
+)
+def test_ops_form_reports_bad_input_on_the_same_page(application, resume, status):
+    client = _ops_client()
+    response = client.post(
+        "/ops/screen",
+        data={"application_file": application, "resume_file": resume},
+    )
+    assert response.status_code == status
+    assert "문서를 찾을 수 없음" in response.text and "새 심사 요청" in response.text
+
+
+def test_ops_form_requires_login():
+    client = TestClient(build_web_app(seed_demo=False))
+    data = {"application_file": "candidate_backend.json", "resume_file": "x.pdf"}
+    assert client.post("/ops/screen", data=data).status_code == 401
+    assert 'action="/ops/screen"' not in client.get("/ops").text
+
+
+def test_ops_form_works_on_the_async_app():
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    from hr_screener.adapters.http.api import create_app
+    from hr_screener.adapters.memory.run_store import MemoryRunStore
+    from hr_screener.infrastructure.config import load_json
+    from hr_screener.infrastructure.files.local_source import LocalDocumentSource
+    from hr_screener.infrastructure.files.ocr import create_pdf_extractor
+    from hr_screener.infrastructure.graph.workflow import build_graph
+
+    fixtures = Path(__file__).parent.parent / "fixtures"
+    bands = load_json(fixtures / "salary_bands.json")
+    saver = InMemorySaver()
+    app = create_app(
+        store=MemoryRunStore(),
+        graph_factory=lambda candidate: build_graph(
+            candidate, bands, checkpointer=saver
+        ),
+        document_source=LocalDocumentSource(fixtures),
+        pdf_extractor=create_pdf_extractor(),
+        api_keys={"o": "demo-key"},
+        application_loader=lambda name: load_json(fixtures / name),
+        use_async=True,
+    )
+    with TestClient(app) as client:
+        client.post("/login", data={"api_key": "demo-key"})
+        response = client.post(
+            "/ops/screen",
+            data={
+                "application_file": "candidate_backend.json",
+                "resume_file": "resume_backend.pdf",
+            },
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        page = _wait_for_result(client, response.headers["location"])
+    assert "맞춤 질문 3개" in page
