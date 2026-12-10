@@ -365,7 +365,7 @@ def build_web_app(
     )
 
 
-# 비동기 웹 앱 조립(발제 4.4): FastAPI lifespan + AsyncPostgresSaver + astream + 선택적 자동 Notion 발행
+# 비동기 웹 앱 조립: FastAPI lifespan + AsyncPostgresSaver + astream + 선택적 자동 Notion 발행
 def build_async_web_app(
     database_url: str | None = None,
     fixtures_dir: Path = FIXTURES_DIR,
