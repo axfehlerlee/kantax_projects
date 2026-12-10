@@ -1,4 +1,5 @@
 import subprocess
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -57,6 +58,7 @@ def _fake_post(monkeypatch, response):
 
     monkeypatch.setenv("GEMINI_API_KEY", "k-synthetic")
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.setattr(gemini_api.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(gemini_api.httpx, "post", post)
     return seen
 
@@ -183,3 +185,110 @@ def test_new_screening_uses_cli_while_seeded_demo_does_not(monkeypatch):
     assert response.status_code == 200
     assert {"codex", "claude_code"} <= set(calls)
     assert "평가 미완료" in response.text  # 모든 호출 실패는 합격으로 세지 않음
+
+
+# ---------- 재시도 ----------
+def _sequence_post(monkeypatch, *responses):
+    queue, calls = list(responses), []
+
+    def post(url, **kwargs):
+        calls.append(url)
+        item = queue.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    monkeypatch.setenv("GEMINI_API_KEY", "k-synthetic")
+    monkeypatch.setattr(gemini_api.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(gemini_api.httpx, "post", post)
+    return calls
+
+
+OK = httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "ok"}]}}]})
+
+
+@pytest.mark.parametrize(
+    "first", [httpx.Response(503), httpx.ConnectError("down")], ids=["503", "network"]
+)
+def test_gemini_retries_transient_failure_once(monkeypatch, first):
+    calls = _sequence_post(monkeypatch, first, OK)
+    assert run_cli("gemini", "p") == "ok"
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize(
+    "responses, expected_calls",
+    [
+        ((httpx.Response(401),), 1),
+        ((httpx.ReadTimeout("slow"),), 1),
+        ((httpx.Response(429), httpx.Response(429)), 2),
+    ],
+    ids=["bad-key", "timeout", "still-limited"],
+)
+def test_gemini_does_not_keep_retrying(monkeypatch, responses, expected_calls):
+    calls = _sequence_post(monkeypatch, *responses)
+    with pytest.raises(AgentCallError):
+        run_cli("gemini", "p")
+    assert len(calls) == expected_calls
+
+
+# ---------- 동시 호출 ----------
+def _screen(runner, max_workers):
+    import uuid
+
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    from hr_screener.adapters.agents.cli_provider import CliAgentProvider
+    from hr_screener.adapters.memory.run_store import MemoryRunStore
+    from hr_screener.application.screening import run_screening
+    from hr_screener.infrastructure.config import load_json
+    from hr_screener.infrastructure.graph.workflow import build_graph
+
+    fixtures = Path(__file__).parent.parent / "fixtures"
+    candidate = load_json(fixtures / "candidate_backend.json")
+    provider = CliAgentProvider(
+        runner=runner,
+        rubrics=load_json(fixtures / "role_rubrics.json"),
+        max_workers=max_workers,
+    )
+    graph = build_graph(
+        candidate,
+        load_json(fixtures / "salary_bands.json"),
+        checkpointer=InMemorySaver(),
+        agent_provider=provider,
+    )
+    tid = str(uuid.uuid4())
+    return run_screening(graph, candidate, tid, MemoryRunStore(), owner="o")
+
+
+def test_evaluators_run_together_and_keep_order():
+    # 실무 3명과 HR 2명이 같은 순간에 호출되지 않으면 장벽이 풀리지 않음
+    barrier = threading.Barrier(5, timeout=10)
+    lock, seen = threading.Lock(), []
+
+    def runner(participant, prompt):
+        with lock:
+            seen.append(participant)
+            first_round = len(seen) <= 5
+        if first_round:
+            barrier.wait()
+        return web.demo_runner(participant, prompt)
+
+    card = _screen(runner, max_workers=3)
+    assert [o["participant"] for o in card["tech_review"]["opinions"]] == [
+        "codex",
+        "claude_code",
+        "gemini",
+    ]
+    assert all(o["status"] == "ok" for o in card["tech_review"]["opinions"])
+    assert card["decision"] == _screen(web.demo_runner, 1)["decision"]
+
+
+def test_demo_provider_stays_sequential(monkeypatch):
+    from hr_screener.infrastructure.config import load_json
+
+    rubrics = load_json(
+        Path(__file__).parent.parent / "fixtures" / "role_rubrics.json"
+    )
+    assert web.make_demo_provider(rubrics).max_workers == 1
+    assert web.make_demo_provider(rubrics, runner=web.run_cli).max_workers == 3

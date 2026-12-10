@@ -246,7 +246,7 @@ def demo_runner(participant: str, prompt: str) -> str:
 
 # 심사 요청 응답 대기: 실제 AI는 여러 번 호출하므로 길게 (초과하면 504, 조회로 확인)
 def _default_timeout(runner: Callable[[str, str], str]) -> float:
-    return 300.0 if runner is run_cli else 120.0
+    return 600.0 if runner is run_cli else 120.0
 
 
 # 시연용 평가 제공자 조립: 중앙 프롬프트 저장소(버전 고정) + 직무 루브릭 + 트레이서 결합
@@ -262,7 +262,11 @@ def make_demo_provider(
         seed_default_prompts(prompt_store, target_role)
     session = PromptSession(prompt_store, target_role)
     return CliAgentProvider(
-        runner=runner, prompt_session=session, rubrics=rubrics, tracer=tracer
+        runner=runner,
+        prompt_session=session,
+        rubrics=rubrics,
+        tracer=tracer,
+        max_workers=3 if runner is run_cli else 1,
     )
 
 

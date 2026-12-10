@@ -5,7 +5,7 @@ import tempfile
 from hr_screener.domain.errors import AgentCallError
 from hr_screener.infrastructure.clients.gemini_api import run_gemini
 
-CALL_TIMEOUT_SECONDS = 60
+CALL_TIMEOUT_SECONDS = 120
 
 
 # codex에서 끄는 기능: 명령 실행·파일 보기·브라우저·앱·플러그인 등 도구 전부

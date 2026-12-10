@@ -92,8 +92,11 @@ class CliAgentProvider:
         prompt_session: PromptSession | None = None,
         rubrics: dict[str, Any] | None = None,
         tracer: ScreeningTracer | None = None,
+        max_workers: int = 1,
     ):
         self.runner = runner
+        # 동시에 호출할 평가자 수 (1이면 순서대로)
+        self.max_workers = max_workers
         self.trace = trace
         self.prompt_session = prompt_session
         self.rubrics = rubrics
