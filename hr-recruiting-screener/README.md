@@ -167,9 +167,24 @@ uv run uvicorn --app-dir src hr_screener.infrastructure.entrypoints.web:build_as
 ```
 
 ### ② Streamable HTTP 처우 조회 MCP 서버 실행
+별도 터미널에서 서버를 실행합니다. 기본 주소는 `http://127.0.0.1:8765/mcp`이며, 제공하는 밴드는 합성 시연용 `fixtures/salary_bands.json`입니다.
+
 ```bash
 PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.salary_mcp
 ```
+
+웹 앱의 `.env`에 아래 선택 설정을 추가하고 웹 서버를 다시 시작합니다. 동기·비동기 웹 앱 모두 **새로 요청한 심사**에 적용됩니다.
+
+```dotenv
+HR_SCREENER_SALARY_MCP_URL=http://127.0.0.1:8765/mcp
+```
+
+- 주소를 설정하지 않거나 빈 값으로 두면 기존 내장 밴드로 조회합니다. 시작 시 생성하는 합성 지원자 3건은 항상 내장 밴드를 사용합니다.
+- MCP 연결 실패·시간 초과·도구 오류는 내장 밴드로 대체하지 않고 `처우 확인 필요 — 사내 연봉 범위 재조회`로 남깁니다. 시연 HR은 조건부 의견과 재조회 조건을 유지합니다.
+- 희망 연봉이 없으면 `입력 부족`으로 기록하고 시연 HR은 `희망 연봉 확인 필요` 조건을 남깁니다. 조건은 최종 카드와 면접 질문에 반영됩니다.
+- MCP 설정은 평가 실행기 설정과 별개입니다. `HR_SCREENER_EVALUATOR=demo`에서는 실제 MCP를 조회해도 AI 평가는 정해진 시연 응답을 사용합니다.
+
+검증 범위: 합성 지원서/PDF로 동기·비동기 웹 앱의 로그인·신규 폼 제출·완료 조회·HTML 응답을 검사했습니다. 실제 로컬 HTTP MCP 서버가 내장 밴드와 다른 상한·정책 버전을 반환하도록 하여 부합·초과·입력 부족과 연결 실패를 확인했습니다. 웹 요청은 `TestClient`를 사용하며 실제 브라우저 조작이나 실제 AI 호출 검증은 포함하지 않습니다.
 
 ### ③ Langfuse 6종 프롬프트 중앙 등록 및 실트레이스 자가 감사
 ```bash

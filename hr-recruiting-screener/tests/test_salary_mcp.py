@@ -1,5 +1,7 @@
 import asyncio
+import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -7,6 +9,7 @@ import time
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from mcp.server.mcpserver import MCPServer
 
 from hr_screener.adapters.mcp.salary_server import create_server
@@ -17,6 +20,7 @@ from hr_screener.infrastructure.clients.salary_mcp_client import (
     root_error_name,
 )
 from hr_screener.infrastructure.config import load_json
+from hr_screener.infrastructure.entrypoints import web
 from hr_screener.infrastructure.graph.workflow import build_graph
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
@@ -223,3 +227,154 @@ def test_real_streamable_http_roundtrip():
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+
+
+@pytest.fixture(scope="module")
+def web_salary_http_server(tmp_path_factory):
+    root = tmp_path_factory.mktemp("salary-http")
+    bands = load_json(FIXTURES / "salary_bands.json")
+    bands["version"] = "http-integration-v1"
+    bands["bands"][1]["max_salary"] = 50_000_000
+    bands_path = root / "salary_bands.json"
+    bands_path.write_text(json.dumps(bands), encoding="utf-8")
+    port = free_port()
+    code = """
+import asyncio
+import sys
+from pathlib import Path
+from hr_screener.adapters.mcp.salary_server import create_server
+from hr_screener.infrastructure.config import load_json
+server = create_server(load_json(Path(sys.argv[1])))
+asyncio.run(server.run_streamable_http_async(host='127.0.0.1', port=int(sys.argv[2])))
+"""
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("HR_SCREENER_", "LANGFUSE_", "GEMINI_"))
+    }
+    env["PYTHONPATH"] = str(FIXTURES.parent / "src")
+    proc = subprocess.Popen(
+        [sys.executable, "-c", code, str(bands_path), str(port)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=env,
+    )
+    try:
+        assert wait_until_listening(port, proc), "테스트 MCP 서버 시작 실패"
+        yield f"http://127.0.0.1:{port}/mcp"
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+
+
+@pytest.mark.parametrize("use_async", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("scenario", ["match", "over", "missing", "unreachable"])
+def test_new_web_screening_uses_real_salary_http(
+    use_async, scenario, web_salary_http_server, tmp_path, monkeypatch
+):
+    candidate = load_json(FIXTURES / "candidate_pass.json")
+    candidate["expected_salary"] = {
+        "match": 45_000_000,
+        "over": 55_000_000,
+        "missing": None,
+        "unreachable": 55_000_000,
+    }[scenario]
+    for name in ("salary_bands.json", "role_rubrics.json", "resume_pass.pdf"):
+        shutil.copyfile(FIXTURES / name, tmp_path / name)
+    (tmp_path / "candidate_pass.json").write_text(
+        json.dumps(candidate, ensure_ascii=False), encoding="utf-8"
+    )
+    monkeypatch.setattr(web, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setenv("HR_SCREENER_EVALUATOR", "demo")
+    monkeypatch.setenv("HR_SCREENER_DOCUMENT_SOURCE", "local")
+    monkeypatch.delenv("HR_SCREENER_OCR", raising=False)
+
+    with socket.socket() as unavailable:
+        unavailable.bind(("127.0.0.1", 0))
+        url = (
+            f"http://127.0.0.1:{unavailable.getsockname()[1]}/mcp"
+            if scenario == "unreachable"
+            else web_salary_http_server
+        )
+        monkeypatch.setenv("HR_SCREENER_SALARY_MCP_URL", url)
+        keys = {"fixture": "fixture-key"}
+        app = (
+            web.build_async_web_app(
+                database_url="", fixtures_dir=tmp_path, api_keys=keys
+            )
+            if use_async
+            else web.build_web_app(
+                fixtures_dir=tmp_path, api_keys=keys, seed_demo=False
+            )
+        )
+        with TestClient(app) as client:
+            assert (
+                client.post("/login", data={"api_key": "fixture-key"}).status_code
+                == 200
+            )
+            submitted = client.post(
+                "/ops/screen",
+                data={
+                    "application_file": "candidate_pass.json",
+                    "resume_file": "resume_pass.pdf",
+                },
+                follow_redirects=False,
+            )
+            assert submitted.status_code == 303
+            location = submitted.headers["location"]
+            thread_id = location.rsplit("/", 1)[1]
+            deadline = time.monotonic() + 15
+            while True:
+                response = client.get(f"/v1/candidate/{thread_id}/dossier")
+                assert response.status_code in (200, 202)
+                result = response.json()
+                if result["status"] in ("completed", "failed"):
+                    break
+                assert time.monotonic() < deadline, "웹 심사 완료 대기 시간 초과"
+                time.sleep(0.02)
+            assert result["status"] == "completed", result
+            card = result["dossier"]
+            check = card["salary_check"]
+            assert card["audit"]["mode"] == "demo"
+            if scenario == "unreachable":
+                assert check["status"] == LOOKUP_FAILED_PHRASE
+                assert check["cap"] is None
+                assert check["bands_version"] is None
+                assert check["lookup_error"]
+                condition = LOOKUP_FAILED_PHRASE
+            else:
+                assert check["cap"] == 50_000_000
+                assert check["bands_version"] == "http-integration-v1"
+                assert (
+                    check["status"]
+                    == {"match": "부합", "over": "초과", "missing": "입력 부족"}[
+                        scenario
+                    ]
+                )
+                condition = {
+                    "match": None,
+                    "over": web.SALARY_CONDITION,
+                    "missing": web.SALARY_MISSING_CONDITION,
+                }[scenario]
+            assert card["decision"]["final_decision"] == (
+                "합격" if scenario == "match" else "조건부합격"
+            )
+            for opinion in card["hr_review"]["opinions"]:
+                assert opinion["status"] == "ok"
+                assert opinion["stance"] == (
+                    "approve" if scenario == "match" else "conditional"
+                )
+                assert opinion["conditions"] == ([condition] if condition else [])
+                if scenario in ("missing", "unreachable"):
+                    assert opinion["checked_items"]["H1"] == "unknown"
+            page = client.get(location)
+            assert page.status_code == 200
+            assert candidate["applicant_name"] in page.text
+            if condition:
+                assert condition in card["decision"]["decision_reason"]
+                assert condition in card["interview_questions"][1]
+                assert condition in page.text
