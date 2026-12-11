@@ -92,7 +92,8 @@ HR 적합도 점수 척도 1~5(JSON): {{scoring_scale}}
 다른 평가자의 의견(JSON 목록): {{others}}
 직전 조정안: {{reconciliation_proposal}}
 
-출력 형식: {"stance": "approve|conditional|reject", "score": 1, "reason": "...", "conditions": [], "evidence_refs": [], "checked_items": {}, "special_notes": []}""",
+출력 형식: {"stance": "approve|conditional|reject", "reason": "...", "conditions": [], "evidence_refs": []}
+점수·체크리스트·특이사항은 초기 평가를 유지하므로 score, checked_items, special_notes는 출력하지 않는다.""",
     "reconcile": """당신은 칸트물류 채용 서류 심사의 합의 조정자다. {{attempt}}회차 조정을 진행한다.
 실무 의견(JSON): {{tech_opinions}}
 HR 의견(JSON): {{hr_opinions}}
@@ -125,6 +126,7 @@ HR 의견(JSON): {{hr_opinions}}
 - kind가 unverified인 근거가 있으면 최소 하나, salary_over 근거가 있으면 반드시 포함한다.
 - lead 문장은 시스템이 질문 앞에 붙인다. lead를 되풀이하지 말고 이어지는 질문만 쓴다.
 - 근거에 없는 경험·자격·기술·숫자를 전제하지 않는다. unverified 근거는 경험했다고 전제하지 말고 확인하는 질문만 쓴다.
+- 질문에 쓰는 영문 용어와 숫자는 선택한 basis의 lead 또는 text에 있는 것만 사용한다. 다른 근거의 용어·숫자를 옮겨 쓰지 않는다.
 - 질문은 지원자에게 그대로 읽을 수 있는 말로 쓰고, 각 300자를 넘기지 않는다.
 - 합격·탈락 같은 심사 결과나 입사·채용 여부를 언급하지 않는다. 세 질문의 내용이 겹치지 않게 한다.
 
