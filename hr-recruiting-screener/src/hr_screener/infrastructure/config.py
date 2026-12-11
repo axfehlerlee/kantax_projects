@@ -15,6 +15,16 @@ def get_database_url() -> str | None:
     return os.environ.get(DATABASE_URL_ENV) or None
 
 
+# 테스트 전용 DB 접속 주소 조회
+def get_test_database_url() -> str | None:
+    return os.environ.get("HR_SCREENER_TEST_DATABASE_URL") or None
+
+
+# 처우 MCP 서버 주소 조회
+def get_salary_mcp_url() -> str | None:
+    return os.environ.get("HR_SCREENER_SALARY_MCP_URL") or None
+
+
 # .env 파일 로드: 이미 설정된 환경 변수는 유지하고 비어 있는 키만 채움
 def load_dotenv_file(path: Path) -> None:
     if not path.is_file():

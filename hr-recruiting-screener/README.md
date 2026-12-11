@@ -141,6 +141,19 @@ cp .env.example .env
 # .env에 PostgreSQL 주소(HR_SCREENER_DATABASE_URL)와 Langfuse 키 입력
 ```
 
+웹 앱 생성 시 프로젝트 폴더의 `.env`를 평가 실행기·API 키·DB 설정보다 먼저 읽습니다. 이미 설정된 환경변수는 덮어쓰지 않으며, 함수에 직접 전달한 API 키·DB 주소가 우선합니다. 동기 시연 앱은 메모리 저장소를 사용합니다.
+
+### 테스트 DB 분리
+
+실제 PostgreSQL 검사는 별도의 `HR_SCREENER_TEST_DATABASE_URL`만 사용합니다. 일반 실행 DB 주소로 대체하지 않습니다. 테스트 DB 이름은 `_test`로 끝나야 하며 접속 계정에 스키마 생성 권한이 필요합니다. 각 검사는 임시 스키마에서 실행하고 종료 후 그 스키마를 정리합니다.
+
+```bash
+# 별도 테스트 DB를 준비하고 .env의 HR_SCREENER_TEST_DATABASE_URL 설정 후 실행
+uv run --env-file .env pytest -q
+```
+
+테스트 주소가 없으면 DB 검사를 건너뜁니다. 주소가 명시됐는데 형식·DB 이름·접속이 잘못됐으면 실패로 처리합니다. 비동기 심사 작업이 체크포인트 조회나 실행 중 취소되면 `pending`·`running` 기록을 `failed`로 남겨 같은 ID로 재개할 수 있습니다. HTTP 응답 대기 시간 초과는 작업을 취소하지 않으며 기존처럼 백그라운드에서 계속 진행합니다.
+
 ### ① 로컬 시연 웹 서버 실행 (김가상·이합의·박필터 3건 사전 시드)
 ```bash
 uv run uvicorn --app-dir src hr_screener.infrastructure.entrypoints.web:build_web_app \

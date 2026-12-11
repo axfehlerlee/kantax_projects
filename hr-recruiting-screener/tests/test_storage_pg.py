@@ -1,6 +1,7 @@
 import uuid
 from collections import Counter
 from pathlib import Path
+from unittest.mock import Mock
 
 import psycopg
 import pytest
@@ -9,23 +10,20 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from hr_screener.application import workflow_nodes
 from hr_screener.application.screening import run_screening
 from hr_screener.domain import review as domain_review
-from hr_screener.infrastructure.config import get_database_url, load_json
+from hr_screener.infrastructure.config import load_json
 from hr_screener.infrastructure.graph.workflow import build_graph
 from hr_screener.infrastructure.persistence.postgres_store import PostgresRunStore
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 
-# DB가 없는 환경에서는 이 파일 전체를 건너뜀 (HR_SCREENER_DATABASE_URL 필요)
-pytestmark = pytest.mark.skipif(
-    get_database_url() is None, reason="HR_SCREENER_DATABASE_URL 미설정"
-)
 
+@pytest.fixture
+def connect(test_database_url):
+    # 독립 스키마의 저장소·체크포인터 접속 팩토리
+    def open_connection():
+        return psycopg.connect(test_database_url, autocommit=False, connect_timeout=3)
 
-def connect():
-    try:
-        return psycopg.connect(get_database_url(), autocommit=False, connect_timeout=3)
-    except psycopg.OperationalError as exc:
-        pytest.skip(f"PostgreSQL 연결 불가: {type(exc).__name__}")
+    return open_connection
 
 
 @pytest.fixture
@@ -39,16 +37,16 @@ def bands():
 
 
 @pytest.fixture
-def store():
+def store(connect):
     conn = connect()
-    store = PostgresRunStore(conn)
-    store.init_schema()
-    created = []
-    store.track = created.append
-    yield store
-    for thread_id in created:
-        store.delete(thread_id)
-    conn.close()
+    try:
+        store = PostgresRunStore(conn)
+        store.init_schema()
+        created = []
+        store.track = created.append
+        yield store
+    finally:
+        conn.close()
 
 
 def test_init_schema_is_idempotent(store):
@@ -82,7 +80,9 @@ def test_load_missing_returns_none(store):
     assert store.load(str(uuid.uuid4())) is None
 
 
-def test_run_completes_with_postgres_store_and_checkpointer(store, candidate, bands):
+def test_run_completes_with_postgres_store_and_checkpointer(
+    store, candidate, bands, connect
+):
     tid = str(uuid.uuid4())
     store.track(tid)
     with connect() as saver_conn:
@@ -97,7 +97,7 @@ def test_run_completes_with_postgres_store_and_checkpointer(store, candidate, ba
 
 
 def test_resume_after_restart_uses_saved_checkpoint(
-    store, candidate, bands, monkeypatch
+    store, candidate, bands, monkeypatch, connect
 ):
     # 첫 연결에서 중단, 새 연결(재시작 가정)에서 같은 심사 ID로 재개
     tid = str(uuid.uuid4())
@@ -139,7 +139,7 @@ def test_resume_after_restart_uses_saved_checkpoint(
     assert len(reasons) == len(set(reasons)) == 4
 
 
-def test_claim_is_atomic_across_connections(store):
+def test_claim_is_atomic_across_connections(store, connect):
     tid = str(uuid.uuid4())
     store.track(tid)
     created, row = store.claim(tid, "alice", "hash-a", "backend")
@@ -196,3 +196,38 @@ def test_init_schema_upgrades_old_table(store):
     tid = str(uuid.uuid4())
     store.track(tid)
     assert store.claim(tid, "alice", "h")[0] is True
+
+
+@pytest.mark.parametrize(
+    "test_url, error",
+    [
+        (None, pytest.skip.Exception),
+        ("dbname=application", pytest.fail.Exception),
+        ("invalid-connection-setting", pytest.fail.Exception),
+    ],
+)
+def test_database_settings_stop_before_unsafe_connection(
+    test_url, error, request, monkeypatch
+):
+    monkeypatch.setenv("HR_SCREENER_DATABASE_URL", "dbname=application")
+    monkeypatch.delenv("HR_SCREENER_TEST_DATABASE_URL", raising=False)
+    if test_url is not None:
+        monkeypatch.setenv("HR_SCREENER_TEST_DATABASE_URL", test_url)
+    connect = Mock()
+    monkeypatch.setattr(psycopg, "connect", connect)
+    with pytest.raises(error):
+        request.getfixturevalue("test_database_url")
+    connect.assert_not_called()
+
+
+def test_configured_test_database_connection_failure_is_not_skipped(
+    request, monkeypatch
+):
+    monkeypatch.setenv("HR_SCREENER_TEST_DATABASE_URL", "dbname=screening_test")
+    monkeypatch.setattr(
+        psycopg,
+        "connect",
+        Mock(side_effect=psycopg.OperationalError("synthetic failure")),
+    )
+    with pytest.raises(pytest.fail.Exception, match="명시된 테스트 DB 연결 실패"):
+        request.getfixturevalue("test_database_url")

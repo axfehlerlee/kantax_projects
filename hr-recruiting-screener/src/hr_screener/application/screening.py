@@ -127,8 +127,32 @@ def run_screening(
     return card
 
 
-# 비동기 심사 실행·재개: AsyncPostgresSaver·FastAPI 비동기 서빙용 astream 파이프라인
+# 비동기 심사 전체 범위의 취소 처리
 async def arun_screening(
+    graph: Any,
+    candidate: dict[str, Any],
+    thread_id: str,
+    store: RunStore,
+    tracer: ScreeningTracer | None = None,
+    owner: str | None = None,
+) -> dict[str, Any]:
+    thread_id = validate_thread_id(thread_id)
+    try:
+        return await _arun_screening(graph, candidate, thread_id, store, tracer, owner)
+    except asyncio.CancelledError:
+        row = store.load(thread_id)
+        if row and row["status"] in ("pending", "running"):
+            store.save(
+                thread_id,
+                "failed",
+                row["current_stage"],
+                last_error="CancelledError: 비동기 심사 실행 취소",
+            )
+        raise
+
+
+# 비동기 심사 실행·재개: AsyncPostgresSaver·FastAPI 비동기 서빙용 astream 파이프라인
+async def _arun_screening(
     graph: Any,
     candidate: dict[str, Any],
     thread_id: str,
@@ -170,10 +194,7 @@ async def arun_screening(
                 for node in chunk:
                     stage = node
                     store.save(thread_id, "running", stage)
-        except asyncio.CancelledError:
-            # 서버 종료 등으로 취소되면 'running'에 남지 않게 기록 (같은 ID로 재개 가능)
-            store.save(thread_id, "failed", stage, last_error="CancelledError")
-            raise
+
         except Exception as exc:
             pending = (await graph.aget_state(config)).next
             failed_stage = pending[0] if pending else stage
