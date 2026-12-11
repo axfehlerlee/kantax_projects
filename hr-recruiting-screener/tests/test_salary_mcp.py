@@ -358,7 +358,7 @@ def test_new_web_screening_uses_real_salary_http(
                 condition = {
                     "match": None,
                     "over": web.SALARY_CONDITION,
-                    "missing": "희망 연봉 확인 필요",
+                    "missing": web.SALARY_MISSING_CONDITION,
                 }[scenario]
             assert card["decision"]["final_decision"] == (
                 "합격" if scenario == "match" else "조건부합격"

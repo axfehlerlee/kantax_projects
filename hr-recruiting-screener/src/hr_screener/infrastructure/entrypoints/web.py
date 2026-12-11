@@ -58,6 +58,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[4]
 FIXTURES_DIR = PROJECT_ROOT / "fixtures"
 DEFAULT_DEMO_KEYS = {"kant-hr": "demo-key"}
 SALARY_CONDITION = "면접 일정 확정 전 연봉 범위 내 협의 가능 여부 확인"
+SALARY_MISSING_CONDITION = "희망 연봉 확인 필요"
 
 # 로컬 시연용 합성 지원자 3종 (UUIDv4 고정): S1 조건부합격 · S2 즉시 합격 · S3 실무 과반 불합격
 DEMO_CASES = (
@@ -186,85 +187,58 @@ def demo_runner(participant: str, prompt: str) -> str:
     if not is_debate:
         salary_check = _extract_after(prompt, "처우 조회 결과(JSON):")
         salary_status = salary_check.get("status")
+        conditions: list[str] = []
+        reasons: list[str] = []
+        special_notes: list[str] = []
+        checked_items = {"H1": "pass", "H2": "pass", "H3": "pass", "H4": "pass"}
+        score = 5
 
         if salary_status not in (
             SalaryStatus.MATCH.value,
             SalaryStatus.OVER.value,
         ):
             condition = (
-                "희망 연봉 확인 필요"
+                SALARY_MISSING_CONDITION
                 if salary_status == SalaryStatus.MISSING_INPUT.value
                 else SalaryStatus.LOOKUP_FAILED.value
             )
-            return json.dumps(
-                {
-                    "stance": "conditional",
-                    "score": 3,
-                    "reason": f"처우 판단 보류: {condition}",
-                    "conditions": [condition],
-                    "evidence_refs": [],
-                    "checked_items": {
-                        "H1": "unknown",
-                        "H2": "pass",
-                        "H3": "pass",
-                        "H4": "pass",
-                    },
-                    "special_notes": [condition],
-                },
-                ensure_ascii=False,
+            conditions.append(condition)
+            reasons.append(f"처우 판단 보류: {condition}")
+            special_notes.append(condition)
+            checked_items["H1"] = "unknown"
+            score = 3
+        elif salary_status == SalaryStatus.OVER.value:
+            conditions.append(SALARY_CONDITION)
+            reasons.append("희망 연봉이 조회된 사내 밴드 상한을 초과")
+            special_notes.append(
+                "오퍼 결렬 방지를 위해 대면 면접에서 연봉 협의 의사 확인 필수"
             )
+            checked_items["H1"] = "warn"
+            score = 3
 
-        if salary_status == SalaryStatus.OVER.value:
-            return json.dumps(
-                {
-                    "stance": "conditional",
-                    "score": 3,
-                    "reason": "희망 연봉이 조회된 사내 밴드 상한을 초과",
-                    "conditions": [SALARY_CONDITION],
-                    "evidence_refs": [],
-                    "checked_items": {
-                        "H1": "warn",
-                        "H2": "pass",
-                        "H3": "pass",
-                        "H4": "pass",
-                    },
-                    "special_notes": [
-                        "오퍼 결렬 방지를 위해 대면 면접에서 연봉 협의 의사 확인 필수"
-                    ],
-                },
-                ensure_ascii=False,
-            )
+        # 처우 상태와 독립적인 근속 안정성 확인 조건 병합
+        evidence_refs = [] if conditions else ["f2"]
         if "4개 회사를 단기 이직" in facts_section:
-            return json.dumps(
-                {
-                    "stance": "conditional",
-                    "score": 2,
-                    "reason": "최근 3년간 4회 단기 이직으로 근속 안정성 확인 필요",
-                    "conditions": ["최근 3년간 잦은 단기 이직 사유 및 근속 계획 확인"],
-                    "evidence_refs": ["f2"],
-                    "checked_items": {
-                        "H1": "pass",
-                        "H2": "warn",
-                        "H3": "unknown",
-                        "H4": "pass",
-                    },
-                    "special_notes": ["최근 3년간 4개 회사 단기 이직 배경 확인 필요"],
-                },
-                ensure_ascii=False,
-            )
+            conditions.append("최근 3년간 잦은 단기 이직 사유 및 근속 계획 확인")
+            reasons.append("최근 3년간 4회 단기 이직으로 근속 안정성 확인 필요")
+            special_notes.append("최근 3년간 4개 회사 단기 이직 배경 확인 필요")
+            checked_items.update({"H2": "warn", "H3": "unknown"})
+            evidence_refs = ["f2"]
+            score = 2
+
         return json.dumps(
             {
-                "stance": "approve",
-                "score": 5,
-                "reason": "희망 연봉이 밴드 내에 있고 3년 근속 안정성이 우수함",
-                "conditions": [],
-                "evidence_refs": ["f2"],
-                "checked_items": {
-                    "H1": "pass",
-                    "H2": "pass",
-                    "H3": "pass",
-                    "H4": "pass",
-                },
+                "stance": "conditional" if conditions else "approve",
+                "score": score,
+                "reason": (
+                    " / ".join(reasons)
+                    if reasons
+                    else "희망 연봉이 밴드 내에 있고 3년 근속 안정성이 우수함"
+                ),
+                "conditions": conditions,
+                "evidence_refs": evidence_refs,
+                "checked_items": checked_items,
+                "special_notes": special_notes,
             },
             ensure_ascii=False,
         )
@@ -423,6 +397,7 @@ def build_web_app(
     load_dotenv_file(PROJECT_ROOT / ".env")
 
     evaluator = create_evaluator()
+    salary_lookup = create_salary_lookup()
     keys = (
         api_keys
         if api_keys is not None
@@ -470,7 +445,7 @@ def build_web_app(
             candidate,
             bands,
             checkpointer=saver,
-            salary_lookup=create_salary_lookup(),
+            salary_lookup=salary_lookup,
             agent_provider=provider,
             tracer=tracer,
         )
@@ -500,6 +475,7 @@ def build_async_web_app(
     load_dotenv_file(PROJECT_ROOT / ".env")
 
     evaluator = create_evaluator()
+    salary_lookup = create_salary_lookup()
     if timeout_seconds is None:
         timeout_seconds = evaluator.timeout_seconds
     keys = (
@@ -538,7 +514,7 @@ def build_async_web_app(
             candidate,
             bands,
             checkpointer=runtime.checkpointer,
-            salary_lookup=create_salary_lookup(),
+            salary_lookup=salary_lookup,
             agent_provider=provider,
             tracer=tracer,
             notion_client=notion_client,

@@ -36,12 +36,13 @@ DEMO_HDR = {"X-API-Key": DEFAULT_DEMO_KEYS["kant-hr"]}
 
 
 @pytest.mark.parametrize("participant", ["codex", "gemini"])
+@pytest.mark.parametrize("short_tenure", [False, True], ids=["stable", "short_tenure"])
 @pytest.mark.parametrize(
     "salary_status, stance, condition",
     [
         ("부합", "approve", None),
         ("초과", "conditional", web.SALARY_CONDITION),
-        ("입력 부족", "conditional", "희망 연봉 확인 필요"),
+        ("입력 부족", "conditional", web.SALARY_MISSING_CONDITION),
         (
             SalaryStatus.LOOKUP_FAILED.value,
             "conditional",
@@ -52,9 +53,11 @@ DEMO_HDR = {"X-API-Key": DEFAULT_DEMO_KEYS["kant-hr"]}
     ],
 )
 def test_demo_hr_uses_salary_result_and_preserves_conditions(
-    participant, salary_status, stance, condition
+    participant, short_tenure, salary_status, stance, condition
 ):
     candidate = load_json(web.FIXTURES_DIR / "candidate_pass.json")
+    if short_tenure:
+        candidate["resume_facts"][1]["statement"] = "최근 3년간 4개 회사를 단기 이직"
     rubrics = load_json(web.FIXTURES_DIR / "role_rubrics.json")
     provider = web.make_demo_provider(rubrics)
     salary_check = {"cap": 50_000_000 if salary_status == "초과" else 60_000_000}
@@ -68,32 +71,42 @@ def test_demo_hr_uses_salary_result_and_preserves_conditions(
 
     opinion = provider.opinion("hr", participant, 1, facts)
     assert opinion["status"] == "ok"
-    assert opinion["stance"] == stance
-    assert opinion["conditions"] == ([condition] if condition else [])
+    assert opinion["stance"] == ("conditional" if short_tenure else stance)
+    expected_conditions = [condition] if condition else []
+    if short_tenure:
+        expected_conditions.append("최근 3년간 잦은 단기 이직 사유 및 근속 계획 확인")
+        assert opinion["checked_items"]["H2"] == "warn"
+        assert opinion["checked_items"]["H3"] == "unknown"
+        assert "단기 이직" in opinion["reason"]
+        assert any("단기 이직" in note for note in opinion["special_notes"])
+    assert opinion["conditions"] == expected_conditions
     assert "6,000" not in opinion["reason"]
     assert "mid" not in opinion["reason"]
     if salary_status not in ("부합", "초과"):
         assert opinion["checked_items"]["H1"] == "unknown"
-        assert opinion["special_notes"] == [condition]
-    if condition:
+        assert condition in opinion["special_notes"]
+    if expected_conditions:
         response = provider.response("hr", participant, 2, opinion, [])
         assert response["status"] == "ok"
         assert response["stance"] == "conditional"
-        assert response["conditions"] == [condition]
+        assert response["conditions"] == expected_conditions
 
 
 @pytest.mark.parametrize("use_async", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("short_tenure", [False, True], ids=["stable", "short_tenure"])
 @pytest.mark.parametrize(
     "salary_status, condition",
     [
-        ("입력 부족", "희망 연봉 확인 필요"),
+        ("입력 부족", web.SALARY_MISSING_CONDITION),
         (SalaryStatus.LOOKUP_FAILED.value, SalaryStatus.LOOKUP_FAILED.value),
     ],
 )
 def test_demo_graph_keeps_unconfirmed_salary_in_final_card(
-    use_async, salary_status, condition
+    use_async, short_tenure, salary_status, condition
 ):
     candidate = load_json(web.FIXTURES_DIR / "candidate_pass.json")
+    if short_tenure:
+        candidate["resume_facts"][1]["statement"] = "최근 3년간 4개 회사를 단기 이직"
     if salary_status == "입력 부족":
         candidate["expected_salary"] = None
     bands = load_json(web.FIXTURES_DIR / "salary_bands.json")
@@ -121,6 +134,13 @@ def test_demo_graph_keeps_unconfirmed_salary_in_final_card(
     assert condition in card["decision"]["decision_reason"]
     assert condition in card["interview_questions"][1]
     assert any(note["category"] == "salary" for note in card["special_notes"])
+    if short_tenure:
+        career_condition = "최근 3년간 잦은 단기 이직 사유 및 근속 계획 확인"
+        for opinion in card["hr_review"]["opinions"]:
+            assert opinion["checked_items"]["H2"] == "warn"
+            assert career_condition in opinion["conditions"]
+        assert career_condition in card["decision"]["decision_reason"]
+        assert career_condition in card["interview_questions"][1]
 
 
 @pytest.mark.parametrize("use_async", [False, True], ids=["sync", "async"])
@@ -156,7 +176,9 @@ def test_web_graph_uses_configured_salary_lookup(
         web.build_async_web_app(database_url="", api_keys=DEFAULT_DEMO_KEYS)
     else:
         web.build_web_app(seed_demo=False, api_keys=DEFAULT_DEMO_KEYS)
-    assert created == queries == []
+    assert created == ([url] if configured else [])
+    assert queries == []
+    monkeypatch.setenv("HR_SCREENER_SALARY_MCP_URL", "http://127.0.0.1:1/mcp")
 
     candidate = load_json(web.FIXTURES_DIR / "candidate_backend.json")
     graph = app_arguments["graph_factory"](candidate)
