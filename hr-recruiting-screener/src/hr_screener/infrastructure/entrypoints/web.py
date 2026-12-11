@@ -18,10 +18,16 @@ from hr_screener.adapters.http.api import (
 from hr_screener.adapters.memory.prompt_store import MemoryPromptStore
 from hr_screener.adapters.memory.run_store import MemoryRunStore
 from hr_screener.application.ingestion import ingest_candidate
-from hr_screener.application.ports import NotionClient, PromptStore, ScreeningTracer
+from hr_screener.application.ports import (
+    NotionClient,
+    PromptStore,
+    SalaryLookup,
+    ScreeningTracer,
+)
 from hr_screener.application.prompts import PromptSession, seed_default_prompts
 from hr_screener.application.screening import run_screening
 from hr_screener.domain.errors import DocumentFetchError
+from hr_screener.domain.salary import SalaryStatus
 from hr_screener.infrastructure.clients.cli_runner import run_cli
 from hr_screener.infrastructure.clients.gemini_api import API_KEY_ENV as GEMINI_KEY_ENV
 from hr_screener.infrastructure.clients.langfuse_prompt_store import LangfusePromptStore
@@ -29,8 +35,12 @@ from hr_screener.infrastructure.clients.langfuse_tracer import (
     LangfuseTracer,
     create_langfuse_client,
 )
+from hr_screener.infrastructure.clients.salary_mcp_client import (
+    make_sync_salary_lookup,
+)
 from hr_screener.infrastructure.config import (
     get_database_url,
+    get_salary_mcp_url,
     load_dotenv_file,
     load_json,
 )
@@ -70,6 +80,14 @@ DEMO_CASES = (
         "resume_reject.pdf",
     ),
 )
+
+
+# 설정 기반 처우 조회 함수 생성
+def create_salary_lookup() -> SalaryLookup | None:
+    server_url = get_salary_mcp_url()
+    if server_url is None:
+        return None
+    return make_sync_salary_lookup(server_url)
 
 
 def _extract_after(prompt: str, marker: str) -> dict[str, Any]:
@@ -166,12 +184,42 @@ def demo_runner(participant: str, prompt: str) -> str:
         )
 
     if not is_debate:
-        if '"status": "초과"' in facts_section:
+        salary_check = _extract_after(prompt, "처우 조회 결과(JSON):")
+        salary_status = salary_check.get("status")
+
+        if salary_status not in (
+            SalaryStatus.MATCH.value,
+            SalaryStatus.OVER.value,
+        ):
+            condition = (
+                "희망 연봉 확인 필요"
+                if salary_status == SalaryStatus.MISSING_INPUT.value
+                else SalaryStatus.LOOKUP_FAILED.value
+            )
             return json.dumps(
                 {
                     "stance": "conditional",
                     "score": 3,
-                    "reason": "희망 연봉이 사내 mid 상한(6,000만 원)을 초과",
+                    "reason": f"처우 판단 보류: {condition}",
+                    "conditions": [condition],
+                    "evidence_refs": [],
+                    "checked_items": {
+                        "H1": "unknown",
+                        "H2": "pass",
+                        "H3": "pass",
+                        "H4": "pass",
+                    },
+                    "special_notes": [condition],
+                },
+                ensure_ascii=False,
+            )
+
+        if salary_status == SalaryStatus.OVER.value:
+            return json.dumps(
+                {
+                    "stance": "conditional",
+                    "score": 3,
+                    "reason": "희망 연봉이 조회된 사내 밴드 상한을 초과",
                     "conditions": [SALARY_CONDITION],
                     "evidence_refs": [],
                     "checked_items": {
@@ -419,7 +467,12 @@ def build_web_app(
             mode=evaluator.mode,
         )
         return build_graph(
-            candidate, bands, checkpointer=saver, agent_provider=provider, tracer=tracer
+            candidate,
+            bands,
+            checkpointer=saver,
+            salary_lookup=create_salary_lookup(),
+            agent_provider=provider,
+            tracer=tracer,
         )
 
     return create_app(
@@ -485,6 +538,7 @@ def build_async_web_app(
             candidate,
             bands,
             checkpointer=runtime.checkpointer,
+            salary_lookup=create_salary_lookup(),
             agent_provider=provider,
             tracer=tracer,
             notion_client=notion_client,
