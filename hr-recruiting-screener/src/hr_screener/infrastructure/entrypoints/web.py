@@ -29,7 +29,11 @@ from hr_screener.infrastructure.clients.langfuse_tracer import (
     LangfuseTracer,
     create_langfuse_client,
 )
-from hr_screener.infrastructure.config import get_database_url, load_json
+from hr_screener.infrastructure.config import (
+    get_database_url,
+    load_dotenv_file,
+    load_json,
+)
 from hr_screener.infrastructure.files.local_source import LocalDocumentSource
 from hr_screener.infrastructure.files.source_factory import create_document_source
 from hr_screener.infrastructure.files.ocr import create_pdf_extractor
@@ -40,7 +44,8 @@ from hr_screener.infrastructure.persistence.async_checkpointer import (
     create_async_lifespan,
 )
 
-FIXTURES_DIR = Path(__file__).resolve().parents[4] / "fixtures"
+PROJECT_ROOT = Path(__file__).resolve().parents[4]
+FIXTURES_DIR = PROJECT_ROOT / "fixtures"
 DEFAULT_DEMO_KEYS = {"kant-hr": "demo-key"}
 SALARY_CONDITION = "면접 일정 확정 전 연봉 범위 내 협의 가능 여부 확인"
 
@@ -367,6 +372,8 @@ def build_web_app(
     seed_demo: bool = True,
     use_langfuse: bool = False,
 ) -> FastAPI:
+    load_dotenv_file(PROJECT_ROOT / ".env")
+
     evaluator = create_evaluator()
     keys = (
         api_keys
@@ -437,6 +444,8 @@ def build_async_web_app(
     notion_client: NotionClient | None = None,
     timeout_seconds: float | None = None,
 ) -> FastAPI:
+    load_dotenv_file(PROJECT_ROOT / ".env")
+
     evaluator = create_evaluator()
     if timeout_seconds is None:
         timeout_seconds = evaluator.timeout_seconds

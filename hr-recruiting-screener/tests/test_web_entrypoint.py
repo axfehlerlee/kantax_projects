@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -23,11 +24,92 @@ from hr_screener.infrastructure.entrypoints.web import (
     build_web_app,
     _make_application_loader,
 )
+from hr_screener.infrastructure.entrypoints import web
 from hr_screener.infrastructure.files.local_source import LocalDocumentSource
 from hr_screener.infrastructure.files.pdf_reader import extract_pages
 from hr_screener.infrastructure.graph.workflow import build_graph
 
 DEMO_HDR = {"X-API-Key": DEFAULT_DEMO_KEYS["kant-hr"]}
+
+
+@pytest.mark.parametrize("use_async", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    "existing_environment", [False, True], ids=["env-file", "existing-env"]
+)
+def test_web_settings_are_loaded_before_evaluator(
+    use_async, existing_environment, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(os, "environ", os.environ.copy())
+    (tmp_path / ".env").write_text(
+        "HR_SCREENER_EVALUATOR=demo\n"
+        "HR_SCREENER_API_KEYS=fixture:file-key\n"
+        "HR_SCREENER_DATABASE_URL=from-file\n",
+        encoding="utf-8",
+    )
+    for key in (
+        "HR_SCREENER_EVALUATOR",
+        "HR_SCREENER_API_KEYS",
+        "HR_SCREENER_DATABASE_URL",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    if existing_environment:
+        monkeypatch.setenv("HR_SCREENER_API_KEYS", "fixture:env-key")
+        monkeypatch.setenv("HR_SCREENER_DATABASE_URL", "from-env")
+    monkeypatch.setenv("HR_SCREENER_DOCUMENT_SOURCE", "local")
+    monkeypatch.setattr(web, "PROJECT_ROOT", tmp_path)
+    original_evaluator = web.create_evaluator
+    seen = []
+    app_arguments = {}
+    db_arguments = []
+
+    def evaluator_after_settings():
+        assert os.environ["HR_SCREENER_EVALUATOR"] == "demo"
+        seen.append(True)
+        return original_evaluator()
+
+    def capture_app(**kwargs):
+        app_arguments.update(kwargs)
+
+    def capture_lifespan(database_url, runtime):
+        db_arguments.append(database_url)
+
+    monkeypatch.setattr(web, "create_evaluator", evaluator_after_settings)
+    monkeypatch.setattr(web, "create_app", capture_app)
+    monkeypatch.setattr(web, "create_async_lifespan", capture_lifespan)
+    if use_async:
+        web.build_async_web_app()
+        assert db_arguments == ["from-env" if existing_environment else "from-file"]
+    else:
+        web.build_web_app(seed_demo=False)
+    assert seen == [True]
+    assert app_arguments["api_keys"] == {
+        "fixture": "env-key" if existing_environment else "file-key"
+    }
+
+
+@pytest.mark.parametrize("database_url", ["", "explicit-db"])
+def test_explicit_web_settings_override_env_file(database_url, tmp_path, monkeypatch):
+    monkeypatch.setattr(os, "environ", os.environ.copy())
+    (tmp_path / ".env").write_text(
+        "HR_SCREENER_API_KEYS=fixture:file-key\nHR_SCREENER_DATABASE_URL=from-file\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(web, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setenv("HR_SCREENER_EVALUATOR", "demo")
+    monkeypatch.setenv("HR_SCREENER_DOCUMENT_SOURCE", "local")
+    db_arguments = []
+    app_arguments = {}
+    monkeypatch.setattr(
+        web, "create_app", lambda **kwargs: app_arguments.update(kwargs)
+    )
+    monkeypatch.setattr(
+        web, "create_async_lifespan", lambda url, runtime: db_arguments.append(url)
+    )
+    web.build_async_web_app(
+        database_url=database_url, api_keys={"explicit": "explicit-key"}
+    )
+    assert db_arguments == [database_url]
+    assert app_arguments["api_keys"] == {"explicit": "explicit-key"}
 
 
 def test_build_web_app_seeds_three_scenarios_and_filters_finalists():

@@ -13,6 +13,7 @@ htmlcov/
 .DS_Store
 /mission-*.md
 /tests/*
+!/tests/conftest.py
 !/tests/__init__.py
 !/tests/test_advanced_workflow.py
 !/tests/test_agents.py
