@@ -38,10 +38,14 @@ def keypair():
         serialization.PrivateFormat.PKCS8,
         serialization.NoEncryption(),
     ).decode()
-    public_pem = key.public_key().public_bytes(
-        serialization.Encoding.PEM,
-        serialization.PublicFormat.SubjectPublicKeyInfo,
-    ).decode()
+    public_pem = (
+        key.public_key()
+        .public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        .decode()
+    )
     return {"client_email": EMAIL, "private_key": private_pem}, public_pem
 
 
@@ -239,7 +243,9 @@ def test_private_key_never_appears_in_errors(keypair):
         (FOLDER_ID, {"private_key": ""}),
     ],
 )
-def test_invalid_configuration_is_rejected_at_construction(keypair, folder, creds_patch):
+def test_invalid_configuration_is_rejected_at_construction(
+    keypair, folder, creds_patch
+):
     creds, _ = keypair
     with pytest.raises(ValueError):
         DriveDocumentSource(folder, {**creds, **creds_patch})
@@ -258,10 +264,16 @@ def test_drive_document_flows_through_ingestion_with_evidence(keypair):
                 "quote": "Built a seat reservation API",
                 "source": {"page": 1},
             },
-            {"fact_id": "f2", "statement": "문서에 없는 주장", "quote": "Led a team of 50"},
+            {
+                "fact_id": "f2",
+                "statement": "문서에 없는 주장",
+                "quote": "Led a team of 50",
+            },
         ],
     }
-    candidate = ingest_candidate(application, fake.source(creds), FILE_ID, extract_pages)
+    candidate = ingest_candidate(
+        application, fake.source(creds), FILE_ID, extract_pages
+    )
     verified, unverified = candidate["resume_facts"]
     assert verified["verified"] is True
     assert verified["evidence"][0]["document_id"] == FILE_ID
@@ -308,9 +320,7 @@ def test_drive_source_is_built_from_key_file(tmp_path, monkeypatch, keypair):
     assert source.folder_id == FOLDER_ID
 
 
-def test_unreadable_key_file_error_does_not_echo_path_contents(
-    tmp_path, monkeypatch
-):
+def test_unreadable_key_file_error_does_not_echo_path_contents(tmp_path, monkeypatch):
     bad = tmp_path / "key.json"
     bad.write_text("not json " + SECRET_MARKER, encoding="utf-8")
     monkeypatch.setenv(DOCUMENT_SOURCE_ENV, "drive")

@@ -70,9 +70,7 @@ def test_failed_or_blank_ocr_keeps_page_unreadable(kwargs):
 
 
 def test_ocr_page_limit():
-    extract, calls = _extractor(
-        _pages(*[("", "empty")] * 5), ocr_text="x", max_pages=2
-    )
+    extract, calls = _extractor(_pages(*[("", "empty")] * 5), ocr_text="x", max_pages=2)
     pages = extract(b"pdf")
     assert calls == [0, 1]
     assert [p["status"] for p in pages] == ["ocr", "ocr", "empty", "empty", "empty"]
@@ -196,7 +194,9 @@ def test_similar_text_with_different_meaning_gets_no_hint(quote, ocr_text):
 
 
 def test_exact_ocr_page_wins_over_earlier_similar_page():
-    pages = _pages(("좌석 예약 API 구현했다", "ocr"), ("좌석 예약 API를 구현했다", "ocr"))
+    pages = _pages(
+        ("좌석 예약 API 구현했다", "ocr"), ("좌석 예약 API를 구현했다", "ocr")
+    )
     [fact] = attach_evidence(
         [{"statement": "s", "quote": "좌석 예약 API를 구현했다"}], pages, "d", "h"
     )

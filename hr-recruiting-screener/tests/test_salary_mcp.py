@@ -12,6 +12,10 @@ import pytest
 from fastapi.testclient import TestClient
 from mcp.server.mcpserver import MCPServer
 
+from hr_screener.adapters.agents.demo_runner import (
+    SALARY_CONDITION,
+    SALARY_MISSING_CONDITION,
+)
 from hr_screener.adapters.mcp.salary_server import create_server
 from hr_screener.domain.state import make_initial_state
 from hr_screener.infrastructure.clients.salary_mcp_client import (
@@ -357,8 +361,8 @@ def test_new_web_screening_uses_real_salary_http(
                 )
                 condition = {
                     "match": None,
-                    "over": web.SALARY_CONDITION,
-                    "missing": web.SALARY_MISSING_CONDITION,
+                    "over": SALARY_CONDITION,
+                    "missing": SALARY_MISSING_CONDITION,
                 }[scenario]
             assert card["decision"]["final_decision"] == (
                 "합격" if scenario == "match" else "조건부합격"

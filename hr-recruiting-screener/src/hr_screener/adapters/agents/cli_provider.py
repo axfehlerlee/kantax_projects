@@ -23,7 +23,13 @@ from hr_screener.domain.review import (
 STANCES = {"approve", "conditional", "reject"}
 CHECK_STATUSES = {"pass", "warn", "fail", "unknown"}
 # 모든 심사가 거치는 평가·토론 프롬프트 (세션이 없는 하위 호환 템플릿 이름 포함)
-EVALUATION_PROMPTS = ("tech_opinion", "hr_opinion", "peer_debate", "opinion", "response")
+EVALUATION_PROMPTS = (
+    "tech_opinion",
+    "hr_opinion",
+    "peer_debate",
+    "opinion",
+    "response",
+)
 # 면접 질문을 AI가 작성하는 판정 (면접 대상이 아니면 규칙 질문 사용)
 DRAFTING_DECISIONS = ("합격", "조건부합격")
 

@@ -28,11 +28,3 @@ class DossierResponse(BaseModel):
     last_error: str | None = None
     dossier: dict[str, Any] | None = None
     publication: dict[str, Any] | None = None
-
-
-# 진행 중·오류 응답: 상태와 조회 경로 안내
-class StatusResponse(BaseModel):
-    detail: str
-    thread_id: str | None = None
-    status: str | None = None
-    dossier_url: str | None = None

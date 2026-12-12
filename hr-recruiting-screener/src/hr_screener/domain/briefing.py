@@ -33,7 +33,9 @@ def screening_opinion_label(final_decision: str | None) -> str:
 
 # 인용 줄임: 상한을 넘으면 앞부분만 남기고 말줄임표 추가
 def _clip(text: str) -> str:
-    return text if len(text) <= MAX_QUOTE_CHARS else text[:MAX_QUOTE_CHARS].rstrip() + "…"
+    return (
+        text if len(text) <= MAX_QUOTE_CHARS else text[:MAX_QUOTE_CHARS].rstrip() + "…"
+    )
 
 
 # 원문 대조 완료 여부: 검증 표시(verified)가 True이고 문서 근거(evidence)에 인용문이 있는 사실만 해당

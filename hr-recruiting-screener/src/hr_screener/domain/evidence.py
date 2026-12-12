@@ -98,9 +98,7 @@ def attach_evidence(
             # 그대로 있는 쪽을 먼저 찾고, 없을 때만 비슷한 구간을 찾음
             hint = next(
                 (p for p in ocr_pages if _compact(quote) in _compact(p["text"])), None
-            ) or next(
-                (p for p in ocr_pages if _appears_in_ocr(quote, p["text"])), None
-            )
+            ) or next((p for p in ocr_pages if _appears_in_ocr(quote, p["text"])), None)
             if hint is not None:
                 fact["ocr_hint"] = {"document_id": file_id, "page": hint["page"]}
         if found is not None:

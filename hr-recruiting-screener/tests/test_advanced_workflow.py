@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
 
+from hr_screener.adapters.agents.demo_runner import demo_runner
 from hr_screener.adapters.memory.run_store import MemoryRunStore
 from hr_screener.adapters.memory.tracer import MemoryTracer
 from hr_screener.application.screening import arun_screening, run_screening
@@ -18,8 +19,7 @@ from hr_screener.infrastructure.config import (
 from hr_screener.infrastructure.entrypoints.web import (
     DEFAULT_DEMO_KEYS,
     build_async_web_app,
-    demo_runner,
-    make_demo_provider,
+    make_agent_provider,
 )
 from hr_screener.infrastructure.files.local_source import LocalDocumentSource
 from hr_screener.infrastructure.files.pdf_reader import extract_pages
@@ -91,7 +91,7 @@ def test_cancelled_screening_resumes_without_losing_audit(
                     candidate,
                     bands,
                     checkpointer=runtime.checkpointer,
-                    agent_provider=make_demo_provider(
+                    agent_provider=make_agent_provider(
                         rubrics, runner=runner, tracer=tracer
                     ),
                     tracer=tracer,
@@ -140,7 +140,7 @@ def test_cancelled_screening_resumes_without_losing_audit(
                     candidate,
                     bands,
                     checkpointer=InMemorySaver(),
-                    agent_provider=make_demo_provider(rubrics),
+                    agent_provider=make_agent_provider(rubrics),
                 ),
                 candidate,
                 str(uuid.uuid4()),

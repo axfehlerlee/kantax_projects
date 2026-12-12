@@ -67,7 +67,10 @@ def test_briefing_page_shows_reason_checks_questions_without_hiring_verdict():
     assert "② 면접에서 확인할 조건" in page
     assert "③ 맞춤 질문 3개" in page
     assert page.index("① 왜") < page.index("② 면접") < page.index("③ 맞춤")
-    assert "최종 판정" not in page and "채용 여부는 이 시스템에서 결정하지 않습니다" in page
+    assert (
+        "최종 판정" not in page
+        and "채용 여부는 이 시스템에서 결정하지 않습니다" in page
+    )
 
 
 def test_briefing_page_marks_unverified_facts_as_needs_source_check():
