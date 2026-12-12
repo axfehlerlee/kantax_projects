@@ -16,6 +16,9 @@ class _MemoryObs:
         metadata: dict[str, Any] | None = None,
         level: str | None = None,
         status_message: str | None = None,
+        model: str | None = None,
+        usage_details: dict[str, int] | None = None,
+        cost_details: dict[str, float] | None = None,
     ) -> None:
         if output is not None:
             self._record["output"] = mask_data(output)
@@ -28,6 +31,13 @@ class _MemoryObs:
             self._record["level"] = level
         if status_message is not None:
             self._record["status_message"] = status_message
+        for name, value in (
+            ("model", model),
+            ("usage_details", usage_details),
+            ("cost_details", cost_details),
+        ):
+            if value is not None:
+                self._record[name] = value
 
 
 class _MemoryTrace:
@@ -104,7 +114,7 @@ class MemoryTracer:
         self,
         *,
         name: str,
-        model: str,
+        model: str | None,
         prompt: PromptTemplate | None,
         input_data: Any,
         metadata: dict[str, Any] | None = None,

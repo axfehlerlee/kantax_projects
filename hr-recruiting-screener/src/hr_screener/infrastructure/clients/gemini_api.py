@@ -1,11 +1,12 @@
-import json
 import logging
 import os
 import time
 
 import httpx
 
+from hr_screener.application.ports import AgentResult
 from hr_screener.domain.errors import AgentCallError
+from hr_screener.infrastructure.clients.agent_output import parse_gemini_output
 
 API_KEY_ENV = "GEMINI_API_KEY"
 MODEL_ENV = "GEMINI_MODEL"
@@ -60,17 +61,10 @@ def _post(url: str, key: str, prompt: str, timeout: float) -> bytes:
 
 # Gemini API 호출: 도구 선언 없이 텍스트만 주고받아 파일·명령에 접근할 수 없음
 # 키는 URL이 아닌 헤더로 보내고, 오류에는 상태 코드만 남김
-def run_gemini(prompt: str, timeout: float) -> str:
+def run_gemini(prompt: str, timeout: float) -> AgentResult:
     key = (os.environ.get(API_KEY_ENV) or "").strip()
     if not key:
         raise AgentCallError("not_configured", API_KEY_ENV)
     model = (os.environ.get(MODEL_ENV) or "").strip() or DEFAULT_MODEL
     body = _post(f"{API_ROOT}/{model}:generateContent", key, prompt, timeout)
-    try:
-        parts = json.loads(body)["candidates"][0]["content"]["parts"]
-        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
-        raise AgentCallError("empty_response", "gemini") from exc
-    if not text.strip():
-        raise AgentCallError("empty_response", "gemini")
-    return text
+    return parse_gemini_output(body)

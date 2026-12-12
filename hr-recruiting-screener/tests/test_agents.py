@@ -156,13 +156,25 @@ def test_run_cli_maps_timeout_and_exit_code(monkeypatch):
     assert err.value.kind == "nonzero_exit"
 
 
-def test_run_cli_returns_stdout(monkeypatch):
+def test_run_cli_returns_structured_result(monkeypatch):
+    output = "\n".join(
+        json.dumps(event)
+        for event in (
+            {
+                "type": "item.completed",
+                "item": {"type": "agent_message", "text": "결과"},
+            },
+            {"type": "turn.completed", "usage": {"input_tokens": 12}},
+        )
+    )
     monkeypatch.setattr(
         subprocess,
         "run",
-        lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout="결과", stderr=""),
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=output, stderr=""),
     )
-    assert run_cli("codex", "p") == "결과"
+    result = run_cli("codex", "p")
+    assert result.text == "결과"
+    assert result.usage_details == {"input": 12}
 
 
 # ---------- 제공자 ----------

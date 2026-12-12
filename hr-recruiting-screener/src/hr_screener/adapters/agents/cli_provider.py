@@ -5,7 +5,12 @@ from contextlib import nullcontext
 from typing import Any
 
 from hr_screener.application import prompts
-from hr_screener.application.ports import PromptTemplate, ScreeningTracer
+from hr_screener.application.ports import (
+    AgentResult,
+    AgentRunner,
+    PromptTemplate,
+    ScreeningTracer,
+)
 from hr_screener.application.prompts import PromptSession
 from hr_screener.domain.drafting import (
     assemble_questions,
@@ -115,7 +120,7 @@ def _generation_name(kind: str, role: str) -> str:
 class CliAgentProvider:
     def __init__(
         self,
-        runner: Callable[[str, str], str],
+        runner: AgentRunner,
         trace: Callable[[dict[str, Any]], None] | None = None,
         prompt_session: PromptSession | None = None,
         rubrics: dict[str, Any] | None = None,
@@ -195,7 +200,7 @@ class CliAgentProvider:
         obs_cm = (
             self.tracer.observe_generation(
                 name=_generation_name(kind, role),
-                model=participant,
+                model=None,
                 prompt=prompt_obj,
                 input_data=prompts.mask_sensitive(prompt),
                 metadata=metadata,
@@ -206,7 +211,21 @@ class CliAgentProvider:
 
         with obs_cm as obs:
             try:
-                output = self.runner(participant, prompt)
+                result = self.runner(participant, prompt)
+                if isinstance(result, str):
+                    result = AgentResult(result, model=participant)
+                output = result.text
+                metadata["model_reported"] = result.model is not None
+                if obs is not None:
+                    obs.update(
+                        model=result.model,
+                        usage_details=result.usage_details,
+                        cost_details=result.cost_details,
+                        metadata=metadata,
+                    )
+                if result.error is not None:
+                    output = ""
+                    raise AgentCallError(result.error, participant)
                 parsed = parse(extract_json_object(output))
                 if obs is not None:
                     obs.update(

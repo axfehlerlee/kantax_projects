@@ -47,3 +47,4 @@ htmlcov/
 !/tests/test_drive_source.py
 !/tests/test_ocr.py
 !/tests/test_cli_evaluators.py
+!/tests/test_agent_metadata.py

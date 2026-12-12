@@ -88,7 +88,7 @@ def test_gemini_calls_api_without_tools_or_subprocess(monkeypatch):
         monkeypatch,
         httpx.Response(200, json={"candidates": [{"content": {"parts": parts}}]}),
     )
-    assert run_cli("gemini", "프롬프트", timeout=7) == "결과"
+    assert run_cli("gemini", "프롬프트", timeout=7).text == "결과"
     assert seen["url"].endswith("/gemini-flash-latest:generateContent")
     assert "k-synthetic" not in seen["url"]
     assert seen["headers"] == {"x-goog-api-key": "k-synthetic"}
@@ -100,11 +100,10 @@ def test_gemini_calls_api_without_tools_or_subprocess(monkeypatch):
     "response, kind",
     [
         (httpx.Response(429, json={"error": "k-synthetic"}), "http_error"),
-        (httpx.Response(200, json={"candidates": []}), "empty_response"),
         (httpx.ReadTimeout("slow"), "timeout"),
         (httpx.ConnectError("down"), "connection"),
     ],
-    ids=["quota", "no-candidate", "timeout", "network"],
+    ids=["quota", "timeout", "network"],
 )
 def test_gemini_failures_are_agent_errors_without_secrets(monkeypatch, response, kind):
     _fake_post(monkeypatch, response)
@@ -138,10 +137,25 @@ def test_child_runs_in_empty_dir_without_app_secrets(monkeypatch):
     def fake_run(command, **kwargs):
         seen.update(kwargs)
         seen["files"] = list(Path(kwargs["cwd"]).iterdir())
-        return subprocess.CompletedProcess(command, 0, stdout="ok", stderr="")
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout="\n".join(
+                (
+                    json.dumps(
+                        {
+                            "type": "item.completed",
+                            "item": {"type": "agent_message", "text": "ok"},
+                        }
+                    ),
+                    json.dumps({"type": "turn.completed"}),
+                )
+            ),
+            stderr="",
+        )
 
     monkeypatch.setattr(cli_runner.subprocess, "run", fake_run)
-    assert run_cli("codex", "p") == "ok"
+    assert run_cli("codex", "p").text == "ok"
     assert seen["files"] == []
     assert not Path(seen["cwd"]).exists()
     assert seen["env"]["OPENAI_API_KEY"] == "cli-auth"
@@ -235,7 +249,7 @@ OK = httpx.Response(
 )
 def test_gemini_retries_transient_failure_once(monkeypatch, first):
     calls = _sequence_post(monkeypatch, first, OK)
-    assert run_cli("gemini", "p") == "ok"
+    assert run_cli("gemini", "p").text == "ok"
     assert len(calls) == 2
 
 
@@ -340,9 +354,7 @@ def test_gemini_blank_text_is_an_empty_response(monkeypatch):
         monkeypatch,
         httpx.Response(200, json={"candidates": [{"content": {"parts": parts}}]}),
     )
-    with pytest.raises(AgentCallError) as caught:
-        run_cli("gemini", "p")
-    assert caught.value.kind == "empty_response"
+    assert run_cli("gemini", "p").error == "empty_response"
 
 
 # ---------- 조정안·면접 질문 AI 작성 ----------

@@ -1,6 +1,5 @@
 import os
 import shutil
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -19,6 +18,7 @@ from hr_screener.adapters.memory.prompt_store import MemoryPromptStore
 from hr_screener.adapters.memory.run_store import MemoryRunStore
 from hr_screener.application.ingestion import ingest_candidate
 from hr_screener.application.ports import (
+    AgentRunner,
     NotionClient,
     PromptStore,
     SalaryLookup,
@@ -97,7 +97,7 @@ def make_agent_provider(
     target_role: str = "backend",
     prompt_store: PromptStore | None = None,
     tracer: ScreeningTracer | None = None,
-    runner: Callable[[str, str], str] = demo_runner,
+    runner: AgentRunner = demo_runner,
     max_workers: int = 1,
     generates_text: bool = False,
     mode: str = "demo",
@@ -119,7 +119,7 @@ def make_agent_provider(
 
 # 평가 설정: 실행기와 그에 맞는 동시 호출 수·심사 응답 대기 시간
 class Evaluator(NamedTuple):
-    runner: Callable[[str, str], str]
+    runner: AgentRunner
     max_workers: int
     timeout_seconds: float
     # 조정안·면접 질문도 AI가 작성할지
