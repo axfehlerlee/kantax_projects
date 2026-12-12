@@ -51,6 +51,7 @@ def test_card_covers_every_blueprint_area(candidate, bands):
         "decision",
         "interview_questions",
         "notion_url",
+        "human_review",
         "interview_eligible",
         "vote_summary",
         "score_summary",

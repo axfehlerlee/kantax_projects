@@ -44,7 +44,8 @@ from hr_screener.application.ports import (
     ScreeningTracer,
 )
 from hr_screener.application.screening import arun_screening, publish_run, run_screening
-from hr_screener.domain.briefing import is_interview_candidate
+from hr_screener.domain.human_review import can_share_briefing
+from hr_screener.adapters.http.human_review import create_review_router
 from hr_screener.domain.errors import DocumentFetchError, DocumentReadError
 from hr_screener.domain.evidence import content_hash
 from hr_screener.domain.state import validate_thread_id
@@ -219,7 +220,9 @@ def create_app(
         request: Request, owner: str, scope: str, error: str | None = None, status=200
     ):
         valid_scope = (
-            scope if scope in ("all", "pending", "rejected", "finalists") else "all"
+            scope
+            if scope in ("all", "pending", "review", "rejected", "finalists")
+            else "all"
         )
         runs, counts = filter_runs_by_scope(
             active_store().list_runs(owner), valid_scope
@@ -408,7 +411,7 @@ def create_app(
     @app.get("/v1/candidate/{thread_id}/dossier")
     def dossier(request: Request, thread_id: str, owner: str = Depends(current_owner)):
         row = owned_row(parse_id(thread_id), owner)
-        if auth.identify(request).role != "hr" and not is_interview_candidate(
+        if auth.identify(request).role != "hr" and not can_share_briefing(
             row.get("dossier")
         ):
             raise HTTPException(status_code=404, detail="심사 기록 없음")
@@ -427,10 +430,17 @@ def create_app(
             )
         except ValueError:
             raise HTTPException(status_code=409, detail="완료된 심사만 발행할 수 있음")
-        status = {"published": 200, "in_progress": 202, "not_eligible": 409}.get(
-            result["status"], 502
-        )
+        status = {
+            "published": 200,
+            "in_progress": 202,
+            "not_eligible": 409,
+            "not_approved": 409,
+        }.get(result["status"], 502)
         return JSONResponse(status_code=status, content=result)
+
+    app.include_router(
+        create_review_router(current_hr, owned_row, active_store, notion_client, tracer)
+    )
 
     # ---------- 화면 ----------
 
@@ -490,7 +500,7 @@ def create_app(
     @app.get("/view/{thread_id}", response_class=HTMLResponse)
     def view(request: Request, thread_id: str, owner: str = Depends(current_owner)):
         row = owned_row(parse_id(thread_id), owner)
-        if not is_interview_candidate(row.get("dossier")):
+        if not can_share_briefing(row.get("dossier")):
             if auth.identify(request).role != "hr":
                 raise HTTPException(status_code=404, detail="심사 기록 없음")
             return TEMPLATES.TemplateResponse(
@@ -512,7 +522,12 @@ def create_app(
 
     # HR 운영용 상세: 후보 여부와 무관하게 심사 기록 확인
     @app.get("/ops/view/{thread_id}", response_class=HTMLResponse)
-    def ops_view(request: Request, thread_id: str, owner: str = Depends(current_hr)):
+    def ops_view(
+        request: Request,
+        thread_id: str,
+        review_error: int | None = None,
+        owner: str = Depends(current_hr),
+    ):
         row = owned_row(parse_id(thread_id), owner)
         return TEMPLATES.TemplateResponse(
             request,
@@ -523,6 +538,8 @@ def create_app(
                 "ops": True,
                 "restricted": False,
                 "stale_run": is_run_stale(row, timeout_seconds),
+                "review_error": review_error,
+                "can_publish": notion_client is not None,
             },
         )
 

@@ -9,6 +9,7 @@ from hr_screener.application import workflow_nodes
 from hr_screener.application.prompts import mask_sensitive
 from hr_screener.application.publishing import build_notion_payload
 from hr_screener.application.screening import publish_run, run_screening
+from hr_screener.application.human_review import review_run
 from hr_screener.domain.review import supervisor_decide
 from hr_screener.domain.briefing import (
     is_interview_candidate,
@@ -50,9 +51,8 @@ def _screen(candidate, bands, notion, store, tid):
         candidate,
         bands,
         checkpointer=InMemorySaver(),
-        notion_client=notion,
-        run_store=store,
     )
+    store.claim(tid, "kant-hr", "synthetic-input")
     return run_screening(graph, candidate, tid, store, owner="kant-hr")
 
 
@@ -63,6 +63,10 @@ def test_conditional_pass_publishes_exactly_one_card(candidate, bands):
     store, notion, tid = MemoryRunStore(), FakeNotion(), str(uuid.uuid4())
     card = _screen(candidate, bands, notion, store, tid)
     assert card["decision"]["final_decision"] == "조건부합격"
+    assert notion.create_calls == 0
+    assert publish_run(tid, store, notion)["status"] == "not_approved"
+    review_run(tid, store, "kant-hr", "approve", 0, confirmed=True, client=notion)
+    card = store.load(tid)["dossier"]
     assert notion.create_calls == 1 and len(notion.pages) == 1
     assert card["notion_url"] == f"https://notion.example/{tid}:1"
 
@@ -71,6 +75,7 @@ def test_repeat_request_with_same_id_keeps_single_card(candidate, bands):
     store, notion, tid = MemoryRunStore(), FakeNotion(), str(uuid.uuid4())
     _screen(candidate, bands, notion, store, tid)
     _screen(candidate, bands, notion, store, tid)
+    review_run(tid, store, "kant-hr", "approve", 0, confirmed=True)
     publish_run(tid, store, notion)
     assert notion.create_calls == 1 and len(notion.pages) == 1
 

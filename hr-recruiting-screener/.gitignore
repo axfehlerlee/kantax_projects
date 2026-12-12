@@ -50,3 +50,4 @@ htmlcov/
 !/tests/test_agent_metadata.py
 !/tests/test_notion_client.py
 !/tests/test_upload_access.py
+!/tests/test_human_review.py

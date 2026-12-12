@@ -1,3 +1,4 @@
+from tests.test_api import approve
 import time
 import uuid
 from pathlib import Path
@@ -77,6 +78,8 @@ def test_direct_upload_generates_facts_and_preserves_owner_boundary(client):
     assert card["document"]["name"] == "synthetic.pdf"
     assert card["document"]["file_id"].startswith("upload-")
     assert len(card["interview_questions"]) == 3
+    assert client.get(response.json()["dossier_url"], headers=VIEWER).status_code == 404
+    approve(client, thread_id, HR)
     assert client.get(response.json()["dossier_url"], headers=VIEWER).status_code == 200
     assert client.get(response.json()["dossier_url"], headers=OTHER).status_code == 404
     assert "합성 지원자" in client.get("/", headers=VIEWER).text
@@ -267,6 +270,15 @@ def test_uploaded_screening_survives_app_restart_with_postgres(test_database_url
     with TestClient(web.build_async_web_app(**settings)) as first:
         assert upload(first, data={"thread_id": thread_id}).status_code == 202
         card = completed(first, thread_id)
+        assert card["notion_url"] is None
+        assert (
+            first.get(f"/v1/candidate/{thread_id}/dossier", headers=VIEWER).status_code
+            == 404
+        )
+        approve(first, thread_id, HR)
+        card = first.get(f"/v1/candidate/{thread_id}/dossier", headers=HR).json()[
+            "dossier"
+        ]
         assert card["notion_url"]
     with TestClient(web.build_async_web_app(**settings)) as restarted:
         response = restarted.get(f"/v1/candidate/{thread_id}/dossier", headers=VIEWER)

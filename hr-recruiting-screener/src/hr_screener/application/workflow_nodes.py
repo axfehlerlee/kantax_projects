@@ -9,13 +9,10 @@ from typing import Any
 from hr_screener.application.ingestion import ingest_candidate
 from hr_screener.application.ports import (
     DocumentSource,
-    NotionClient,
     PdfExtractor,
-    RunStore,
     SalaryLookup,
     ScreeningTracer,
 )
-from hr_screener.application.publishing import CARD_VERSION, publish_card
 from hr_screener.domain.review import PARTICIPANTS_BY_ROLE
 from hr_screener.domain.rubric import latest_reconciliation_proposal
 from hr_screener.domain.salary import check_salary, lookup_salary_cap
@@ -160,27 +157,6 @@ def verify_documents(
             "document": copy.deepcopy(parsed.get("document")),
         }
     }
-
-
-# 노션 자동 발행 노드: 완료된 카드를 멱등 발행하고 notion_url과 카드 주소를 상태에 기록
-def publish_notion(
-    state: CandidateScreeningState,
-    thread_id: str,
-    notion_client: NotionClient,
-    store: RunStore,
-    card_version: int = CARD_VERSION,
-    tracer: ScreeningTracer | None = None,
-) -> dict[str, Any]:
-    card = state.get("card")
-    if card is None:
-        raise ValueError("심사 카드 없음: Notion 발행 불가")
-    result = publish_card(
-        card, thread_id, notion_client, store, card_version=card_version, tracer=tracer
-    )
-    if result["status"] == "published" and result["url"]:
-        updated_card = {**copy.deepcopy(card), "notion_url": result["url"]}
-        return {"notion_url": result["url"], "card": updated_card}
-    return {}
 
 
 # 기본 규칙 기반 의견 생성: 실제 평가자(CLI 등) 미주입 시 사용하는 대체 응답

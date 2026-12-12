@@ -15,6 +15,7 @@ from hr_screener.application.publishing import (
     publish_key,
 )
 from hr_screener.application.screening import publish_run, run_screening
+from hr_screener.application.human_review import review_run
 from hr_screener.infrastructure.config import load_json
 from hr_screener.infrastructure.graph.workflow import build_graph
 
@@ -62,9 +63,11 @@ def completed():
     bands = load_json(FIXTURES / "salary_bands.json")
     store = MemoryRunStore()
     thread_id = str(uuid.uuid4())
+    store.claim(thread_id, "synthetic-hr", "synthetic-input")
     graph = build_graph(candidate, bands, checkpointer=InMemorySaver())
-    card = run_screening(graph, candidate, thread_id, store)
-    return store, thread_id, card
+    run_screening(graph, candidate, thread_id, store)
+    review_run(thread_id, store, "synthetic-hr", "approve", 0, confirmed=True)
+    return store, thread_id, store.load(thread_id)["dossier"]
 
 
 # ---------- 발행 데이터 ----------
@@ -100,6 +103,7 @@ def test_payload_blocks_cover_card_sections(completed):
         "HR 평가",
         "의견 조정",
         "심사 기록(내부)",
+        "HR 공개 승인 (채용 결정 아님)",
     ]
     assert any("다수결 집계" in b["text"] for b in blocks)
     assert any("[HIGH]" in b["text"] for b in blocks)

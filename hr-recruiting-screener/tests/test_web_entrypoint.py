@@ -1,3 +1,4 @@
+from tests.test_api import approve
 import asyncio
 import json
 import logging
@@ -301,6 +302,10 @@ def test_build_web_app_seeds_three_scenarios_and_filters_finalists():
     assert all_page.status_code == 200
     for name in ("김가상", "이합의", "박필터"):
         assert name in all_page.text
+
+    assert s1_id not in client.get("/", headers=DEMO_HDR).text
+    approve(client, s1_id, DEMO_HDR)
+    approve(client, s2_id, DEMO_HDR)
 
     # 최종 대면 면접 대상: 김가상(조건부합격)·이합의(합격)만 노출, 박필터(불합격) 제외
     finalists = client.get("/", headers=DEMO_HDR).text

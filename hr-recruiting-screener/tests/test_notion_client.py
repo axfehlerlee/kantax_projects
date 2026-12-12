@@ -1,3 +1,4 @@
+from tests.test_api import approve
 import json
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -247,7 +248,7 @@ def test_page_reference_accepts_notion_title_slug_and_rejects_foreign_origin():
 
 
 @pytest.mark.parametrize("use_async", [False, True])
-def test_configured_notion_adapter_auto_publishes_new_web_run(remote, use_async):
+def test_configured_notion_adapter_publishes_after_hr_review(remote, use_async):
     server, adapter = remote
     app = (
         web.build_async_web_app(database_url="", notion_client=adapter)
@@ -266,7 +267,16 @@ def test_configured_notion_adapter_auto_publishes_new_web_run(remote, use_async)
             },
         )
         assert response.status_code == 200
-        assert response.json()["dossier"]["notion_url"] == PAGE["url"]
+        assert response.json()["dossier"]["notion_url"] is None
+        assert server.created == []
+        tid = response.json()["thread_id"]
+        approve(client, tid, {"X-API-Key": "demo-key"})
+        assert (
+            client.get(
+                f"/v1/candidate/{tid}/dossier", headers={"X-API-Key": "demo-key"}
+            ).json()["dossier"]["notion_url"]
+            == PAGE["url"]
+        )
     assert len(server.created) == 1
 
 

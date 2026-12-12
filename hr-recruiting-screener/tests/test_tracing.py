@@ -75,7 +75,7 @@ def test_memory_tracer_captures_root_generations_tools_scores_and_masks_pii():
     }
     assert all(g["metadata"]["model_reported"] is False for g in gens)
     assert all(g["prompt_version"] == 1 and g["prompt_name"] for g in gens)
-    assert [t["name"] for t in tools] == ["check-salary-band", "publish-notion-card"]
+    assert [t["name"] for t in tools] == ["check-salary-band"]
 
     # 3) 스코어 기록 검증
     score_names = {s["name"] for s in tracer.scores}

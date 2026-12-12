@@ -1,3 +1,5 @@
+from tests.test_api import approve
+from hr_screener.application.human_review import review_run
 import asyncio
 import uuid
 from contextlib import aclosing
@@ -237,28 +239,30 @@ def test_document_subgraph_follows_hierarchical_lead_worker_order(candidate, ban
 # ---------- 그래프 끝단 publish_notion 자동 발행 ----------
 
 
-def test_graph_with_notion_auto_publishes_and_populates_notion_url(candidate, bands):
+def test_graph_requires_review_before_notion_publication(candidate, bands):
     store = MemoryRunStore()
     notion = FakeNotion()
     tracer = MemoryTracer()
     tid = str(uuid.uuid4())
+    store.claim(tid, "kant-hr", "synthetic-input")
     graph = build_graph(
         candidate,
         bands,
         checkpointer=InMemorySaver(),
         tracer=tracer,
-        notion_client=notion,
-        run_store=store,
     )
 
     card = run_screening(graph, candidate, tid, store, tracer=tracer, owner="kant-hr")
+    assert notion.create_calls == 0
+    review_run(tid, store, "kant-hr", "approve", 0, confirmed=True, client=notion)
+    card = store.load(tid)["dossier"]
     assert notion.create_calls == 1
     assert card["notion_url"] == f"https://notion.example/{tid}:1"
     row = store.load(tid)
     assert row["status"] == "completed"
-    assert row["current_stage"] == "publish_notion"
+    assert row["current_stage"] == "compose_card"
     assert row["dossier"]["notion_url"] == card["notion_url"]
-    assert "publish-notion-card" in [
+    assert "publish-notion-card" not in [
         o["name"] for o in tracer.observations if o["as_type"] == "tool"
     ]
 
@@ -267,26 +271,28 @@ def test_graph_with_notion_auto_publishes_and_populates_notion_url(candidate, ba
 
 
 @pytest.mark.anyio
-async def test_arun_screening_executes_full_async_pipeline_with_auto_publish(
+async def test_arun_screening_executes_full_async_pipeline_with_hr_review(
     candidate, bands
 ):
     store = MemoryRunStore()
     notion = FakeNotion()
     tid = str(uuid.uuid4())
+    store.claim(tid, "kant-hr", "synthetic-input")
     graph = build_graph(
         candidate,
         bands,
         checkpointer=InMemorySaver(),
-        notion_client=notion,
-        run_store=store,
     )
     card = await arun_screening(graph, candidate, tid, store, owner="kant-hr")
     assert card["decision"]["final_decision"] == "조건부합격"
+    assert card["notion_url"] is None
+    review_run(tid, store, "kant-hr", "approve", 0, confirmed=True, client=notion)
+    card = store.load(tid)["dossier"]
     assert card["notion_url"] == f"https://notion.example/{tid}:1"
     assert notion.create_calls == 1
 
 
-def test_async_web_app_lifespan_screens_and_auto_publishes():
+def test_async_web_app_lifespan_screens_then_publishes_after_review():
     notion = FakeNotion()
     app = build_async_web_app(database_url="", notion_client=notion)
     tid = str(uuid.uuid4())
@@ -302,6 +308,10 @@ def test_async_web_app_lifespan_screens_and_auto_publishes():
         body = first.json()
         assert body["status"] == "completed"
         assert body["dossier"]["decision"]["final_decision"] == "조건부합격"
+        assert body["dossier"]["notion_url"] is None
+        assert notion.create_calls == 0
+        approve(client, tid, DEMO_HDR)
+        body = client.get(f"/v1/candidate/{tid}/dossier", headers=DEMO_HDR).json()
         assert body["dossier"]["notion_url"] == f"https://notion.example/{tid}:1"
         assert notion.create_calls == 1
 
@@ -337,6 +347,9 @@ def test_async_web_app_with_real_async_postgres_saver(test_database_url):
             assert resp.status_code == 200
             data = resp.json()
             assert data["status"] == "completed"
+            assert data["dossier"]["notion_url"] is None
+            approve(client, tid, DEMO_HDR)
+            data = client.get(f"/v1/candidate/{tid}/dossier", headers=DEMO_HDR).json()
             assert data["dossier"]["notion_url"] == f"https://notion.example/{tid}:1"
             assert app.state.checkpointer.__class__.__name__ == "AsyncPostgresSaver"
         finally:

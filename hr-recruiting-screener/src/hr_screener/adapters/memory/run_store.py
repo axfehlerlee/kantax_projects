@@ -82,6 +82,24 @@ class MemoryRunStore:
             row.update(status=to_status, last_error=None, updated_at=self._now())
             return True
 
+    # HR 검토 저장: 버전 비교와 승인 이후 변경 차단의 원자적 처리
+    def save_review(
+        self, thread_id: str, expected_version: int, review: dict[str, Any]
+    ) -> bool:
+        with self._lock:
+            row = self.rows.get(thread_id)
+            if not row or row["status"] != "completed" or not row["dossier"]:
+                return False
+            current = row["dossier"].get("human_review") or {}
+            if (
+                current.get("version", 0) != expected_version
+                or current.get("status") == "approved"
+            ):
+                return False
+            row["dossier"]["human_review"] = copy.deepcopy(review)
+            row["updated_at"] = self._now()
+            return True
+
     def load(self, thread_id: str) -> dict[str, Any] | None:
         with self._lock:
             row = self.rows.get(thread_id)
