@@ -39,7 +39,5 @@ def _create_drive_source() -> DriveDocumentSource:
     try:
         credentials = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise ValueError(
-            f"{DRIVE_CREDENTIALS_FILE_ENV}의 파일을 읽을 수 없음"
-        ) from exc
+        raise ValueError(f"{DRIVE_CREDENTIALS_FILE_ENV}의 파일을 읽을 수 없음") from exc
     return DriveDocumentSource(folder_id, credentials)

@@ -1,3 +1,4 @@
+import os
 import uuid
 
 import psycopg
@@ -6,6 +7,19 @@ from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from hr_screener.infrastructure.config import get_test_database_url
+from hr_screener.infrastructure.entrypoints import web
+
+
+@pytest.fixture(autouse=True)
+def isolated_app_settings(monkeypatch, tmp_path):
+    """실제 실행 설정과 합성 검사의 분리 및 검사별 환경 복원."""
+    monkeypatch.setattr(os, "environ", os.environ.copy())
+    test_controls = {"HR_SCREENER_TEST_DATABASE_URL", "HR_SCREENER_REQUIRE_OCR_TEST"}
+    for name in list(os.environ):
+        if name.startswith(("HR_SCREENER_", "LANGFUSE_", "GEMINI_")):
+            if name not in test_controls:
+                monkeypatch.delenv(name)
+    monkeypatch.setattr(web, "PROJECT_ROOT", tmp_path)
 
 
 @pytest.fixture

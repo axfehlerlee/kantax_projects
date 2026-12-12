@@ -13,7 +13,7 @@ from hr_screener.application.publishing import publish_card
 from hr_screener.application.screening import run_screening
 from hr_screener.infrastructure.clients.langfuse_tracer import langfuse_mask
 from hr_screener.infrastructure.config import load_json
-from hr_screener.infrastructure.entrypoints.web import demo_runner
+from hr_screener.adapters.agents.demo_runner import demo_runner
 from hr_screener.infrastructure.graph.workflow import build_graph
 from tests.test_notion import FakeNotion
 

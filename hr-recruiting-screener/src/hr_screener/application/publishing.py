@@ -35,7 +35,9 @@ def _audit_blocks(audit: dict[str, Any] | None) -> list[dict[str, str]]:
         f"{key} v{version}" for key, version in audit["prompt_versions"].items()
     )
     mode = "실제 AI" if audit["mode"] == "cli" else "시연용 대역"
-    resumed = " (중단 후 재개: 앞 단계 버전은 다를 수 있음)" if audit.get("resumed") else ""
+    resumed = (
+        " (중단 후 재개: 앞 단계 버전은 다를 수 있음)" if audit.get("resumed") else ""
+    )
     text = f"평가 방식: {mode} · 프롬프트: {versions}{resumed}"
     return [{"type": "paragraph", "text": text}]
 

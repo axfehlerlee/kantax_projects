@@ -16,7 +16,7 @@ from hr_screener.infrastructure.clients.langfuse_tracer import (
     create_langfuse_client,
 )
 from hr_screener.infrastructure.config import load_json
-from hr_screener.infrastructure.entrypoints.web import FIXTURES_DIR, make_demo_provider
+from hr_screener.infrastructure.entrypoints.web import FIXTURES_DIR, make_agent_provider
 from hr_screener.infrastructure.files.local_source import LocalDocumentSource
 from hr_screener.infrastructure.files.pdf_reader import extract_pages
 from hr_screener.infrastructure.graph.workflow import build_graph
@@ -113,7 +113,7 @@ def run_and_audit(
     candidate = ingest_candidate(
         application, doc_source, "resume_backend.pdf", extract_pages
     )
-    provider = make_demo_provider(
+    provider = make_agent_provider(
         rubrics, "backend", prompt_store=prompt_store, tracer=tracer
     )
     graph = build_graph(

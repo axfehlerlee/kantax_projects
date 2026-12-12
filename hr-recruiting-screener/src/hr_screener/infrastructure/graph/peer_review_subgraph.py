@@ -22,10 +22,18 @@ def route_peer_start(state: CandidateScreeningState) -> list[str]:
 # 협업 평가 서브그래프 빌더: 독립 평가(병렬) 후 상호 응답(병렬)의 컴파일 (평가·응답 제공자 교체 가능)
 def build_peer_review_subgraph(opinion_fn=None, response_fn=None, max_workers=1):
     graph = StateGraph(CandidateScreeningState, output_schema=PeerReviewOutput)
-    graph.add_node("review_tech", lambda s: workflow_nodes.review_tech(s, opinion_fn, max_workers))
-    graph.add_node("review_hr", lambda s: workflow_nodes.review_hr(s, opinion_fn, max_workers))
-    graph.add_node("debate_tech", lambda s: workflow_nodes.debate_tech(s, response_fn, max_workers))
-    graph.add_node("debate_hr", lambda s: workflow_nodes.debate_hr(s, response_fn, max_workers))
+    graph.add_node(
+        "review_tech", lambda s: workflow_nodes.review_tech(s, opinion_fn, max_workers)
+    )
+    graph.add_node(
+        "review_hr", lambda s: workflow_nodes.review_hr(s, opinion_fn, max_workers)
+    )
+    graph.add_node(
+        "debate_tech", lambda s: workflow_nodes.debate_tech(s, response_fn, max_workers)
+    )
+    graph.add_node(
+        "debate_hr", lambda s: workflow_nodes.debate_hr(s, response_fn, max_workers)
+    )
 
     graph.add_conditional_edges(
         START,

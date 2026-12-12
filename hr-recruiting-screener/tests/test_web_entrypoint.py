@@ -14,6 +14,10 @@ import pytest
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
 
+from hr_screener.adapters.agents.demo_runner import (
+    SALARY_CONDITION,
+    SALARY_MISSING_CONDITION,
+)
 from hr_screener.adapters.http.api import create_app
 from hr_screener.adapters.memory.run_store import MemoryRunStore
 from hr_screener.domain import review as domain_review
@@ -41,8 +45,8 @@ DEMO_HDR = {"X-API-Key": DEFAULT_DEMO_KEYS["kant-hr"]}
     "salary_status, stance, condition",
     [
         ("부합", "approve", None),
-        ("초과", "conditional", web.SALARY_CONDITION),
-        ("입력 부족", "conditional", web.SALARY_MISSING_CONDITION),
+        ("초과", "conditional", SALARY_CONDITION),
+        ("입력 부족", "conditional", SALARY_MISSING_CONDITION),
         (
             SalaryStatus.LOOKUP_FAILED.value,
             "conditional",
@@ -59,7 +63,7 @@ def test_demo_hr_uses_salary_result_and_preserves_conditions(
     if short_tenure:
         candidate["resume_facts"][1]["statement"] = "최근 3년간 4개 회사를 단기 이직"
     rubrics = load_json(web.FIXTURES_DIR / "role_rubrics.json")
-    provider = web.make_demo_provider(rubrics)
+    provider = web.make_agent_provider(rubrics)
     salary_check = {"cap": 50_000_000 if salary_status == "초과" else 60_000_000}
     if salary_status is not None:
         salary_check["status"] = salary_status
@@ -97,7 +101,7 @@ def test_demo_hr_uses_salary_result_and_preserves_conditions(
 @pytest.mark.parametrize(
     "salary_status, condition",
     [
-        ("입력 부족", web.SALARY_MISSING_CONDITION),
+        ("입력 부족", SALARY_MISSING_CONDITION),
         (SalaryStatus.LOOKUP_FAILED.value, SalaryStatus.LOOKUP_FAILED.value),
     ],
 )
@@ -115,7 +119,7 @@ def test_demo_graph_keeps_unconfirmed_salary_in_final_card(
         candidate,
         bands,
         salary_lookup=lambda *_: {"status": salary_status, "cap": None},
-        agent_provider=web.make_demo_provider(rubrics),
+        agent_provider=web.make_agent_provider(rubrics),
     )
     initial = make_initial_state(candidate)
     result = asyncio.run(graph.ainvoke(initial)) if use_async else graph.invoke(initial)
@@ -215,7 +219,6 @@ def test_web_graph_uses_configured_salary_lookup(
 def test_web_settings_are_loaded_before_evaluator(
     use_async, existing_environment, tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(os, "environ", os.environ.copy())
     (tmp_path / ".env").write_text(
         "HR_SCREENER_EVALUATOR=demo\n"
         "HR_SCREENER_API_KEYS=fixture:file-key\n"
@@ -265,7 +268,6 @@ def test_web_settings_are_loaded_before_evaluator(
 
 @pytest.mark.parametrize("database_url", ["", "explicit-db"])
 def test_explicit_web_settings_override_env_file(database_url, tmp_path, monkeypatch):
-    monkeypatch.setattr(os, "environ", os.environ.copy())
     (tmp_path / ".env").write_text(
         "HR_SCREENER_API_KEYS=fixture:file-key\nHR_SCREENER_DATABASE_URL=from-file\n",
         encoding="utf-8",

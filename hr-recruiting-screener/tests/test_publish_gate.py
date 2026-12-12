@@ -114,9 +114,12 @@ def test_candidate_check_matches_screens_for_legacy_cards():
     assert is_interview_candidate({}) is False
     assert is_interview_candidate(None) is False
     assert is_interview_candidate({"interview_eligible": False}) is False
-    assert is_interview_candidate(
-        {"interview_eligible": False, "decision": {"final_decision": "합격"}}
-    ) is False
+    assert (
+        is_interview_candidate(
+            {"interview_eligible": False, "decision": {"final_decision": "합격"}}
+        )
+        is False
+    )
 
 
 # ---------- 면접관용 카드 내용 ----------
@@ -207,7 +210,9 @@ def test_open_checks_keep_concern_from_evaluator_without_conditions(card):
         stance="conditional", reason="경력 연수 우려", conditions=[]
     )
     card["hr_review"]["opinions"][0].update(
-        stance="conditional", reason="연봉 협의", conditions=["연봉 협의 가능 여부 확인"]
+        stance="conditional",
+        reason="연봉 협의",
+        conditions=["연봉 협의 가능 여부 확인"],
     )
     card["special_notes"] = [
         {
@@ -245,9 +250,7 @@ def _fail_all_hr(monkeypatch):
     monkeypatch.setattr(workflow_nodes, "fake_opinion", patched)
 
 
-def test_all_hr_failed_is_incomplete_and_never_published(
-    candidate, bands, monkeypatch
-):
+def test_all_hr_failed_is_incomplete_and_never_published(candidate, bands, monkeypatch):
     _fail_all_hr(monkeypatch)
     store, notion, tid = MemoryRunStore(), FakeNotion(), str(uuid.uuid4())
     card = _screen(candidate, bands, notion, store, tid)
@@ -371,4 +374,3 @@ def test_mask_covers_common_phone_formats(phone):
 )
 def test_mask_leaves_ordinary_numbers_alone(plain):
     assert mask_sensitive(plain) == plain
-

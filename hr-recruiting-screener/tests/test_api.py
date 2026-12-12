@@ -310,7 +310,9 @@ def test_async_timeout_keeps_screening_running_until_done():
 def test_cancelled_async_screening_is_not_left_running():
     candidate = load_json(FIXTURES / "candidate_backend.json")
     graph = build_graph(
-        candidate, load_json(FIXTURES / "salary_bands.json"), checkpointer=InMemorySaver()
+        candidate,
+        load_json(FIXTURES / "salary_bands.json"),
+        checkpointer=InMemorySaver(),
     )
 
     async def hang(*a, **k):

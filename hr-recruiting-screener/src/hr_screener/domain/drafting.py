@@ -65,9 +65,7 @@ def question_bases(state: CandidateScreeningState) -> list[dict[str, str]]:
                 f"이력서의 '{fact['statement']}'은 제출 문서에서 원문 근거를 "
                 "찾지 못했습니다."
             )
-        bases.append(
-            {"basis": fact["fact_id"], "kind": kind, "lead": lead, "text": ""}
-        )
+        bases.append({"basis": fact["fact_id"], "kind": kind, "lead": lead, "text": ""})
 
     opinions = state["tech_review"]["opinions"] + state["hr_review"]["opinions"]
     conditions = collect_conditions(opinions)

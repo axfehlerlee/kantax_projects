@@ -156,9 +156,7 @@ def validate_interview_questions(questions: list[str]) -> None:
 
 # 후보별 후속 질문: 원문 미확인 사실 → 처우 격차 → 두 번째 사실 순으로 고르고, 없으면 판정별 기본 문구
 # 질문 1이 첫 사실을 이미 묻기 때문에 질문 3은 두 번째 사실부터 고름
-def _follow_up_question(
-    state: CandidateScreeningState, conditions: list[str]
-) -> str:
+def _follow_up_question(state: CandidateScreeningState, conditions: list[str]) -> str:
     resume = state["resume_facts"]
     facts = resume["facts"]
 
@@ -172,7 +170,12 @@ def _follow_up_question(
     check = resume["salary_check"]
     expected, cap = resume.get("expected_salary"), check.get("cap")
     covered = any(is_salary_condition(c) for c in conditions)
-    if check["status"] == "초과" and expected is not None and cap is not None and not covered:
+    if (
+        check["status"] == "초과"
+        and expected is not None
+        and cap is not None
+        and not covered
+    ):
         return (
             f"희망 연봉 {expected:,}원은 사내 상한 {cap:,}원보다 {expected - cap:,}원 높습니다. "
             "기대 수준의 근거와 조정 가능한 범위를 말씀해 주세요."
