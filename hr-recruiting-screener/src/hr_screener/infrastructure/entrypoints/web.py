@@ -30,6 +30,7 @@ from hr_screener.domain.errors import DocumentFetchError
 from hr_screener.infrastructure.clients.cli_runner import run_cli
 from hr_screener.infrastructure.clients.gemini_api import API_KEY_ENV as GEMINI_KEY_ENV
 from hr_screener.infrastructure.clients.langfuse_prompt_store import LangfusePromptStore
+from hr_screener.infrastructure.clients.notion_client import create_notion_client
 from hr_screener.infrastructure.clients.langfuse_tracer import (
     LangfuseTracer,
     create_langfuse_client,
@@ -213,11 +214,14 @@ def build_web_app(
     api_keys: dict[str, str] | None = None,
     seed_demo: bool = True,
     use_langfuse: bool = False,
+    notion_client: NotionClient | None = None,
 ) -> FastAPI:
     load_dotenv_file(PROJECT_ROOT / ".env")
 
     evaluator = create_evaluator()
     salary_lookup = create_salary_lookup()
+    if notion_client is None:
+        notion_client = create_notion_client()
     keys = (
         api_keys
         if api_keys is not None
@@ -268,6 +272,8 @@ def build_web_app(
             salary_lookup=salary_lookup,
             agent_provider=provider,
             tracer=tracer,
+            notion_client=notion_client,
+            run_store=store,
         )
 
     return create_app(
@@ -275,6 +281,7 @@ def build_web_app(
         graph_factory=graph_factory,
         document_source=doc_source,
         pdf_extractor=create_pdf_extractor(),
+        notion_client=notion_client,
         api_keys=keys,
         application_loader=app_loader,
         timeout_seconds=evaluator.timeout_seconds,
@@ -296,6 +303,8 @@ def build_async_web_app(
 
     evaluator = create_evaluator()
     salary_lookup = create_salary_lookup()
+    if notion_client is None:
+        notion_client = create_notion_client()
     if timeout_seconds is None:
         timeout_seconds = evaluator.timeout_seconds
     keys = (
