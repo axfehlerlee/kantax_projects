@@ -354,9 +354,7 @@ def test_gemini_blank_text_is_an_empty_response(monkeypatch):
         monkeypatch,
         httpx.Response(200, json={"candidates": [{"content": {"parts": parts}}]}),
     )
-    with pytest.raises(AgentCallError) as caught:
-        run_cli("gemini", "p")
-    assert caught.value.kind == "empty_response"
+    assert run_cli("gemini", "p").error == "empty_response"
 
 
 # ---------- 조정안·면접 질문 AI 작성 ----------
