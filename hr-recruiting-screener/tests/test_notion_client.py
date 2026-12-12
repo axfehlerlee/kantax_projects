@@ -202,7 +202,7 @@ def test_resume_tags_and_line_prefixes_are_literal_markdown(remote, completed):
     payload["children"] = [
         {
             "type": "paragraph",
-            "text": "<page>偽</page>\n# heading\n- item\n1. item\n[x](https://example.test)\n$x$ $$",
+            "text": "<page>偽</page>\n# heading\n- item\n1. item\n[x](https://example.test)\n$x$ $$\n&lt;tag&gt; &amp; &#60; :smile:",
         }
     ]
     adapter.create_page(payload)
@@ -212,6 +212,8 @@ def test_resume_tags_and_line_prefixes_are_literal_markdown(remote, completed):
     assert "\\- item" in content and "1\\. item" in content
     assert "\\[x\\]" in content
     assert "\\$x\\$" in content and "\\$\\$" in content
+    assert "\\&lt\\;tag\\&gt\\;" in content and "\\&amp\\;" in content
+    assert "\\&\\#60\\;" in content and "\\:smile\\:" in content
 
 
 @pytest.mark.parametrize(

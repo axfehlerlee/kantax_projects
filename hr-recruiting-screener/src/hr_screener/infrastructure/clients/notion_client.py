@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import re
+import string
 from contextlib import asynccontextmanager
 from threading import Lock
 from typing import Any
@@ -68,7 +69,7 @@ def _markdown(blocks: list[dict[str, Any]]) -> str:
         text = block["text"]
         if block["type"] not in prefixes or len(text) > 100_000:
             raise ValueError("Notion 카드 본문 형식·길이 확인 필요")
-        escaped = re.sub(r"([\\`*_{}\[\]<>#!|~.+$-])", r"\\\1", text)
+        escaped = re.sub("([" + re.escape(string.punctuation) + "])", r"\\\1", text)
         lines.append(prefixes[block["type"]] + escaped.replace("\n", "\\\n"))
     return "\n\n".join(lines)
 
