@@ -215,6 +215,7 @@ def build_web_app(
     seed_demo: bool = True,
     use_langfuse: bool = False,
     notion_client: NotionClient | None = None,
+    interviewer_keys: dict[str, str] | None = None,
 ) -> FastAPI:
     load_dotenv_file(PROJECT_ROOT / ".env")
 
@@ -283,6 +284,8 @@ def build_web_app(
         pdf_extractor=create_pdf_extractor(),
         notion_client=notion_client,
         api_keys=keys,
+        interviewer_keys=interviewer_keys,
+        target_roles=tuple(rubrics["roles"]),
         application_loader=app_loader,
         timeout_seconds=evaluator.timeout_seconds,
         tracer=tracer,
@@ -297,6 +300,7 @@ def build_async_web_app(
     api_keys: dict[str, str] | None = None,
     use_langfuse: bool = False,
     notion_client: NotionClient | None = None,
+    interviewer_keys: dict[str, str] | None = None,
     timeout_seconds: float | None = None,
 ) -> FastAPI:
     load_dotenv_file(PROJECT_ROOT / ".env")
@@ -357,6 +361,8 @@ def build_async_web_app(
         pdf_extractor=create_pdf_extractor(),
         notion_client=notion_client,
         api_keys=keys,
+        interviewer_keys=interviewer_keys,
+        target_roles=tuple(rubrics["roles"]),
         application_loader=app_loader,
         timeout_seconds=timeout_seconds,
         tracer=tracer,

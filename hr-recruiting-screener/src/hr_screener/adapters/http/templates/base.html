@@ -80,6 +80,7 @@
   <header class="topbar">
     <div class="topbar-in">
       <a class="brand" href="/"><span class="brand-mark">{{ icon("clipboard", 18) }}</span><span>칸트물류 채용 심사 <small>면접 가이드</small></span></a>
+      {% if is_hr %}<a class="btn btn-ghost" href="/ops">HR 운영</a>{% endif %}
       {% if ops %}<span class="chip chip-ops">HR 운영</span>{% elif owner is defined %}<span class="chip">면접관 · {{ owner }}</span>{% endif %}
     </div>
   </header>

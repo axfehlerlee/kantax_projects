@@ -1,8 +1,17 @@
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from hr_screener.domain.state import validate_thread_id
+
+
+# 직접 입력 지원서: 이름·직무·연차·처우의 경계 값 검증
+class ApplicantInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    applicant_name: str = Field(min_length=1, max_length=100)
+    target_role: str = Field(min_length=1, max_length=50, pattern=r"^[a-z][a-z0-9_-]*$")
+    years_of_exp: float | None = Field(default=None, ge=0, le=80, allow_inf_nan=False)
+    expected_salary: int | None = Field(default=None, ge=0, le=10_000_000_000)
 
 
 # 심사 요청: 화면이 만든 UUIDv4 심사 ID와 지원서·이력서 파일 식별자
