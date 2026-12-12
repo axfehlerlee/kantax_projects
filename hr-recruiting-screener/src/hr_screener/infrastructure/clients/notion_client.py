@@ -68,7 +68,7 @@ def _markdown(blocks: list[dict[str, Any]]) -> str:
         text = block["text"]
         if block["type"] not in prefixes or len(text) > 100_000:
             raise ValueError("Notion 카드 본문 형식·길이 확인 필요")
-        escaped = re.sub(r"([\\`*_{}\[\]<>#!|~.+-])", r"\\\1", text)
+        escaped = re.sub(r"([\\`*_{}\[\]<>#!|~.+$-])", r"\\\1", text)
         lines.append(prefixes[block["type"]] + escaped.replace("\n", "\\\n"))
     return "\n\n".join(lines)
 
@@ -114,7 +114,24 @@ class McpNotionClient:
         async def invoke():
             async with asyncio.timeout(45):
                 async with self._session() as client:
-                    result = await client.call_tool(name, arguments)
+                    cursor = None
+                    while True:
+                        catalog = await client.list_tools(cursor=cursor)
+                        names = {tool.name for tool in catalog.tools}
+                        selected = next(
+                            (
+                                value
+                                for value in ("notion-" + name, name)
+                                if value in names
+                            ),
+                            None,
+                        )
+                        if selected is not None:
+                            break
+                        cursor = catalog.next_cursor
+                        if not cursor:
+                            raise ValueError("Notion MCP 필수 도구 없음")
+                    result = await client.call_tool(selected, arguments)
                 if result.is_error:
                     raise RuntimeError("Notion MCP 도구 오류")
                 data = result.structured_content

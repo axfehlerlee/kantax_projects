@@ -26,7 +26,7 @@ PAGE = {
 
 
 class NotionMCP:
-    def __init__(self):
+    def __init__(self, prefix="notion-"):
         self.requests = []
         self.pages = []
         self.created = []
@@ -39,7 +39,7 @@ class NotionMCP:
         ]
         self.server = MCPServer("synthetic-notion")
 
-        @self.server.tool(name="fetch")
+        @self.server.tool(name=prefix + "fetch")
         def fetch(id: str) -> dict:
             self.requests.append(("fetch", {"id": id}))
             if id == DATABASE:
@@ -55,14 +55,14 @@ class NotionMCP:
                 + "</data-source-state>"
             }
 
-        @self.server.tool(name="query-data-sources")
+        @self.server.tool(name=prefix + "query-data-sources")
         def query(data: dict) -> dict:
             self.requests.append(("query-data-sources", data))
             if self.fail_query:
                 raise ValueError("synthetic-token")
             return {"results": self.pages, "has_more": False}
 
-        @self.server.tool(name="create-pages")
+        @self.server.tool(name=prefix + "create-pages")
         def create(parent: dict, pages: list[dict], allow_async: bool) -> dict:
             self.requests.append(("create-pages", {"parent": parent}))
             assert allow_async is False
@@ -118,6 +118,19 @@ def test_lost_response_is_reconciled_without_second_page(remote, completed):
     assert publish_card(card, thread_id, adapter, store)["status"] == "published"
     assert len(server.created) == 1
     assert publish_card(card, thread_id, adapter, store)["status"] == "published"
+    assert len(server.created) == 1
+
+
+def test_unprefixed_published_catalog_is_supported(completed):
+    server = NotionMCP(prefix="")
+    adapter = McpNotionClient(
+        "synthetic-token", data_source_id=SOURCE, server=server.server
+    )
+    _, thread_id, card = completed
+    assert (
+        adapter.create_page(build_notion_payload(card, thread_id))["page_id"]
+        == PAGE["id"]
+    )
     assert len(server.created) == 1
 
 
@@ -189,7 +202,7 @@ def test_resume_tags_and_line_prefixes_are_literal_markdown(remote, completed):
     payload["children"] = [
         {
             "type": "paragraph",
-            "text": "<page>偽</page>\n# heading\n- item\n1. item\n[x](https://example.test)",
+            "text": "<page>偽</page>\n# heading\n- item\n1. item\n[x](https://example.test)\n$x$ $$",
         }
     ]
     adapter.create_page(payload)
@@ -198,6 +211,7 @@ def test_resume_tags_and_line_prefixes_are_literal_markdown(remote, completed):
     assert "\\<page\\>" in content and "\\# heading" in content
     assert "\\- item" in content and "1\\. item" in content
     assert "\\[x\\]" in content
+    assert "\\$x\\$" in content and "\\$\\$" in content
 
 
 @pytest.mark.parametrize(
