@@ -1,6 +1,5 @@
 import asyncio
 import hashlib
-import hmac
 import json
 import logging
 import os
@@ -10,19 +9,31 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
+from hr_screener.adapters.http.auth import (
+    API_KEYS_ENV,
+    COOKIE_NAME,
+    INTERVIEWER_KEYS_ENV,
+    ApiKeyAuth,
+    parse_api_keys,
+    require_same_origin,
+)
+from hr_screener.adapters.http.uploads import create_upload_router
 from hr_screener.adapters.http.presenters import (
     build_briefing_view,
     filter_runs_by_scope,
     is_run_stale,
 )
-from hr_screener.adapters.http.schemas import DossierResponse, ScreenRequest
+from hr_screener.adapters.http.schemas import (
+    ApplicantInput,
+    DossierResponse,
+    ScreenRequest,
+)
 from hr_screener.application.ingestion import ingest_document
 from hr_screener.application.ports import (
     DocumentSource,
@@ -37,37 +48,8 @@ from hr_screener.domain.errors import DocumentFetchError, DocumentReadError
 from hr_screener.domain.evidence import content_hash
 from hr_screener.domain.state import validate_thread_id
 
-API_KEYS_ENV = "HR_SCREENER_API_KEYS"
-COOKIE_NAME = "hr_screener_key"
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 logger = logging.getLogger(__name__)
-
-
-# 브라우저 폼 출처 검증: 교차 사이트·같은 사이트의 다른 출처 제출 차단
-def require_same_origin(request: Request) -> None:
-    site = request.headers.get("sec-fetch-site")
-    if site is not None and site not in ("same-origin", "none"):
-        raise HTTPException(status_code=403, detail="같은 출처에서만 제출할 수 있음")
-    source = request.headers.get("origin") or request.headers.get("referer")
-    if source is None:
-        return
-
-    def origin(url: str):
-        parsed = urlsplit(url)
-        if parsed.scheme not in ("http", "https") or not parsed.hostname:
-            raise ValueError("유효하지 않은 출처")
-        return (
-            parsed.scheme,
-            parsed.hostname,
-            parsed.port or (443 if parsed.scheme == "https" else 80),
-        )
-
-    try:
-        matches = origin(source) == origin(str(request.base_url))
-    except ValueError:
-        matches = False
-    if not matches:
-        raise HTTPException(status_code=403, detail="같은 출처에서만 제출할 수 있음")
 
 
 # 백그라운드 실행 결과 기록: 심사 ID·오류 종류만 기록, 입력·예외 원문 제외
@@ -82,16 +64,6 @@ def log_background_failure(completed: Any, thread_id: str) -> None:
             thread_id,
             type(error).__name__,
         )
-
-
-# API 키 파싱: "이름:키,이름:키" 형식 환경 변수 값을 {이름: 키}로 변환
-def parse_api_keys(raw: str | None) -> dict[str, str]:
-    keys = {}
-    for item in (raw or "").split(","):
-        name, sep, key = item.strip().partition(":")
-        if sep and name and key:
-            keys[name] = key
-    return keys
 
 
 # 입력 해시: 지원서 내용과 이력서 문서 해시를 합친 식별값 (같은 심사 ID에 다른 입력이 오는지 판별)
@@ -116,13 +88,28 @@ def create_app(
     lifespan: Any = None,
     form_examples: dict[str, list[str]] | None = None,
     use_async: bool = False,
+    interviewer_keys: dict[str, str] | None = None,
+    target_roles: tuple[str, ...] | None = None,
 ) -> FastAPI:
-    app = FastAPI(title="HR Screener", docs_url=None, redoc_url=None, lifespan=lifespan)
+    app = FastAPI(
+        title="HR Screener",
+        docs_url=None,
+        redoc_url=None,
+        lifespan=lifespan,
+        max_body_size=1024 * 1024,
+    )
     keys = (
         api_keys
         if api_keys is not None
         else parse_api_keys(os.environ.get(API_KEYS_ENV))
     )
+    viewer_keys = (
+        interviewer_keys
+        if interviewer_keys is not None
+        else parse_api_keys(os.environ.get(INTERVIEWER_KEYS_ENV))
+    )
+    auth = ApiKeyAuth(keys, viewer_keys)
+    current_owner, current_hr = auth.owner, auth.hr
     executor = ThreadPoolExecutor(max_workers=4)
 
     def active_store() -> RunStore:
@@ -130,16 +117,6 @@ def create_app(
         if current is None:
             raise HTTPException(status_code=503, detail="저장소가 초기화되지 않음")
         return current
-
-    # 호출자 확인: 헤더 또는 쿠키의 키를 상수 시간으로 비교해 소유자 이름 반환 (키가 설정되지 않으면 모두 거부)
-    def current_owner(request: Request) -> str:
-        supplied = (
-            request.headers.get("x-api-key") or request.cookies.get(COOKIE_NAME) or ""
-        )
-        for name, key in keys.items():
-            if hmac.compare_digest(supplied.encode(), key.encode()):
-                return name
-        raise HTTPException(status_code=401, detail="인증 필요")
 
     def parse_id(thread_id: str) -> str:
         try:
@@ -168,14 +145,30 @@ def create_app(
         ).model_dump()
 
     def prepare_screen(
-        body: ScreenRequest, owner: str
+        body: ScreenRequest,
+        owner: str,
+        application: dict[str, Any] | None = None,
+        resume: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         run_store = active_store()
         try:
-            application = (application_loader or _no_loader)(body.application_file)
-            resume = document_source.fetch(body.resume_file)
+            if application is None:
+                application = (application_loader or _no_loader)(body.application_file)
+            if resume is None:
+                resume = document_source.fetch(body.resume_file)
         except DocumentFetchError:
             raise HTTPException(status_code=404, detail="문서를 찾을 수 없음")
+        try:
+            ApplicantInput.model_validate(
+                {name: application.get(name) for name in ApplicantInput.model_fields},
+                strict=True,
+            )
+        except ValidationError:
+            raise HTTPException(
+                status_code=422, detail="지원자 입력 형식을 확인해 주세요"
+            )
+        if target_roles is not None and application["target_role"] not in target_roles:
+            raise HTTPException(status_code=422, detail="지원하지 않는 직무")
         input_hash = compute_input_hash(application, resume["content"])
 
         created, row = run_store.claim(
@@ -224,18 +217,20 @@ def create_app(
             "index.html",
             {
                 "owner": owner,
+                "is_hr": auth.identify(request).role == "hr",
                 "runs": runs,
                 "counts": counts,
                 "scope": valid_scope,
                 "ops": True,
                 "examples": form_examples or {},
+                "target_roles": target_roles or ("backend",),
                 "form_error": error,
             },
             status_code=status,
         )
 
     # 화면 심사 접수: 심사 ID를 서버가 만들고, 실행을 맡긴 뒤 바로 상세 화면으로 이동
-    def submit_form(
+    async def submit_form(
         request: Request,
         application_file: str,
         resume_file: str,
@@ -254,7 +249,7 @@ def create_app(
                 request, owner, "all", "지원서·이력서 파일 이름을 입력해 주세요", 422
             )
         try:
-            _, candidate = prepare_screen(body, owner)
+            _, candidate = await asyncio.to_thread(prepare_screen, body, owner)
         except HTTPException as exc:
             return render_ops(request, owner, "all", str(exc.detail), exc.status_code)
         assert candidate is not None
@@ -304,22 +299,11 @@ def create_app(
             running.add(task)
             task.add_done_callback(lambda done: forget(done, thread_id))
 
-        @app.post("/ops/screen")
-        async def screen_form_async(
-            request: Request,
-            application_file: str = Form(..., max_length=200),
-            resume_file: str = Form(..., max_length=200),
-            owner: str = Depends(current_owner),
-        ):
-            return submit_form(
-                request, application_file, resume_file, owner, launch_async
-            )
+        launch_job = launch_async
 
         @app.post("/v1/candidate/screen")
-        async def screen_async(
-            body: ScreenRequest, owner: str = Depends(current_owner)
-        ):
-            cached, candidate = prepare_screen(body, owner)
+        async def screen_async(body: ScreenRequest, owner: str = Depends(current_hr)):
+            cached, candidate = await asyncio.to_thread(prepare_screen, body, owner)
             if cached is not None:
                 return cached
             assert candidate is not None
@@ -361,17 +345,10 @@ def create_app(
                 lambda done: log_background_failure(done, thread_id)
             )
 
-        @app.post("/ops/screen")
-        def screen_form(
-            request: Request,
-            application_file: str = Form(..., max_length=200),
-            resume_file: str = Form(..., max_length=200),
-            owner: str = Depends(current_owner),
-        ):
-            return submit_form(request, application_file, resume_file, owner, launch)
+        launch_job = launch
 
         @app.post("/v1/candidate/screen")
-        def screen(body: ScreenRequest, owner: str = Depends(current_owner)):
+        def screen(body: ScreenRequest, owner: str = Depends(current_hr)):
             cached, candidate = prepare_screen(body, owner)
             if cached is not None:
                 return cached
@@ -395,14 +372,39 @@ def create_app(
                 raise HTTPException(status_code=500, detail="심사 중 오류가 발생함")
             return public_view(run_store.load(body.thread_id))
 
+    @app.post("/ops/screen")
+    async def screen_form(
+        request: Request,
+        application_file: str = Form(..., max_length=200),
+        resume_file: str = Form(..., max_length=200),
+        owner: str = Depends(current_hr),
+    ):
+        return await submit_form(
+            request, application_file, resume_file, owner, launch_job
+        )
+
+    app.include_router(
+        create_upload_router(
+            prepare_screen,
+            launch_job,
+            active_store,
+            current_hr,
+            render_ops,
+        )
+    )
+
     @app.get("/v1/candidate/{thread_id}/dossier")
-    def dossier(thread_id: str, owner: str = Depends(current_owner)):
+    def dossier(request: Request, thread_id: str, owner: str = Depends(current_owner)):
         row = owned_row(parse_id(thread_id), owner)
+        if auth.identify(request).role != "hr" and not is_interview_candidate(
+            row.get("dossier")
+        ):
+            raise HTTPException(status_code=404, detail="심사 기록 없음")
         status = 200 if row["status"] in ("completed", "failed") else 202
         return JSONResponse(status_code=status, content=_jsonable(public_view(row)))
 
     @app.post("/v1/candidate/{thread_id}/publish")
-    def publish(thread_id: str, owner: str = Depends(current_owner)):
+    def publish(thread_id: str, owner: str = Depends(current_hr)):
         thread_id = parse_id(thread_id)
         owned_row(thread_id, owner)
         if notion_client is None:
@@ -435,6 +437,7 @@ def create_app(
             "index.html",
             {
                 "owner": owner,
+                "is_hr": auth.identify(request).role == "hr",
                 "runs": runs,
                 "counts": counts,
                 "scope": "finalists",
@@ -446,20 +449,24 @@ def create_app(
     @app.get("/ops", response_class=HTMLResponse)
     def ops_index(request: Request, scope: str = "all"):
         try:
-            owner = current_owner(request)
-        except HTTPException:
+            owner = current_hr(request)
+        except HTTPException as exc:
+            if exc.status_code != 401:
+                raise
             return TEMPLATES.TemplateResponse(request, "login.html", {"error": None})
         return render_ops(request, owner, scope)
 
     @app.post("/login")
     def login(request: Request, api_key: str = Form(...)):
-        for key in keys.values():
-            if hmac.compare_digest(api_key.encode(), key.encode()):
-                response = RedirectResponse("/", status_code=303)
-                response.set_cookie(
-                    COOKIE_NAME, api_key, httponly=True, samesite="strict"
-                )
-                return response
+        require_same_origin(request)
+        try:
+            auth.authenticate(api_key)
+        except HTTPException:
+            pass
+        else:
+            response = RedirectResponse("/", status_code=303)
+            response.set_cookie(COOKIE_NAME, api_key, httponly=True, samesite="strict")
+            return response
         return HTMLResponse(
             TEMPLATES.get_template("login.html").render(
                 request=request, error="키가 올바르지 않음"
@@ -472,6 +479,8 @@ def create_app(
     def view(request: Request, thread_id: str, owner: str = Depends(current_owner)):
         row = owned_row(parse_id(thread_id), owner)
         if not is_interview_candidate(row.get("dossier")):
+            if auth.identify(request).role != "hr":
+                raise HTTPException(status_code=404, detail="심사 기록 없음")
             return TEMPLATES.TemplateResponse(
                 request,
                 "dossier.html",
@@ -491,7 +500,7 @@ def create_app(
 
     # HR 운영용 상세: 후보 여부와 무관하게 심사 기록 확인
     @app.get("/ops/view/{thread_id}", response_class=HTMLResponse)
-    def ops_view(request: Request, thread_id: str, owner: str = Depends(current_owner)):
+    def ops_view(request: Request, thread_id: str, owner: str = Depends(current_hr)):
         row = owned_row(parse_id(thread_id), owner)
         return TEMPLATES.TemplateResponse(
             request,

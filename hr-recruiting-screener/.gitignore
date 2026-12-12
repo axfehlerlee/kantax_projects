@@ -49,3 +49,4 @@ htmlcov/
 !/tests/test_cli_evaluators.py
 !/tests/test_agent_metadata.py
 !/tests/test_notion_client.py
+!/tests/test_upload_access.py
