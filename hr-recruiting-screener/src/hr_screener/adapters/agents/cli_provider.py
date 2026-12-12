@@ -223,6 +223,9 @@ class CliAgentProvider:
                         cost_details=result.cost_details,
                         metadata=metadata,
                     )
+                if result.error is not None:
+                    output = ""
+                    raise AgentCallError(result.error, participant)
                 parsed = parse(extract_json_object(output))
                 if obs is not None:
                     obs.update(

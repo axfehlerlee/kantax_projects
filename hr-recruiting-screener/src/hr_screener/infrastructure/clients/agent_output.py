@@ -40,8 +40,6 @@ def parse_cli_output(participant: str, output: str) -> AgentResult:
     try:
         if participant == "claude_code":
             data = json.loads(output)
-            if data.get("is_error"):
-                raise AgentCallError("provider_error", participant)
             models = data.get("modelUsage") or {}
             model = next(iter(models)) if len(models) == 1 else None
             usage = token_counts(
@@ -58,25 +56,27 @@ def parse_cli_output(participant: str, output: str) -> AgentResult:
                 type(cost) in (int, float) and math.isfinite(cost) and cost >= 0
             )
             result = AgentResult(
-                data["result"],
+                "" if data.get("is_error") else data["result"],
                 model_name(model),
                 usage or None,
                 {"total": float(cost)} if valid_cost else None,
+                "provider_error" if data.get("is_error") else None,
             )
         else:
             text, model, counts = "", None, {}
             completed = False
+            error = None
             for line in output.splitlines():
                 event = json.loads(line)
                 kind = event.get("type")
                 if kind in ("turn.failed", "error"):
-                    raise AgentCallError("provider_error", participant)
+                    error = "provider_error"
                 model = model_name(event.get("model")) or model
                 item = event.get("item") or {}
                 if kind == "item.completed" and item.get("type") == "agent_message":
                     text = item["text"]
-                if kind == "turn.completed":
-                    completed = True
+                if kind in ("turn.completed", "turn.failed"):
+                    completed = kind == "turn.completed"
                     usage = token_counts(
                         event.get("usage"),
                         {
@@ -89,11 +89,17 @@ def parse_cli_output(participant: str, output: str) -> AgentResult:
                     )
                     for key, value in usage.items():
                         counts[key] = counts.get(key, 0) + value
-            if not completed:
+            if not completed and error is None:
                 raise AgentCallError("incomplete_response", participant)
-            result = AgentResult(text, model, exclusive_counts(counts))
+            result = AgentResult(text, model, exclusive_counts(counts), error=error)
         if not isinstance(result.text, str) or not result.text.strip():
-            raise AgentCallError("empty_response", participant)
+            return AgentResult(
+                "",
+                result.model,
+                result.usage_details,
+                result.cost_details,
+                result.error or "empty_response",
+            )
         return result
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise AgentCallError("invalid_response", participant) from exc
@@ -102,7 +108,10 @@ def parse_cli_output(participant: str, output: str) -> AgentResult:
 def parse_gemini_output(body: bytes) -> AgentResult:
     try:
         data = json.loads(body)
-        parts = data["candidates"][0]["content"]["parts"]
+        candidates = data.get("candidates") or []
+        parts = (
+            (candidates[0].get("content") or {}).get("parts", []) if candidates else []
+        )
         text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         counts = token_counts(
             data.get("usageMetadata"),
@@ -118,8 +127,11 @@ def parse_gemini_output(body: bytes) -> AgentResult:
         usage = exclusive_counts(counts)
         if reasoning is not None:
             usage = {**(usage or {}), "output_reasoning_tokens": reasoning}
-        if not text.strip():
-            raise AgentCallError("empty_response", "gemini")
-        return AgentResult(text, model_name(data.get("modelVersion")), usage)
+        return AgentResult(
+            text,
+            model_name(data.get("modelVersion")),
+            usage,
+            error=None if text.strip() else "empty_response",
+        )
     except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
         raise AgentCallError("empty_response", "gemini") from exc

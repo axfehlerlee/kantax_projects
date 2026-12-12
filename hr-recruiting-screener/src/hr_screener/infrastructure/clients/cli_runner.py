@@ -1,6 +1,7 @@
 import os
 import subprocess
 import tempfile
+from dataclasses import replace
 
 from hr_screener.application.ports import AgentResult
 from hr_screener.domain.errors import AgentCallError
@@ -123,6 +124,12 @@ def run_cli(
     except subprocess.TimeoutExpired as exc:
         raise AgentCallError("timeout", participant) from exc
     if done.returncode != 0:
+        try:
+            result = parse_cli_output(participant, done.stdout)
+        except AgentCallError:
+            pass
+        else:
+            return replace(result, error=result.error or "nonzero_exit")
         tail = next(
             (
                 line.strip()

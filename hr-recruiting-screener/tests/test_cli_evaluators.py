@@ -100,11 +100,10 @@ def test_gemini_calls_api_without_tools_or_subprocess(monkeypatch):
     "response, kind",
     [
         (httpx.Response(429, json={"error": "k-synthetic"}), "http_error"),
-        (httpx.Response(200, json={"candidates": []}), "empty_response"),
         (httpx.ReadTimeout("slow"), "timeout"),
         (httpx.ConnectError("down"), "connection"),
     ],
-    ids=["quota", "no-candidate", "timeout", "network"],
+    ids=["quota", "timeout", "network"],
 )
 def test_gemini_failures_are_agent_errors_without_secrets(monkeypatch, response, kind):
     _fake_post(monkeypatch, response)

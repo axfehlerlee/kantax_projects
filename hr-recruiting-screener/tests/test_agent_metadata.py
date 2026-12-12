@@ -139,10 +139,7 @@ def test_gemini_reports_response_model_and_separate_thinking_usage():
     "participant, output",
     [
         ("codex", "{}"),
-        ("codex", '{"type":"turn.failed"}'),
-        ("codex", codex_output(text="")),
         ("codex", "invalid"),
-        ("claude_code", '{"is_error":true,"result":"secret"}'),
         ("claude_code", "{}"),
         ("claude_code", "[]"),
     ],
@@ -213,3 +210,75 @@ def test_langfuse_generation_receives_model_usage_and_reported_cost():
         "usage_details": {"input": 0},
         "cost_details": {"total": 0.0},
     }
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "codex-empty",
+        "codex-failed",
+        "claude-empty",
+        "claude-error",
+        "gemini-empty",
+        "gemini-thought-only",
+    ],
+)
+def test_failed_generation_keeps_consumed_usage_and_cost(case):
+    if case.startswith("codex"):
+        raw = codex_output({"input_tokens": 10}, text="")
+        if case.endswith("failed"):
+            raw = raw.replace('"turn.completed"', '"turn.failed"')
+        result = parse_cli_output("codex", raw)
+    elif case.startswith("claude"):
+        result = parse_cli_output(
+            "claude_code",
+            json.dumps(
+                {
+                    "is_error": case.endswith("error"),
+                    "result": "" if case.endswith("empty") else "secret",
+                    "usage": {"input_tokens": 10},
+                    "total_cost_usd": 0.25,
+                }
+            ),
+        )
+    else:
+        data = {"usageMetadata": {"promptTokenCount": 10}, "candidates": []}
+        if case.endswith("thought-only"):
+            data["candidates"] = [
+                {"content": {"parts": [{"thought": True, "text": "secret"}]}}
+            ]
+        result = parse_gemini_output(json.dumps(data).encode())
+    assert result.error is not None
+    tracer = MemoryTracer()
+    provider = CliAgentProvider(lambda *args: result, tracer=tracer)
+    opinion = provider.opinion(
+        "tech", "codex", 1, {"facts": [], "target_role": "backend", "salary_check": {}}
+    )
+    assert opinion["status"] != "ok"
+    record = tracer.observations[0]
+    assert record["usage_details"] == {"input": 10}
+    assert record["level"] == "ERROR"
+    if case.startswith("claude"):
+        assert record["cost_details"] == {"total": 0.25}
+    assert "secret" not in json.dumps(record)
+
+
+def test_nonzero_cli_exit_preserves_reported_usage(monkeypatch):
+    import subprocess
+    from hr_screener.infrastructure.clients import cli_runner
+
+    raw = json.dumps(
+        {"is_error": True, "usage": {"input_tokens": 10}, "total_cost_usd": 0.25}
+    )
+    monkeypatch.setattr(
+        cli_runner.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args, 1, stdout=raw, stderr="secret"
+        ),
+    )
+    result = cli_runner.run_cli("claude_code", "p")
+    assert result.error == "provider_error"
+    assert result.usage_details == {"input": 10}
+    assert result.cost_details == {"total": 0.25}
+    assert result.text == ""

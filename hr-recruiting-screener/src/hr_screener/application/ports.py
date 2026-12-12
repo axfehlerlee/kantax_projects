@@ -11,6 +11,7 @@ class AgentResult:
     model: str | None = None
     usage_details: dict[str, int] | None = None
     cost_details: dict[str, float] | None = None
+    error: str | None = None
 
 
 AgentRunner = Callable[[str, str], str | AgentResult]
