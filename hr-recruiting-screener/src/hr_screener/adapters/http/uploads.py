@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import asyncio
 from collections.abc import Callable
 import uuid
 from typing import Any
@@ -87,7 +88,9 @@ def create_upload_router(
                 application_file="uploaded",
                 resume_file=document["file_id"],
             )
-            cached, candidate = prepare(body, owner, application, document)
+            cached, candidate = await asyncio.to_thread(
+                prepare, body, owner, application, document
+            )
             if cached is not None:
                 return cached
             assert candidate is not None

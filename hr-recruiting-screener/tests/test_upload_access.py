@@ -251,3 +251,86 @@ def test_hr_and_interviewer_must_use_distinct_keys():
             api_keys={"team": "same-synthetic"},
             interviewer_keys={"team": "same-synthetic"},
         )
+
+
+def test_uploaded_screening_survives_app_restart_with_postgres(test_database_url):
+    from tests.test_notion import FakeNotion
+
+    notion = FakeNotion()
+    settings = {
+        "database_url": test_database_url,
+        "api_keys": {"team": "synthetic-hr"},
+        "interviewer_keys": {"team": "synthetic-viewer"},
+        "notion_client": notion,
+    }
+    thread_id = str(uuid.uuid4())
+    with TestClient(web.build_async_web_app(**settings)) as first:
+        assert upload(first, data={"thread_id": thread_id}).status_code == 202
+        card = completed(first, thread_id)
+        assert card["notion_url"]
+    with TestClient(web.build_async_web_app(**settings)) as restarted:
+        response = restarted.get(f"/v1/candidate/{thread_id}/dossier", headers=VIEWER)
+        assert response.status_code == 200
+        assert response.json()["dossier"] == card
+        retry = upload(restarted, data={"thread_id": thread_id})
+        assert retry.status_code == 200
+        assert notion.create_calls == 1
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize("entry", ["upload", "json", "form"])
+def test_slow_pdf_preparation_does_not_block_other_requests(
+    monkeypatch, use_async, entry
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from hr_screener.infrastructure.files.pdf_reader import extract_pages
+
+    started, release = Event(), Event()
+
+    def slow_pdf(content):
+        started.set()
+        assert release.wait(timeout=5)
+        return extract_pages(content)
+
+    monkeypatch.setattr(web, "create_pdf_extractor", lambda: slow_pdf)
+    settings = {"api_keys": {"team": "synthetic-hr"}}
+    app = (
+        web.build_async_web_app(database_url="", **settings)
+        if use_async
+        else web.build_web_app(seed_demo=False, **settings)
+    )
+    with TestClient(app) as client, ThreadPoolExecutor(max_workers=2) as workers:
+        if entry == "upload":
+            pending = workers.submit(upload, client)
+        else:
+            values = {
+                "thread_id": str(uuid.uuid4()),
+                "application_file": "candidate_backend.json",
+                "resume_file": "resume_backend.pdf",
+            }
+            pending = (
+                workers.submit(
+                    client.post, "/v1/candidate/screen", json=values, headers=HR
+                )
+                if entry == "json"
+                else workers.submit(
+                    client.post,
+                    "/ops/screen",
+                    data=values,
+                    headers=HR,
+                    follow_redirects=False,
+                )
+            )
+        try:
+            assert started.wait(timeout=3)
+            other_request = workers.submit(client.get, "/", headers=HR)
+            assert other_request.result(timeout=1).status_code == 200
+        finally:
+            release.set()
+        result = pending.result(timeout=5)
+        assert result.status_code in (200, 202, 303)
+        if result.status_code == 202:
+            completed(client, result.json()["thread_id"])
+        elif result.status_code == 303:
+            completed(client, result.headers["location"].rsplit("/", 1)[-1])

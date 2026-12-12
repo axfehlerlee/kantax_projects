@@ -230,7 +230,7 @@ def create_app(
         )
 
     # 화면 심사 접수: 심사 ID를 서버가 만들고, 실행을 맡긴 뒤 바로 상세 화면으로 이동
-    def submit_form(
+    async def submit_form(
         request: Request,
         application_file: str,
         resume_file: str,
@@ -249,7 +249,7 @@ def create_app(
                 request, owner, "all", "지원서·이력서 파일 이름을 입력해 주세요", 422
             )
         try:
-            _, candidate = prepare_screen(body, owner)
+            _, candidate = await asyncio.to_thread(prepare_screen, body, owner)
         except HTTPException as exc:
             return render_ops(request, owner, "all", str(exc.detail), exc.status_code)
         assert candidate is not None
@@ -301,20 +301,9 @@ def create_app(
 
         launch_job = launch_async
 
-        @app.post("/ops/screen")
-        async def screen_form_async(
-            request: Request,
-            application_file: str = Form(..., max_length=200),
-            resume_file: str = Form(..., max_length=200),
-            owner: str = Depends(current_hr),
-        ):
-            return submit_form(
-                request, application_file, resume_file, owner, launch_async
-            )
-
         @app.post("/v1/candidate/screen")
         async def screen_async(body: ScreenRequest, owner: str = Depends(current_hr)):
-            cached, candidate = prepare_screen(body, owner)
+            cached, candidate = await asyncio.to_thread(prepare_screen, body, owner)
             if cached is not None:
                 return cached
             assert candidate is not None
@@ -358,15 +347,6 @@ def create_app(
 
         launch_job = launch
 
-        @app.post("/ops/screen")
-        def screen_form(
-            request: Request,
-            application_file: str = Form(..., max_length=200),
-            resume_file: str = Form(..., max_length=200),
-            owner: str = Depends(current_hr),
-        ):
-            return submit_form(request, application_file, resume_file, owner, launch)
-
         @app.post("/v1/candidate/screen")
         def screen(body: ScreenRequest, owner: str = Depends(current_hr)):
             cached, candidate = prepare_screen(body, owner)
@@ -391,6 +371,17 @@ def create_app(
             except Exception:
                 raise HTTPException(status_code=500, detail="심사 중 오류가 발생함")
             return public_view(run_store.load(body.thread_id))
+
+    @app.post("/ops/screen")
+    async def screen_form(
+        request: Request,
+        application_file: str = Form(..., max_length=200),
+        resume_file: str = Form(..., max_length=200),
+        owner: str = Depends(current_hr),
+    ):
+        return await submit_form(
+            request, application_file, resume_file, owner, launch_job
+        )
 
     app.include_router(
         create_upload_router(
