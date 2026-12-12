@@ -154,6 +154,24 @@ class PostgresRunStore:
         return row is not None
 
     # 실행 기록 조회: 없으면 None
+    # HR 검토 저장: JSONB 버전 비교 갱신과 승인 이후 변경 차단
+    def save_review(
+        self, thread_id: str, expected_version: int, review: dict[str, Any]
+    ) -> bool:
+        row = self.conn.execute(
+            """
+            update screening_runs
+            set dossier = jsonb_set(dossier, '{human_review}', %s::jsonb), updated_at = now()
+            where thread_id = %s and status = 'completed' and dossier is not null
+              and coalesce(dossier #> '{human_review,version}', '0'::jsonb) = %s::jsonb
+              and coalesce(dossier #>> '{human_review,status}', 'pending') <> 'approved'
+            returning thread_id
+            """,
+            (Jsonb(review), thread_id, Jsonb(expected_version)),
+        ).fetchone()
+        self.conn.commit()
+        return row is not None
+
     def load(self, thread_id: str) -> dict[str, Any] | None:
         row = self.conn.execute(
             f"select {RUN_COLUMNS} from screening_runs where thread_id = %s",

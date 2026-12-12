@@ -12,6 +12,8 @@ from hr_screener.domain.briefing import (
     unconfirmed_facts,
 )
 
+from hr_screener.domain.human_review import can_share_briefing
+
 CARD_VERSION = 1
 PENDING_GRACE_SECONDS = 60
 
@@ -161,6 +163,22 @@ def build_notion_payload(
         {"type": "paragraph", "text": decision["decision_reason"]},
         *_audit_blocks(card.get("audit")),
     ]
+    review = card.get("human_review") or {}
+    if review.get("status") == "approved":
+        blocks.extend(
+            [
+                {"type": "heading_2", "text": "HR 공개 승인 (채용 결정 아님)"},
+                {
+                    "type": "paragraph",
+                    "text": f"검토 시각: {review['reviewed_at']} · 인증 그룹: {review['reviewer']}",
+                },
+                {
+                    "type": "paragraph",
+                    "text": review.get("note")
+                    or "원문 근거·확인 조건·질문 검토 후 공개 승인",
+                },
+            ]
+        )
     return {
         "key": publish_key(thread_id, card_version),
         "properties": {
@@ -193,7 +211,7 @@ def _age_seconds(row: dict[str, Any]) -> float:
 
 
 # 카드 발행: 발행 식별자로 중복을 막고, 응답 유실 시 기존 페이지를 조회해 대조
-# 반환 status: published·in_progress·needs_check·not_eligible
+# 반환 status: published·in_progress·needs_check·not_eligible·not_approved
 def publish_card(
     card: dict[str, Any],
     thread_id: str,
@@ -205,6 +223,8 @@ def publish_card(
     # 발행 조건: 대면 면접 후보만 발행 (불합격·판정 누락은 내부 저장만 유지)
     if not is_interview_candidate(card):
         return _result("not_eligible")
+    if not can_share_briefing(card):
+        return _result("not_approved")
     key = publish_key(thread_id, card_version)
     tool_cm = (
         tracer.observe_tool(

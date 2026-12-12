@@ -51,6 +51,16 @@ def make_app(**overrides):
     return TestClient(app), store, notion
 
 
+def approve(client, tid, headers=HDR, version=0):
+    response = client.post(
+        f"/v1/candidate/{tid}/review",
+        headers=headers,
+        json={"action": "approve", "expected_version": version, "confirmed": True},
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
 def body(tid=None, resume="resume_backend.pdf"):
     return {
         "thread_id": str(uuid.uuid4()) if tid is None else tid,
@@ -423,6 +433,7 @@ def test_publish_flow_and_idempotence():
     client, _, notion = make_app()
     tid = str(uuid.uuid4())
     client.post("/v1/candidate/screen", json=body(tid), headers=HDR)
+    approve(client, tid)
     first = client.post(f"/v1/candidate/{tid}/publish", headers=HDR)
     second = client.post(f"/v1/candidate/{tid}/publish", headers=HDR)
     assert first.status_code == second.status_code == 200
@@ -444,6 +455,7 @@ def test_publish_unfinished_is_409_and_notion_failure_is_502():
     client2, _, _ = make_app(notion=FakeNotion(fail_before_create=True))
     tid = str(uuid.uuid4())
     client2.post("/v1/candidate/screen", json=body(tid), headers=HDR)
+    approve(client2, tid)
     assert client2.post(f"/v1/candidate/{tid}/publish", headers=HDR).status_code == 502
 
 
@@ -460,6 +472,7 @@ def test_login_page_then_cookie_session_lists_runs():
     assert "httponly" in ok.headers["set-cookie"].lower()
     tid = str(uuid.uuid4())
     client.post("/v1/candidate/screen", json=body(tid), headers=HDR)
+    approve(client, tid)
     page = client.get("/")
     assert tid in page.text and "alice" in page.text
 
@@ -471,6 +484,7 @@ def test_view_page_shows_card_and_escapes_html():
     row = store.load(tid)
     row["dossier"]["facts"][0]["statement"] = "<script>alert(1)</script>"
     store.save(tid, "completed", "compose_card", dossier=row["dossier"])
+    approve(client, tid)
     page = client.get(f"/view/{tid}", headers=HDR)
     assert page.status_code == 200
     assert "조건 확인 후 면접 진행" in page.text
@@ -498,6 +512,7 @@ def test_index_scope_filters_finalists_and_rejected_separately():
     row["dossier"]["interview_eligible"] = False
     store.save(tid_rej, "completed", "compose_card", dossier=row["dossier"])
 
+    approve(client, tid_cond)
     finalists = client.get("/", headers=HDR).text
     rejected = client.get("/ops?scope=rejected", headers=HDR).text
     assert tid_cond in finalists and tid_rej not in finalists
@@ -508,6 +523,7 @@ def test_briefing_view_renders_special_notes_votes_and_question_guides():
     client, _, _ = make_app()
     tid = str(uuid.uuid4())
     client.post("/v1/candidate/screen", json=body(tid), headers=HDR)
+    approve(client, tid)
     page = client.get(f"/view/{tid}", headers=HDR)
     assert page.status_code == 200
     assert "대면 면접 후보" in page.text

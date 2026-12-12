@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from hr_screener.adapters.http.presenters import build_debate_rounds
 from hr_screener.infrastructure.entrypoints.web import build_web_app
-from tests.test_api import HDR, body, make_app
+from tests.test_api import HDR, body, make_app, approve
 
 
 def test_manual_publish_api_returns_409_for_reject():
@@ -31,6 +31,7 @@ def test_interviewer_board_hides_pending_and_rejected_but_ops_keeps_them():
     store.save(rej, "completed", "compose_card", dossier=dossier)
     store.claim(pending, "alice", "hash-pending")  # 평가 미완료(dossier 없음)
 
+    approve(client, ok)
     board = client.get("/", headers=HDR).text
     assert ok in board and rej not in board and pending not in board
     assert client.get(f"/view/{rej}", headers=HDR).status_code == 403
@@ -62,6 +63,7 @@ def test_briefing_page_shows_reason_checks_questions_without_hiring_verdict():
     client, _, _ = make_app()
     tid = str(uuid.uuid4())
     client.post("/v1/candidate/screen", json=body(tid), headers=HDR)
+    approve(client, tid)
     page = client.get(f"/view/{tid}", headers=HDR).text
     assert "① 왜 만나는가" in page and "원문:" in page
     assert "② 면접에서 확인할 조건" in page
@@ -82,6 +84,7 @@ def test_briefing_page_marks_unverified_facts_as_needs_source_check():
     fact.pop("evidence", None)
     fact["verified"] = False
     store.save(tid, "completed", "compose_card", dossier=row["dossier"])
+    approve(client, tid)
     page = client.get(f"/view/{tid}", headers=HDR).text
     assert "원문 확인 필요" in page
 

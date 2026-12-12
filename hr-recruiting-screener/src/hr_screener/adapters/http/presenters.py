@@ -9,6 +9,7 @@ from hr_screener.domain.briefing import (
     unconfirmed_facts,
 )
 from hr_screener.domain.review import INCOMPLETE_DECISION
+from hr_screener.domain.human_review import can_share_briefing, review_state
 
 SEVERITY_LABELS = {"high": "필수 확인", "medium": "주의", "info": "참고"}
 CATEGORY_LABELS = {
@@ -168,6 +169,8 @@ def summarize_run_row(row: dict[str, Any]) -> dict[str, Any]:
         "final_decision": decision,
         "opinion_label": screening_opinion_label(decision),
         "interview_eligible": eligible,
+        "shareable": can_share_briefing(card),
+        "human_review": review_state(card),
         "vote_text": _vote_text(card.get("vote_summary")),
         "special_notes": notes,
         "high_note_count": sum(1 for n in notes if n.get("severity") == "high"),
@@ -179,7 +182,10 @@ def filter_runs_by_scope(
     rows: list[dict[str, Any]], scope: str = "all"
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     summaries = [summarize_run_row(r) for r in rows]
-    finalists = [s for s in summaries if s["interview_eligible"]]
+    finalists = [s for s in summaries if s.get("shareable")]
+    review_pending = [
+        s for s in summaries if s["interview_eligible"] and not s.get("shareable")
+    ]
     rejected = [s for s in summaries if s["final_decision"] == "불합격"]
     pending = [
         s for s in summaries if s["final_decision"] in (None, INCOMPLETE_DECISION)
@@ -189,7 +195,10 @@ def filter_runs_by_scope(
         "finalists": len(finalists),
         "rejected": len(rejected),
         "pending": len(pending),
+        "review": len(review_pending),
     }
+    if scope == "review":
+        return review_pending, counts
     if scope == "finalists":
         return finalists, counts
     if scope == "rejected":
@@ -288,5 +297,6 @@ def build_briefing_view(row: dict[str, Any]) -> dict[str, Any] | None:
         "reconciliation": card["reconciliation"],
         "debate_rounds": build_debate_rounds(card),
         "notion_url": card.get("notion_url"),
+        "human_review": review_state(card),
         "audit": card.get("audit"),
     }

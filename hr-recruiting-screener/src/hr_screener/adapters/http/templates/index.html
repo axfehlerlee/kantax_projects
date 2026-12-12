@@ -108,6 +108,7 @@
   <nav class="tabs" aria-label="HR 운영 필터">
     <a class="tab {% if scope == 'all' %}active{% endif %}" href="/ops?scope=all">전체 ({{ counts.all }})</a>
     <a class="tab {% if scope == 'finalists' %}active{% endif %}" href="/ops?scope=finalists">대면 면접 후보 ({{ counts.finalists }})</a>
+    <a class="tab {% if scope == 'review' %}active{% endif %}" href="/ops?scope=review">HR 검토 대기 ({{ counts.review }})</a>
     <a class="tab {% if scope == 'pending' %}active{% endif %}" href="/ops?scope=pending">평가 미완료 ({{ counts.pending }})</a>
     <a class="tab {% if scope == 'rejected' %}active{% endif %}" href="/ops?scope=rejected">서류 탈락 ({{ counts.rejected }})</a>
   </nav>
@@ -154,6 +155,7 @@
             {% else %}
               <span class="badge badge-neutral">{{ r.opinion_label }} · {{ r.status }}</span>
             {% endif %}
+            {% if ops and r.interview_eligible %}<div class="meta">HR {{ "승인 완료" if r.shareable else "보류" if r.human_review.status == "held" else "검토 대기" }}</div>{% endif %}
           </td>
           <td data-label="다수결 요약">
             <span class="votes">{% for v in r.vote_text.split(" / ") %}<span class="vote">{{ v }}</span>{% endfor %}</span>

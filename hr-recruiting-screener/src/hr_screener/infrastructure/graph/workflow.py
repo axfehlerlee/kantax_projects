@@ -1,15 +1,12 @@
 from functools import partial
 from typing import Any
 
-from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
 from hr_screener.application import workflow_nodes
 from hr_screener.application.ports import (
     DocumentSource,
-    NotionClient,
     PdfExtractor,
-    RunStore,
     SalaryLookup,
     ScreeningTracer,
 )
@@ -37,7 +34,7 @@ def route_after_consensus(state: CandidateScreeningState) -> str:
     return "reconcile"
 
 
-# 메인 그래프 빌더: 노드·서브그래프·분기·선택적 Notion 자동 발행 노드의 연결과 컴파일
+# 메인 그래프 빌더: 노드·서브그래프·분기·HR 검토 전 카드 작성의 연결과 컴파일
 def build_graph(
     candidate: dict[str, Any],
     bands: dict[str, Any],
@@ -45,8 +42,6 @@ def build_graph(
     salary_lookup: SalaryLookup | None = None,
     agent_provider=None,
     tracer: ScreeningTracer | None = None,
-    notion_client: NotionClient | None = None,
-    run_store: RunStore | None = None,
     document_source: DocumentSource | None = None,
     resume_file: str | None = None,
     pdf_extractor: PdfExtractor | None = None,
@@ -112,26 +107,6 @@ def build_graph(
     graph.add_edge("supervisor_decide", "generate_interview_questions")
     graph.add_edge("generate_interview_questions", "compose_card")
 
-    if notion_client is not None and run_store is not None:
-
-        def _publish_node(
-            state: CandidateScreeningState, config: RunnableConfig
-        ) -> dict[str, Any]:
-            thread_id = (config.get("configurable") or {}).get("thread_id")
-            if not thread_id:
-                raise ValueError("Notion 자동 발행에는 configurable.thread_id가 필요함")
-            return workflow_nodes.publish_notion(
-                state,
-                thread_id=str(thread_id),
-                notion_client=notion_client,
-                store=run_store,
-                tracer=tracer,
-            )
-
-        graph.add_node("publish_notion", _publish_node)
-        graph.add_edge("compose_card", "publish_notion")
-        graph.add_edge("publish_notion", END)
-    else:
-        graph.add_edge("compose_card", END)
+    graph.add_edge("compose_card", END)
 
     return graph.compile(checkpointer=checkpointer)

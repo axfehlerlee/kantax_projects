@@ -227,6 +227,7 @@ def compose_card(state: CandidateScreeningState) -> dict[str, Any]:
         },
         "interview_questions": state["interview_questions"],
         "notion_url": state["notion_url"],
+        "human_review": {"status": "pending", "version": 0, "history": []},
         "interview_eligible": state["final_decision"] in ("합격", "조건부합격"),
         "vote_summary": summarize_votes(
             state["tech_review"]["opinions"], state["hr_review"]["opinions"]
