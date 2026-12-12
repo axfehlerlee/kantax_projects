@@ -2,7 +2,9 @@ import os
 import subprocess
 import tempfile
 
+from hr_screener.application.ports import AgentResult
 from hr_screener.domain.errors import AgentCallError
+from hr_screener.infrastructure.clients.agent_output import parse_cli_output
 from hr_screener.infrastructure.clients.gemini_api import run_gemini
 
 CALL_TIMEOUT_SECONDS = 120
@@ -53,6 +55,7 @@ def build_command(participant: str, prompt: str) -> tuple[list[str], str]:
         command = [
             "codex",
             "exec",
+            "--json",
             "--sandbox",
             "read-only",
             "--skip-git-repo-check",
@@ -78,7 +81,7 @@ def build_command(participant: str, prompt: str) -> tuple[list[str], str]:
                 "",
                 "--disable-slash-commands",
                 "--output-format",
-                "text",
+                "json",
                 "--no-session-persistence",
             ],
             prompt,
@@ -98,7 +101,7 @@ def child_env() -> dict[str, str]:
 # 평가자 실행기: gemini는 API로, 나머지는 빈 임시 폴더에서 CLI를 비대화형으로 호출
 def run_cli(
     participant: str, prompt: str, timeout: float = CALL_TIMEOUT_SECONDS
-) -> str:
+) -> AgentResult:
     if participant == "gemini":
         return run_gemini(prompt, timeout)
     command, stdin = build_command(participant, prompt)
@@ -132,4 +135,4 @@ def run_cli(
         if tail:
             detail = f"{detail}: {tail[:200]}"
         raise AgentCallError("nonzero_exit", detail)
-    return done.stdout
+    return parse_cli_output(participant, done.stdout)

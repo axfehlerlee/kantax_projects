@@ -42,6 +42,9 @@ class _LangfuseObsHandle:
         metadata: dict[str, Any] | None = None,
         level: str | None = None,
         status_message: str | None = None,
+        model: str | None = None,
+        usage_details: dict[str, int] | None = None,
+        cost_details: dict[str, float] | None = None,
     ) -> None:
         kwargs: dict[str, Any] = {}
         if output is not None:
@@ -52,6 +55,13 @@ class _LangfuseObsHandle:
             kwargs["level"] = level
         if status_message is not None:
             kwargs["status_message"] = status_message
+        for name, value in (
+            ("model", model),
+            ("usage_details", usage_details),
+            ("cost_details", cost_details),
+        ):
+            if value is not None:
+                kwargs[name] = value
         if kwargs:
             self._obs.update(**kwargs)
 
@@ -137,7 +147,7 @@ class LangfuseTracer:
         self,
         *,
         name: str,
-        model: str,
+        model: str | None,
         prompt: PromptTemplate | None,
         input_data: Any,
         metadata: dict[str, Any] | None = None,

@@ -1,6 +1,19 @@
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from typing import Any, Protocol
+
+
+# 모델 실행 결과: 응답 본문 및 제공자가 보고한 모델·사용량·USD 비용
+@dataclass(frozen=True)
+class AgentResult:
+    text: str
+    model: str | None = None
+    usage_details: dict[str, int] | None = None
+    cost_details: dict[str, float] | None = None
+
+
+AgentRunner = Callable[[str, str], str | AgentResult]
 
 # 처우 조회 함수 시그니처: 직무·연차·희망 연봉을 받아 처우 상태 딕셔너리 반환
 SalaryLookup = Callable[[str, float | None, int | None], dict[str, Any]]
@@ -100,6 +113,9 @@ class ObservationHandle(Protocol):
         metadata: dict[str, Any] | None = None,
         level: str | None = None,
         status_message: str | None = None,
+        model: str | None = None,
+        usage_details: dict[str, int] | None = None,
+        cost_details: dict[str, float] | None = None,
     ) -> None: ...
 
 
@@ -134,7 +150,7 @@ class ScreeningTracer(Protocol):
         self,
         *,
         name: str,
-        model: str,
+        model: str | None,
         prompt: PromptTemplate | None,
         input_data: Any,
         metadata: dict[str, Any] | None = None,
