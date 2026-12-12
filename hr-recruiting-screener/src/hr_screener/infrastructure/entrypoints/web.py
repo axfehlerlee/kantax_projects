@@ -40,6 +40,7 @@ from hr_screener.infrastructure.clients.salary_mcp_client import (
 )
 from hr_screener.infrastructure.config import (
     get_database_url,
+    get_langfuse_enabled,
     get_salary_mcp_url,
     load_dotenv_file,
     load_json,
@@ -213,11 +214,13 @@ def build_web_app(
     fixtures_dir: Path = FIXTURES_DIR,
     api_keys: dict[str, str] | None = None,
     seed_demo: bool = True,
-    use_langfuse: bool = False,
+    use_langfuse: bool | None = None,
     notion_client: NotionClient | None = None,
     interviewer_keys: dict[str, str] | None = None,
 ) -> FastAPI:
     load_dotenv_file(PROJECT_ROOT / ".env")
+    if use_langfuse is None:
+        use_langfuse = get_langfuse_enabled()
 
     evaluator = create_evaluator()
     salary_lookup = create_salary_lookup()
@@ -298,12 +301,14 @@ def build_async_web_app(
     database_url: str | None = None,
     fixtures_dir: Path = FIXTURES_DIR,
     api_keys: dict[str, str] | None = None,
-    use_langfuse: bool = False,
+    use_langfuse: bool | None = None,
     notion_client: NotionClient | None = None,
     interviewer_keys: dict[str, str] | None = None,
     timeout_seconds: float | None = None,
 ) -> FastAPI:
     load_dotenv_file(PROJECT_ROOT / ".env")
+    if use_langfuse is None:
+        use_langfuse = get_langfuse_enabled()
 
     evaluator = create_evaluator()
     salary_lookup = create_salary_lookup()
@@ -372,13 +377,22 @@ def build_async_web_app(
     )
 
 
-# 로컬 시연 서버 실행 진입점: 127.0.0.1에서 FastAPI·Jinja2 브리핑 화면 서빙
-def main(host: str = "127.0.0.1", port: int = 8090) -> None:
+# 웹 서버 실행 진입점: 기본 비동기 서비스 및 명시적 메모리 시연 선택
+def main(host: str = "127.0.0.1", port: int = 8090, demo: bool = False) -> None:
     import uvicorn
 
-    app = build_web_app()
+    app = build_web_app() if demo else build_async_web_app()
     uvicorn.run(app, host=host, port=port)
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="채용 심사 웹 서버")
+    parser.add_argument(
+        "--demo", action="store_true", help="시연 데이터 3건과 메모리 저장소 사용"
+    )
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8090)
+    args = parser.parse_args()
+    main(host=args.host, port=args.port, demo=args.demo)

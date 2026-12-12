@@ -5,11 +5,12 @@ from typing import Any
 from hr_screener.adapters.agents.cli_provider import CliAgentProvider
 from hr_screener.adapters.memory.prompt_store import MemoryPromptStore
 from hr_screener.application.prompts import PromptSession, seed_default_prompts
+from hr_screener.domain.review import PARTICIPANTS_BY_ROLE
 from hr_screener.infrastructure.clients.cli_runner import (
     CALL_TIMEOUT_SECONDS,
     run_cli,
 )
-from hr_screener.infrastructure.config import load_json
+from hr_screener.infrastructure.config import load_dotenv_file, load_json
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 FIXTURES_DIR = PROJECT_ROOT / "fixtures"
@@ -17,10 +18,10 @@ FIXTURES_DIR = PROJECT_ROOT / "fixtures"
 
 # 실제 CLI 평가자 연동 스모크 검증: 지정된 (역할, 참가자) 조합에 중앙 프롬프트를 주입해 실제 CLI 호출·응답 검증
 def verify_participants(
-    pairs: tuple[tuple[str, str], ...] = (
-        ("tech", "codex"),
-        ("tech", "claude_code"),
-        ("hr", "codex"),
+    pairs: tuple[tuple[str, str], ...] = tuple(
+        (role, participant)
+        for role, participants in PARTICIPANTS_BY_ROLE.items()
+        for participant in participants
     ),
     timeout: float = CALL_TIMEOUT_SECONDS,
 ) -> list[dict[str, Any]]:
@@ -60,6 +61,7 @@ def verify_participants(
 
 
 def main() -> None:
+    load_dotenv_file(PROJECT_ROOT / ".env")
     results = verify_participants()
     print(json.dumps(results, ensure_ascii=False, indent=2))
 
