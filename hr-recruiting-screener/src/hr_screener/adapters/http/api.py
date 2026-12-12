@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -91,11 +92,22 @@ def create_app(
     interviewer_keys: dict[str, str] | None = None,
     target_roles: tuple[str, ...] | None = None,
 ) -> FastAPI:
+    @asynccontextmanager
+    async def managed_lifespan(app: FastAPI):
+        async with AsyncExitStack() as stack:
+            if lifespan is not None:
+                await stack.enter_async_context(lifespan(app))
+            try:
+                yield
+            finally:
+                if tracer is not None:
+                    await asyncio.to_thread(tracer.flush)
+
     app = FastAPI(
         title="HR Screener",
         docs_url=None,
         redoc_url=None,
-        lifespan=lifespan,
+        lifespan=managed_lifespan,
         max_body_size=1024 * 1024,
     )
     keys = (

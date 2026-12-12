@@ -191,6 +191,8 @@ HR_SCREENER_SALARY_MCP_URL=http://127.0.0.1:8765/mcp
 ### ③ Langfuse 6종 프롬프트 중앙 등록 및 실트레이스 자가 감사
 기본값은 `HR_SCREENER_LANGFUSE=off`입니다. `on`과 접속 키를 설정하면 웹의 신규 심사가 중앙 프롬프트와 트레이서를 사용합니다. 키만 채워서는 활성화되지 않습니다. 켠 상태에서 접속 설정·프롬프트 조회에 실패하면 조용히 로컬 프롬프트로 바꾸지 않습니다. 아래 등록 명령은 원격 프롬프트 버전을 생성하므로 대상 프로젝트를 확인하고 실행합니다.
 
+정상 서버 종료 시 전송 버퍼를 비운 뒤 DB 자원을 닫습니다. 프로세스 강제 종료나 전송 서버 장애에서는 관측 유실이 생길 수 있습니다.
+
 ```bash
 # 6종 의사결정 프롬프트 등록 + 버전 고정 조회·컴파일 검증
 PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.seed_langfuse

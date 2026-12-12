@@ -1,6 +1,11 @@
 import pytest
 import uvicorn
+from contextlib import asynccontextmanager
+from fastapi.testclient import TestClient
 
+from hr_screener.adapters.http.api import create_app
+from hr_screener.adapters.memory.run_store import MemoryRunStore
+from hr_screener.adapters.memory.tracer import MemoryTracer
 from hr_screener.adapters.agents.demo_runner import demo_runner
 from hr_screener.domain.review import PARTICIPANTS_BY_ROLE
 from hr_screener.infrastructure.entrypoints import verify_cli, web
@@ -74,3 +79,39 @@ def test_cli_verification_includes_every_configured_participant(monkeypatch):
     assert calls == [(participant, 1.5) for _, participant in expected]
     assert [(result["role"], result["participant"]) for result in results] == expected
     assert all(result["status"] == "ok" for result in results)
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize("external_lifespan", [False, True])
+def test_shutdown_flushes_tracer_before_external_resources_close(
+    use_async, external_lifespan
+):
+    events = []
+
+    @asynccontextmanager
+    async def resources(app):
+        events.append("open")
+        try:
+            yield
+        finally:
+            events.append("closed")
+
+    class Tracer(MemoryTracer):
+        def flush(self):
+            if external_lifespan:
+                assert events == ["open"]
+            events.append("flush")
+
+    app = create_app(
+        store=MemoryRunStore(),
+        graph_factory=lambda _: None,
+        document_source=None,
+        api_keys={"team": "synthetic-key"},
+        tracer=Tracer(),
+        use_async=use_async,
+        lifespan=resources if external_lifespan else None,
+    )
+    with TestClient(app) as client:
+        assert client.get("/").status_code == 200
+        assert "flush" not in events
+    assert events == (["open", "flush", "closed"] if external_lifespan else ["flush"])
