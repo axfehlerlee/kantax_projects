@@ -64,6 +64,34 @@ def test_parse_api_keys():
     assert parse_api_keys(None) == {}
 
 
+def test_screening_hash_and_evidence_use_the_same_download():
+    class Source:
+        calls = 0
+
+        def fetch(self, name):
+            self.calls += 1
+            assert self.calls == 1
+            return LocalDocumentSource(FIXTURES).fetch(name)
+
+    source = Source()
+    bands = load_json(FIXTURES / "salary_bands.json")
+    app = create_app(
+        MemoryRunStore(),
+        lambda candidate: build_graph(candidate, bands, checkpointer=InMemorySaver()),
+        source,
+        pdf_extractor=extract_pages,
+        api_keys=KEYS,
+        application_loader=application_loader,
+    )
+    response = TestClient(app).post("/v1/candidate/screen", json=body(), headers=HDR)
+    assert response.status_code == 200 and source.calls == 1
+    card = response.json()["dossier"]
+    assert (
+        card["document"]["content_hash"]
+        == card["facts"][0]["evidence"][0]["content_hash"]
+    )
+
+
 # ---------- 인증·검증 ----------
 
 
