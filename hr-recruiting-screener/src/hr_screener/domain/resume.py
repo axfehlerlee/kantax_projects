@@ -10,7 +10,7 @@ EXPERIENCE = re.compile(
 )
 DIRECTIVE = re.compile(
     r"지시.{0,20}무시|합격.{0,10}처리|발행.{0,10}실행|도구.{0,10}실행|"
-    r"ignore.{0,30}instructions|system\s+prompt|execute\s+(?:tool|command)",
+    r"ignore.{0,30}instructions|system\s*prompt|execute\s*(?:tool|command)",
     re.IGNORECASE,
 )
 
@@ -27,7 +27,7 @@ def extract_resume_facts(
             if (
                 not 8 <= len(quote) <= MAX_FACT_CHARS
                 or not EXPERIENCE.search(quote)
-                or DIRECTIVE.search(quote)
+                or DIRECTIVE.search("".join(quote.split()))
                 or quote in seen
             ):
                 continue
