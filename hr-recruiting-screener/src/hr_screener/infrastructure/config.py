@@ -25,6 +25,14 @@ def get_salary_mcp_url() -> str | None:
     return os.environ.get("HR_SCREENER_SALARY_MCP_URL") or None
 
 
+# Langfuse 실행 모드 조회: 명시적 on·off 설정만 허용
+def get_langfuse_enabled() -> bool:
+    value = (os.environ.get("HR_SCREENER_LANGFUSE") or "off").strip().lower()
+    if value not in ("on", "off"):
+        raise ValueError("HR_SCREENER_LANGFUSE는 on 또는 off만 허용")
+    return value == "on"
+
+
 # .env 파일 로드: 이미 설정된 환경 변수는 유지하고 비어 있는 키만 채움
 def load_dotenv_file(path: Path) -> None:
     if not path.is_file():

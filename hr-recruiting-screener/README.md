@@ -81,13 +81,13 @@ flowchart TD
 ### 부서별 반복 채용 업무(SOP)와 다수결 판정 규칙 (`fixtures/role_rubrics.json`)
 - **실무 평가단 (3명: Codex · Claude Code · Gemini)**: `T1` 핵심 기술 스택 원문 실증 · `T2` 본인 설계 기여도/문제 해결 깊이 · `T3` 연차 대비 역량 정합성 · `T4` 운영·협업·온보딩 리스크 + **실무 기술 점수(1~5)**
 - **HR 평가단 (2명: Codex · Gemini)**: `H1` 처우·연봉 밴드 정합성 · `H2` 근속 안정성/잦은 이직 사유 · `H3` 조직 적합도/협업 태도/고용 조건 · `H4` 문서 신뢰성·보안 경계 + **HR 적합도 점수(1~5)**
-- **서류 심사 의견 규칙 (Claude Code 1명, 투표 집계 제외)** — 내부 저장값(`합격`·`조건부합격`·`불합격`)은 화면·Notion에서 각각 "면접 진행 권고"·"조건 확인 후 면접 진행"·"대면 면접 대상 아님"으로 표시되며 채용 결정이 아닙니다:
+- **서류 심사 의견 규칙 (코드로 확정, 위원장 역할의 AI는 조정안·질문 작성)** — 내부 저장값(`합격`·`조건부합격`·`불합격`)은 화면·Notion에서 각각 "면접 진행 권고"·"조건 확인 후 면접 진행"·"대면 면접 대상 아님"으로 표시되며 채용 결정이 아닙니다:
   1. 실무 `reject` ≥ 2명(실무 과반) 또는 전체 `reject` ≥ 3명(전체 과반) → **불합격** *(대면 면접 제외)*
   2. 실무 또는 HR 중 한쪽의 유효 의견이 전혀 없으면(전원 호출 실패) → **평가 미완료** *(면접관 화면·Notion 발행 제외, HR 운영 화면의 "평가 미완료"에서 확인)*
   3. 유효 의견 전원 조건 없는 `approve` → **합격**
   4. 그 외 → **조건부합격** *(정규화된 확인 조건 합집합 + 잔여 이견·특이사항 기록)*
 - **면접 질문 3개**: Q1 첫 사실의 원문 검증, Q2 평가에서 나온 확인 조건(처우 조건 우선 최대 3개, 없으면 협업 경험), Q3 후보별 후속 질문입니다. Q3는 원문 확인이 안 된 사실(두 번째 사실부터) → 연봉 상한 격차(조건이 이미 다루지 않을 때) → 두 번째 사실의 기술적 판단 순으로 고르고, 근거가 없으면 기본 문구를 씁니다. 입사·채용 여부는 묻지 않습니다. 위 구성은 코드 규칙(`demo`)입니다. `cli` 모드에서 면접 대상(합격·조건부합격)이면 위원장 역할의 Claude가 질문을 씁니다. 코드가 서류 사실(출처 포함)·처우 격차·평가 조건을 근거 목록으로 만들고, Claude는 근거 3개를 골라 이어지는 질문만 씁니다. 첫 질문은 서류 사실이어야 하고, 원문 미확인 사실과 연봉 상한 초과는 빠질 수 없습니다. 조정안도 평가자가 낸 조건 중에서만 고릅니다. 호출 실패, 중복, 근거에 없는 영문 용어·숫자, 심사 결과·입사 의사 표현이 있으면 코드 규칙으로 대체합니다. 한글로만 된 지어낸 전제는 이 대조로 걸러지지 않으므로 면접 전에 사람이 확인합니다. 판정은 어느 모드에서나 위 코드 규칙입니다.
-- **심사 요청 화면**: HR 운영 화면(`/ops`)에서 지원서·이력서 파일 이름을 넣고 시작합니다. 심사 ID는 서버가 만들고, 제출하면 상세 화면으로 이동해 3초마다 새로 고칩니다. 마지막 진행 갱신 후 실행 제한 시간과 여유 60초를 넘기면 새로 고침을 멈추고 운영자 확인을 안내합니다(심사 취소나 실패 확정은 아님). 로컬 문서 소스는 `fixtures/`의 파일 이름을 자동 완성합니다. 제출 중 버튼과 중복 제출 이벤트를 막고, 뒤로 돌아오면 버튼을 복구합니다. 서버의 중복 요청 방지는 심사 ID 기준이므로 새 ID로 다시 제출하면 별도 심사입니다.
+- **심사 요청 화면**: HR 운영 화면(`/ops`)에서 지원자 정보와 PDF를 직접 제출하거나 기존 지원서·이력서 파일 이름으로 시작합니다. 심사 ID는 서버가 만들고, 제출하면 상세 화면으로 이동해 3초마다 새로 고칩니다. 마지막 진행 갱신 후 실행 제한 시간과 여유 60초를 넘기면 새로 고침을 멈추고 운영자 확인을 안내합니다(심사 취소나 실패 확정은 아님). 로컬 문서 소스는 `fixtures/`의 파일 이름을 자동 완성합니다. 제출 중 버튼과 중복 제출 이벤트를 막고, 뒤로 돌아오면 버튼을 복구합니다. 서버의 중복 요청 방지는 심사 ID 기준이므로 새 ID로 다시 제출하면 별도 심사입니다.
 - **라운드별 토론 기록**: 브리핑 화면에서 최초 독립 평가와 회차별 응답을 펼쳐 봅니다. 회차마다 검토한 조정안, 직전 의견에서 바뀐 항목, 응답 실패를 표시합니다.
 - **감사 기록**: 카드의 `audit`에 평가 방식(대역·실제 AI), 실제로 사용한 프롬프트의 버전(중단 후 재개한 심사는 재개 표시), 질문 작성 주체(AI·코드 규칙), Langfuse 연결 시 추적 번호를 남깁니다. 브리핑 화면의 "감사 기록"과 Notion 내부 기록에 표시합니다.
 - **모델 사용량**: 실제 실행 결과가 보고한 모델 ID·입력/출력/캐시/추론 토큰·USD 비용을 Langfuse 생성 관측에 기록합니다. 입력·출력에 포함된 세부 토큰은 중복 집계하지 않습니다. 제공자가 보고하지 않은 모델·사용량·비용은 미상으로 유지하며, CLI의 보고 비용은 실제 청구액을 뜻하지 않습니다. Codex JSON 이벤트가 모델 ID를 제공하지 않으면 별칭으로 추정하지 않습니다.
@@ -140,10 +140,10 @@ flowchart TD
 ```bash
 uv sync
 cp .env.example .env
-# .env에 PostgreSQL 주소(HR_SCREENER_DATABASE_URL)와 Langfuse 키 입력
+# 필요한 기능만 .env에 설정 (DB·외부 연결은 선택)
 ```
 
-웹 앱 생성 시 프로젝트 폴더의 `.env`를 평가 실행기·API 키·DB 설정보다 먼저 읽습니다. 이미 설정된 환경변수는 덮어쓰지 않으며, 함수에 직접 전달한 API 키·DB 주소가 우선합니다. 동기 시연 앱은 메모리 저장소를 사용합니다.
+웹 앱 생성 시 프로젝트 폴더의 `.env`를 평가 실행기·API 키·DB 설정보다 먼저 읽습니다. 이미 설정된 환경변수는 덮어쓰지 않으며, 함수에 직접 전달한 API 키·DB 주소·Langfuse 사용 여부가 우선합니다.
 
 ### 테스트 DB 분리
 
@@ -158,15 +158,15 @@ uv run --env-file .env pytest -q
 
 ### ① 로컬 시연 웹 서버 실행 (김가상·이합의·박필터 3건 사전 시드)
 ```bash
-uv run uvicorn --app-dir src hr_screener.infrastructure.entrypoints.web:build_web_app \
-  --factory --host 127.0.0.1 --port 8090
+PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.web --demo
 ```
 - 접속: `http://127.0.0.1:8090` (기본 시연 로그인 키: `demo-key`, 담당자: `kant-hr`)
-- `AsyncPostgresSaver` + FastAPI `lifespan` 비동기 모드 실행:
+- 일반 서비스는 합성 지원자를 미리 만들지 않습니다. DB 주소가 있으면 `AsyncPostgresSaver`와 PostgreSQL 결과 저장소를 사용하고, 비어 있으면 메모리로 실행해 재시작할 때 결과가 사라집니다. `--demo`는 DB 설정과 관계없이 메모리 시연입니다.
 ```bash
-uv run uvicorn --app-dir src hr_screener.infrastructure.entrypoints.web:build_async_web_app \
-  --factory --host 127.0.0.1 --port 8090
+PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.web
 ```
+
+두 명령은 기본적으로 `127.0.0.1:8090`에서 실행하며 `--host`·`--port`로 변경합니다. 평가 방식은 별도로 `HR_SCREENER_EVALUATOR`가 결정합니다. 공유 환경에서는 기본 시연 키 대신 HR·면접관 키를 설정합니다.
 
 ### ② Streamable HTTP 처우 조회 MCP 서버 실행
 별도 터미널에서 서버를 실행합니다. 기본 주소는 `http://127.0.0.1:8765/mcp`이며, 제공하는 밴드는 합성 시연용 `fixtures/salary_bands.json`입니다.
@@ -189,6 +189,8 @@ HR_SCREENER_SALARY_MCP_URL=http://127.0.0.1:8765/mcp
 검증 범위: 합성 지원서/PDF로 동기·비동기 웹 앱의 로그인·신규 폼 제출·완료 조회·HTML 응답을 검사했습니다. 실제 로컬 HTTP MCP 서버가 내장 밴드와 다른 상한·정책 버전을 반환하도록 하여 부합·초과·입력 부족과 연결 실패를 확인했습니다. 웹 요청은 `TestClient`를 사용하며 실제 브라우저 조작이나 실제 AI 호출 검증은 포함하지 않습니다.
 
 ### ③ Langfuse 6종 프롬프트 중앙 등록 및 실트레이스 자가 감사
+기본값은 `HR_SCREENER_LANGFUSE=off`입니다. `on`과 접속 키를 설정하면 웹의 신규 심사가 중앙 프롬프트와 트레이서를 사용합니다. 키만 채워서는 활성화되지 않습니다. 켠 상태에서 접속 설정·프롬프트 조회에 실패하면 조용히 로컬 프롬프트로 바꾸지 않습니다. 아래 등록 명령은 원격 프롬프트 버전을 생성하므로 대상 프로젝트를 확인하고 실행합니다.
+
 ```bash
 # 6종 의사결정 프롬프트 등록 + 버전 고정 조회·컴파일 검증
 PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.seed_langfuse
@@ -205,7 +207,7 @@ PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.verify_cl
 | 평가자 | 호출 방식 | 확인 상태 |
 | --- | --- | --- |
 | **Claude Code** | `claude -p`에 도구·MCP·사용자 설정 차단 옵션 (stdin) | 실제 호출과 JSON 형식 검증 통과, 파일 읽기 차단 확인 |
-| **Codex** | `codex exec`에 도구 기능 `--disable` (stdin). 없는 기능 이름이면 실행이 거부됨 | **차단 옵션의 실제 호출은 미확인** (계정 사용량 한도) |
+| **Codex** | `codex exec --json`에 도구 기능 `--disable` (stdin). 없는 기능 이름이면 실행이 거부됨 | 합성 데이터 실제 호출·JSON 이벤트·사용량 수신 확인 |
 | **Gemini** | Gemini API `generateContent` (도구 선언 없음) | 합성 데이터 실제 호출 통과 |
 
 ### ⑤ (선택) Google Drive 폴더에서 지원자 서류 읽기
@@ -237,7 +239,7 @@ PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.verify_cl
 # macOS (Homebrew): brew install tesseract tesseract-lang
 # Ubuntu: sudo apt-get install tesseract-ocr tesseract-ocr-kor
 uv sync --extra ocr
-HR_SCREENER_OCR=tesseract uv run --extra ocr uvicorn --app-dir src hr_screener.infrastructure.entrypoints.web:build_web_app --factory --host 127.0.0.1 --port 8090
+PYTHONPATH=src HR_SCREENER_OCR=tesseract uv run --extra ocr python -m hr_screener.infrastructure.entrypoints.web
 ```
 
 - 글자가 없는 쪽만 최대 10쪽까지 OCR로 읽습니다. 이미지는 메모리에서만 다루고 외부로 보내지 않습니다.
@@ -249,14 +251,14 @@ HR_SCREENER_OCR=tesseract uv run --extra ocr uvicorn --app-dir src hr_screener.i
 기본값(`demo`)은 정해진 답을 하는 대역입니다. `cli`로 바꾸면 **새로 요청한 심사**를 이 컴퓨터에 로그인된 Codex·Claude Code CLI와 Gemini API가 평가합니다. `.env`에 `GEMINI_API_KEY`가 필요합니다. 시작할 때 만드는 합성 지원자 3명은 항상 대역 결과입니다.
 
 ```bash
-HR_SCREENER_EVALUATOR=cli uv run --env-file .env uvicorn --app-dir src hr_screener.infrastructure.entrypoints.web:build_web_app --factory --host 127.0.0.1 --port 8090
+PYTHONPATH=src HR_SCREENER_EVALUATOR=cli uv run python -m hr_screener.infrastructure.entrypoints.web
 ```
 
 - 이력서 내용이 각 AI 서비스로 전송됩니다. 실제 지원자 서류를 쓰기 전에 처리 동의와 서비스 약관을 확인합니다.
 - 심사 한 건에 최대 23번 호출해 수 분이 걸리고 사용량이 듭니다. 같은 단계의 평가자는 동시에 호출합니다. 600초를 넘으면 504를 반환하며 결과는 조회 경로에서 확인합니다.
-- 합성 지원자 1명 측정(Claude Code·Gemini 호출, Codex는 한도로 실패, 조정안·질문 작성 호출 제외): 전체 234초, Gemini 호출 하나 22~69초였습니다.
+- 소요 시간은 모델 응답·조정 횟수·API 한도에 따라 달라집니다. 완료 여부와 개별 호출 오류는 심사 카드·Langfuse 관측으로 확인합니다.
 - 호출 하나의 제한은 120초입니다(Gemini는 재시도 포함). Gemini는 한도 초과·서버 오류·연결 실패일 때 한 번 다시 시도합니다.
-- CLI는 도구를 끈 채 빈 임시 폴더에서 실행하고, 앱의 비밀 환경 변수는 넘기지 않습니다. **단, codex 차단 옵션은 실제 호출로 검증하지 못했으므로 실제 서류에는 쓰지 않습니다.**
+- CLI는 도구를 끈 채 빈 임시 폴더에서 실행하고, 앱의 비밀 환경 변수는 넘기지 않습니다. 합성 호출 성공이 모든 파일 접근 시도의 차단을 보증하지는 않습니다. 시연 응답이나 문자열만 반환하는 실행기는 실제 모델 ID·사용량을 보고하지 않습니다.
 - Gemini는 CLI 대신 API를 호출합니다. 도구를 선언하지 않은 텍스트 요청이라 파일이나 명령에 접근할 수 없습니다.
 - **Gemini API 무료 등급은 입력과 응답이 Google 제품 개선에 쓰이고 사람이 검토할 수 있습니다**([약관](https://ai.google.dev/gemini-api/terms)). 합성 데이터에만 쓰고, 실제 서류는 결제가 연결된 프로젝트와 처리 동의를 확인한 뒤 사용합니다.
 

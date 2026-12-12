@@ -213,7 +213,7 @@ class CliAgentProvider:
             try:
                 result = self.runner(participant, prompt)
                 if isinstance(result, str):
-                    result = AgentResult(result, model=participant)
+                    result = AgentResult(result)
                 output = result.text
                 metadata["model_reported"] = result.model is not None
                 if obs is not None:
