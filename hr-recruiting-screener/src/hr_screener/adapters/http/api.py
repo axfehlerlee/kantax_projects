@@ -23,7 +23,7 @@ from hr_screener.adapters.http.presenters import (
     is_run_stale,
 )
 from hr_screener.adapters.http.schemas import DossierResponse, ScreenRequest
-from hr_screener.application.ingestion import ingest_candidate
+from hr_screener.application.ingestion import ingest_document
 from hr_screener.application.ports import (
     DocumentSource,
     NotionClient,
@@ -198,10 +198,9 @@ def create_app(
                 raise HTTPException(status_code=409, detail="이미 진행 중인 심사")
 
         try:
-            candidate = ingest_candidate(
+            candidate = ingest_document(
                 application,
-                document_source,
-                body.resume_file,
+                resume,
                 pdf_extractor or _no_pdf_extractor,
             )
         except DocumentReadError:
