@@ -52,7 +52,7 @@ def test_main_selects_service_or_explicit_demo(monkeypatch, demo):
     service_app, demo_app = object(), object()
     calls = []
     monkeypatch.setattr(web, "build_async_web_app", lambda: service_app)
-    monkeypatch.setattr(web, "build_web_app", lambda: demo_app)
+    monkeypatch.setattr(web, "build_public_demo_app", lambda: demo_app)
     monkeypatch.setattr(
         uvicorn, "run", lambda app, **kwargs: calls.append((app, kwargs))
     )

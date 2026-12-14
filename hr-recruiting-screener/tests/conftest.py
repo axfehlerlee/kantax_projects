@@ -20,6 +20,8 @@ def isolated_app_settings(monkeypatch, tmp_path):
             if name not in test_controls:
                 monkeypatch.delenv(name)
     monkeypatch.setattr(web, "PROJECT_ROOT", tmp_path)
+    # 합성 회귀 검사는 명시적인 개발 모드. 배포 기본값(pilot)은 별도 검사.
+    monkeypatch.setenv("HR_SCREENER_RUNTIME_MODE", "development")
 
 
 @pytest.fixture
