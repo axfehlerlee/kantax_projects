@@ -1,48 +1,93 @@
-const roles = [
-  ['Backend Engineer','백엔드 엔지니어','선적 예약과 통관 상태를 연결하는 API를 만듭니다.','선사에서 같은 선적 이벤트를 두 번 보내도 해외 창고 재고가 한 번만 바뀌도록 설계해 보세요.','API 설계 · 동시성 제어 · 장애 복구'],
-  ['Data Analyst','데이터 분석가 (DA)','항로별 지연 원인을 찾아 도착 예정일의 정확도를 높입니다.','부산에서 로테르담까지 운송이 늦어졌다면 선적 대기, 해상 운송, 수입 통관 중 어디서 시간이 늘었는지 찾아보세요.','SQL · 지표 정의 · 데이터 품질'],
-  ['AI Engineer','AI 엔지니어','무역 서류에서 품목과 수량을 추출하고 불일치를 찾습니다.','상업송장과 포장명세서의 수량이 다를 때 담당자가 원문을 대조할 수 있도록 근거와 함께 표시해 보세요.','문서 AI · 모델 평가 · 검토 자동화']
-];
-const scenarios = [
-  cases,
-  [{name:'윤지표',years:3,salary:5200,cap:5000,facts:[['SQL로 선적 시각과 실제 도착 시각을 연결해 항로별 지연율을 집계했다.',1],['지연율을 낮춘 효과는 산출 기준이 적혀 있지 않다.',null]],
-    insight:'항로별 집계 경험은 확인됩니다. 결항 건이 분모에서 빠졌는지에 따라 지연율이 달라지므로 면접에서 지표 정의를 확인합니다.',
-    questions:['지연율을 계산할 때 결항과 아직 도착하지 않은 화물을 어떻게 처리했나요?','출발항과 도착항의 시간대 차이를 SQL에서 어떻게 보정했나요?','운송량이 적은 항로에서 지연율이 급등하면 무엇부터 확인하겠습니까?']},
-   {name:'한분석',years:2,salary:4700,cap:5000,facts:[['통관 접수부터 반출까지 걸린 시간을 국가별로 시각화했다.',1]],insight:'통관 시간을 구간별로 나눈 경험이 보입니다. 현장에서 이 지표를 어떻게 활용했는지 확인합니다.',questions:['반출 시각이 비어 있는 건은 어떻게 표시했나요?','평균과 중앙값 중 어떤 값을 보고했나요?','담당자가 대시보드를 보고 바꾼 업무가 있었나요?']}],
-  [{name:'서모델',years:4,facts:[['상업송장 품목과 수량을 OCR로 추출하고 원문 위치를 표시했다.',1],['새로운 서식에서의 추출 정확도는 확인되지 않았다.',null]],insight:'원문을 대조하는 기능은 확인됩니다. 처음 보는 송장 서식에서도 동작하는지 평가 설계를 확인합니다.',questions:['학습용과 평가용 송장에 같은 서식이 섞이지 않도록 어떻게 나눴나요?','품목명과 수량의 추출 오류를 각각 어떻게 측정했나요?','어떤 경우에 자동 처리를 멈추고 담당자에게 넘기겠습니까?']},
-   {name:'최검색',years:3,facts:[['운송 지침 검색 서비스에서 답변에 근거 문단을 연결했다.',2]],insight:'근거 문단을 연결한 경험이 있습니다. 개정 전 지침이 검색되는 상황에서 답변을 어떻게 제한하는지 확인합니다.',questions:['지침의 시행일을 검색 조건에 어떻게 반영했나요?','근거가 부족할 때 답변을 보류하는 기준은 무엇인가요?','검색 오류와 생성 오류를 어떻게 구분했나요?']}]
-];
-const notes=['실무팀은 예약 API 구현 경험을 긍정적으로 봤습니다. HR이 희망 연봉과 예산의 차이를 짚자 실무팀도 면접 일정 확정 전에 협의 가능 여부를 묻기로 했습니다.','배차와 재고 동기화 경험이 공고와 맞아 다섯 의견이 처음부터 일치했습니다. 면접에서는 직접 내린 설계 결정을 확인합니다.','분산 결제 시스템을 단독 설계했다는 진술을 원문에서 확인하지 못했습니다. 두 차례 조정 후에도 의견이 갈렸고 면접관 공유가 보류됐습니다.'];
-const labels={approve:'추천',conditional:'조건부',reject:'미추천'};
-const names={codex:'Codex',claude_code:'Claude Code',gemini:'Gemini'};
 const root=document.querySelector('main');
-const link=(url,text)=>'<a class="btn" href="#'+url+'">'+text+' <span>→</span></a>';
-function render(){
- const [,stage,r,n]=location.hash.match(/^#(apply|review|interview)-([012])-([012])$/)||[];
- const role=roles[r], list=scenarios[r], c=list?.[n];
- if(!c){
- root.innerHTML=`<div class="hero"><img src="kant.jpg" alt="칸트물류에 지원해 볼까요? 국제 항공기와 컨테이너선"><section><span class="label">GLOBAL TRADE / CAREERS</span><h1>바다와 하늘을 잇는<br>물류 기술팀에 합류하세요</h1><p>칸트물류는 해상·항공 운송부터 수출입 통관, 해외 창고까지 연결합니다. 가상 이력서로 지원하고 채용팀이 어떤 질문을 남기는지 확인해 보세요.</p>${link('jobs','모집 직무 살펴보기')}</section></div>
- <div class="row bar" id="jobs"><h2>모집 직무 3개</h2><small>이력서 업로드 없이 체험</small></div><div class="grid">${roles.map(([en,title,desc],i)=>`<a class="card" href="#apply-${i}-0"><span class="label">0${i+1} / ${en}</span><div class="row"><strong>${title}</strong><b>↗</b></div><p>${desc}</p></a>`).join('')}</div>`;
- }else{
- const route=(s)=>s+'-'+r+'-'+n;
- const shared=r==='0'?c.shared:true;
- const mode=r==='0'?'심사 엔진 · 합성 데이터 실행 기록':'기획 시나리오 · 수동 작성 예시';
- const evidence=c.facts.map(([s,page])=>`<div class="fact"><span class="tag ${page?'':'warn'}">${page?'이력서 '+page+'쪽 · 원문 대조':'근거 미확인'}</span><p>${s}</p></div>`).join('');
- const votes=c.votes?.map(([group,who,a,b])=>`<div class="vote"><b><small>${group==='tech_review'?'실무':'HR'}</small>${names[who]}</b><span>${labels[a]}</span><span>→</span><span>${labels[b]}</span></div>`).join('');
- const summary=c.insight||notes[n];
- root.innerHTML=`<a class="back" href="#home">← 전체 직무</a><div class="row"><h1>${role[1]}</h1></div><p>${mode}</p>
- <div class="step">${['모의 지원','채용팀 검토','면접 준비'].map((s,i)=>['apply','review','interview'][i]===stage?`<strong>0${i+1} ${s}</strong>`:s).join('　/　')}</div>
- ${stage==='apply'?`<article><span class="label">TEAM MISSION</span><h2>${role[2]}</h2><p>${role[3]}</p><span class="tag">${role[4]}</span>${jd(jobs[r])}</article>
- <h2 class="bar">가상 지원자를 선택하세요</h2><div class="grid">${list.map((v,i)=>`<a class="card ${i==n?'active':''}" aria-current="${i==n}" href="#apply-${r}-${i}"><div class="row"><strong>${v.name} · ${v.years}년</strong><b>${i==n?'✓ 선택됨':'선택'}</b></div><p>${v.facts[0][0]}</p></a>`).join('')}</div><div class="bar">${link(route('review'),c.name+' 이력서로 모의 지원')}</div>`:
- stage==='review'?`<div class="split"><article><span class="label">01 / DOCUMENTS</span><h2>${c.name} · 경력 ${c.years}년</h2>${evidence}
- ${c.salary?`<div class="note">희망 연봉 ${c.salary.toLocaleString('ko')}만 원<p>모의 연봉 기준 ${c.cap.toLocaleString('ko')}만 원 · ${c.salary>c.cap?'협의 필요':'범위 내'}</p></div>`:'<div class="note">연봉 · 면접 후 협의</div>'}
- <a class="back" href="#${route('apply')}">← 다른 이력서 선택</a></article>
- <aside><span class="label">02 / CROSS REVIEW</span><h2>${votes?'AI 교차 검토 · 실무 3석과 HR 2석':'채용팀 검토 예시'}</h2>
- ${votes?`<p>첫 의견 → 조정 후 의견 · 조정 ${c.rounds}회</p>${votes}`:''}<div class="note"><b>${shared?'면접 질문 공유 승인 예시':'HR 검토 대기'}</b><p>${summary}</p></div>
- ${shared?link(route('interview'),'면접 질문 3개 보기'):link('apply-0-0','다른 사례 체험')}</aside></div>`:
- shared?`<article><span class="label">INTERVIEW / ${c.name}</span><h2>면접에서 무엇을 물어볼까요?</h2><p>${summary}</p>${c.questions.map((q,i)=>`<details ${i?'':'open'}><summary>질문 0${i+1}</summary><p>${q}</p></details>`).join('')}<div class="row bar"><a class="back" href="#${route('review')}">← 검토 근거</a>${link('home','다른 직무 보기')}</div></article>`:link(route('review'),'HR 검토 대기 · 근거 보기')}`;
- }
- root.focus({preventScroll:true});if(location.hash==='#jobs') document.getElementById('jobs').scrollIntoView(); else window.scrollTo(0,0);
+const roles=['백엔드 엔지니어','데이터 분석가 (DA)','AI 엔지니어'];
+const pay=['경력 2년 미만 3,500 ~ 4,800만 원 · 2년 이상 5년 미만 4,500 ~ 6,000만 원 · 5년 이상 5,800 ~ 8,500만 원','연차와 관계없이 5,000만 원을 비교 기준으로 사용합니다.','연봉은 개별 협의합니다. 금액 비교를 생략합니다.'];
+const patterns=[[/\bapi\b|restful|graphql|엔드포인트/i,/동기화|정합성|트랜잭션|transaction/i,/장애|복구|모니터링|incident/i],[/sql|쿼리/i,/지표|kpi|지연율|전환율/i,/시각화|대시보드|tableau|power bi/i],[/ocr|문서 처리|문서 추출/i,/모델 평가|정확도|f1.score|precision|recall/i,/\brag\b|검색|retrieval/i]];
+let cat,epoch=0;
+const el=id=>document.getElementById(id);
+const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const choice=(i)=>`<a class="card" href="#apply-${i}-0"><span class="label">0${i+1} / ${['Backend Engineer','Data Analyst','AI Engineer'][i]}</span><div class="row"><strong>${roles[i]}</strong><b>↗</b></div><p>${jobs[i].task}</p></a>`;
+function home(){
+ root.innerHTML=`<div class="hero"><img src="kant.jpg" alt="칸트물류에 지원해 볼까요?"><section><span class="label">GLOBAL TRADE / CAREERS</span><h1>내 이력서라면<br>무엇을 물어볼까요?</h1><p>국제 수출입 물류회사 칸트물류에 모의 지원하세요. PDF에서 찾은 직무 항목을 직접 확인하고, 연봉 협의 사항과 면접 질문 3개를 받아보세요.</p><a class="btn" href="#jobs">직무 선택하기 →</a></section></div>
+ <div class="row bar" id="jobs"><h2>모집 직무 3개</h2><small>로그인 없이 체험</small></div><div class="grid">${roles.map((_,i)=>choice(i)).join('')}</div>
+ <article class="bar"><h2>두 가지 방법으로 체험하세요</h2><p><b>내 이력서로 직접 지원</b> · 브라우저가 PDF에서 직무 키워드를 찾습니다. 선택한 항목, 경력 연수와 희망 연봉만 서버로 보내 규칙 기반으로 검토합니다. 파일 없이 직접 선택해도 됩니다.</p><p><b>가상 지원자 7명 비교</b> · Gemini가 미리 작성한 실무·HR 메모와 질문을 확인하세요. 두 방식 모두 지원할 때마다 서버에서 LangGraph를 실행합니다.</p><details><summary>직무별 연봉 기준 보기</summary>${roles.map((t,i)=>`<p><b>${t}</b> · ${pay[i]}</p>`).join('')}<p>모의 연봉은 세전 연간 금액입니다. 희망액이 상한을 넘으면 협의 질문을 추가합니다. 실제 제안이나 업계 평균이 아닙니다.</p></details></article>`;
 }
-addEventListener('hashchange',render);
-render();
+function apply(r,token){
+ const skills=cat.roles[r][1];
+ root.innerHTML=`<a class="back" href="#home">← 전체 직무</a><h1>${roles[r]}</h1><div class="split"><section><span class="label">01 / APPLY</span><h2>내 이력서로 모의 지원</h2>
+ <p>PDF는 이 기기에서만 읽습니다. 원본, 이름, 연락처, 파일명, 문장은 전송하지 않습니다. 실제 입사지원서가 접수되지 않습니다.</p>
+ <form id="direct"><label for="file">텍스트 PDF 선택 · 선택 사항 · 최대 5MB / 20쪽</label><input id="file" type="file" accept="application/pdf,.pdf">${r===0?'<button type="button" class="example" id="example">예제 PDF로 항목 찾기</button>':''}<p role="status" id="scan">파일이 없으면 아래에서 직접 선택하세요.</p>
+ <fieldset><legend>전송할 직무 항목</legend>${skills.map((s,j)=>`<label><input type="checkbox" value="${j}"> ${s}<small id="hit${j}"></small></label>`).join('')}</fieldset>
+ <p>키워드 일치는 경력 검증을 뜻하지 않습니다. 실제로 설명할 수 있는 항목만 선택하세요.</p>
+ <label for="years">관련 경력 (만 연수 · 신입은 0)</label><input id="years" type="number" required min="0" max="60" step="1" placeholder="예시 3">
+ ${r===2?'':`<label for="salary">희망 연봉 (만 원 · 비워두면 협의)</label><input id="salary" type="number" min="1" max="99999" step="1" placeholder="예시 5500">`}
+ <p id="budget"></p><button class="btn" type="submit">선택한 정보로 심사 체험 →</button></form></section>
+ <aside><span class="label">02 / JOB DESCRIPTION</span><h2>담당 업무와 모의 연봉</h2><p>${pay[r]}</p><small>세전 연간 기준 · 상한 초과 시 협의 사항으로 표시</small>${jd(jobs[r])}</aside></div>
+ <h2 class="bar">가상 지원자로 체험하기</h2><p>Gemini 합성 사례 · 개인 입력값은 사용하지 않습니다.</p><div class="grid" id="samples"></div>`;
+ const checks=[...root.querySelectorAll('input[type=checkbox]')];
+ const years=el('years'),salary=el('salary');
+ years.oninput=()=>{el('budget').textContent=r===0&&years.value&&years.validity.valid?'경력별 모의 상한 '+(years.value<2?'4,800':years.value<5?'6,000':'8,500')+'만 원':''};
+ el('file').onchange=e=>scanPDF(e.target.files[0]);
+ if(el('example'))el('example').onclick=()=>scanPDF(null,true);
+ async function scanPDF(file,example=false){
+  const scan=el('scan'),submit=el('direct').querySelector('button');
+  checks.forEach((x,i)=>{x.checked=false;el('hit'+i).textContent=''});
+  if(!file&&!example){scan.textContent='직무 항목을 직접 선택하세요.';return}
+  const input=el('file'),exampleBtn=el('example');if(exampleBtn)exampleBtn.disabled=true;input.disabled=submit.disabled=true;checks.forEach(x=>x.disabled=true);
+  scan.textContent='브라우저에서 PDF를 읽고 있습니다…';
+  let task;
+  try{
+   if(example)file=await (await fetch('/example.pdf')).blob();
+   if(file.size>5*1024*1024)throw Error();
+   const pdf=await import('/pdf.min.mjs');
+   pdf.GlobalWorkerOptions.workerSrc='/pdf.worker.min.mjs';
+   task=pdf.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,useWasm:false,disableFontFace:true});
+   const doc=await task.promise;if(doc.numPages>20)throw Error();
+   const hits=[[],[],[]];
+   for(let i=1;i<=doc.numPages;i++){
+    if(epoch!==token)return;
+    const text=(await (await doc.getPage(i)).getTextContent()).items.map(x=>x.str).join(' ');
+    patterns[r].forEach((re,j)=>{if(re.test(text))hits[j].push(i)});
+   }
+   if(epoch!==token)return;
+   hits.forEach((pages,j)=>{if(pages.length){checks[j].checked=true;el('hit'+j).textContent=' · '+pages.join(', ')+'쪽'}});
+   scan.textContent=hits.flat().length?'감지한 항목을 확인하고 수정하세요.':'일치하는 텍스트가 없습니다. 스캔본은 직접 선택하세요.';
+  }catch{scan.textContent='PDF를 읽지 못했습니다. 크기·암호·쪽수를 확인하거나 직접 선택하세요.'}
+  finally{if(exampleBtn)exampleBtn.disabled=false;input.value='';input.disabled=submit.disabled=false;checks.forEach(x=>x.disabled=false);task?.destroy()}
+ };
+ el('direct').onsubmit=e=>{e.preventDefault();run(r,{role:r,years:+years.value,salary:salary?.value?+salary.value:null,skills:checks.filter(x=>x.checked).map(x=>+x.value)},token)};
+ cat.samples.forEach(([name,role,y,s,items,desc],i)=>{
+  if(role!==r)return;
+  const b=document.createElement('button');b.className='card';b.innerHTML=`<strong>${name} · ${y}년 ↗</strong><p>${desc}</p><small>${s?s+'만 원':'연봉 협의'}</small>`;
+  b.onclick=()=>run(r,{sample:i},token);el('samples').append(b)
+ })
+}
+async function run(r,data,token){
+ if(token!==epoch)return;
+ const sample=cat.samples[data.sample];
+ root.innerHTML='<article role="status">직무 항목 대조 중 · 연봉 확인 → 실무 및 HR 검토 → 질문 구성</article>';window.scrollTo(0,0);
+ try{
+  const res=await fetch('/api/screen',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(35000)});
+  if(!res.ok)throw Error();
+  const out=await res.json();if(token!==epoch)return;
+  const items=sample?sample[4]:data.skills;
+  root.innerHTML=`<a class="back" href="#home">← 전체 직무</a><h1>${roles[r]} · ${sample?sample[0]:'내 모의 지원'}</h1>
+  <p>${sample?'Gemini 3.8 Flash가 미리 작성한 합성 사례의 메모와 질문을 검수해 사용했습니다.':'선택 항목을 이용한 규칙 기반 체험입니다. 개인 자료를 AI에 보내지 않습니다.'}</p>
+  <div class="split"><section><span class="label">REVIEW</span><h2>면접 전에 확인할 내용</h2>
+  <p>${items.map(j=>cat.roles[r][1][j]).join(' · ')||'선택한 직무 항목 없음'}</p>
+  <div class="note"><b>연봉 · ${esc(out.salaryStatus)}</b><p>${out.cap?'모의 기준 상한 '+out.cap.toLocaleString('ko')+'만 원':'AI 엔지니어는 개별 협의'}</p></div>
+  <p>${out.checks.length?esc(out.checks.join(' · ')):'추가 협의 조건이 없습니다.'}</p>
+  ${out.notes.map((x,i)=>`<div class="fact"><span class="tag">${['실무 ①','실무 ②','실무 ③','HR · 처우','HR · 기여'][i]}</span><p>${esc(x)}</p></div>`).join('')}</section>
+  <aside><span class="label">INTERVIEW</span><h2>연습할 면접 질문 3개</h2>${out.questions.map((x,i)=>`<div class="fact"><b>0${i+1}</b><p>${esc(x)}</p></div>`).join('')}
+  <details><summary>LangGraph 실행 기록 · 조건 조정 ${out.rounds}회</summary><p class="trace">${out.stages.map(esc).join(' → ')}</p><small>실행 번호 ${esc(out.run.slice(0,8))}</small></details>
+  <button class="btn" id="again">다시 체험하기</button></aside></div>`;
+  el('again').onclick=render;
+ }catch{if(token!==epoch)return;root.innerHTML='<article>심사 결과를 받지 못했습니다. 잠시 후 다시 시도해 주세요.<p></p><button class="btn" id="retry">다시 실행</button> <a href="#home">처음으로</a></article>';el('retry').onclick=()=>run(r,data,token)}
+}
+function render(){
+ const token=++epoch;
+ const route=location.hash.match(/^#apply-([012])-\d$/);
+ if(route)apply(+route[1],token);else home();
+ root.focus({preventScroll:true});if(location.hash==='#jobs')el('jobs').scrollIntoView();else window.scrollTo(0,0);
+}
+fetch('/catalog.json').then(r=>r.json()).then(data=>{cat=data;addEventListener('hashchange',render);render()}).catch(()=>root.textContent='직무 목록을 불러오지 못했습니다. 새로고침해 주세요.');
+
