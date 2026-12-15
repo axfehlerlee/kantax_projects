@@ -8,6 +8,7 @@ out = Path(tempfile.mkdtemp(prefix="kant-public-"))
 for name in (
     "api/screen.py",
     "index.html",
+    "analytics.js",
     "app.js",
     "jobs.js",
     "style.css",
