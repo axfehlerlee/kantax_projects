@@ -1,1 +1,1 @@
-{"private":true,"scripts":{"build":"node build.mjs"},"dependencies":{"pdfjs-dist":"5.4.530"}}
+{"private":true,"scripts":{"build":"node build.mjs"},"dependencies":{"@vercel/analytics":"^2.0.1","pdfjs-dist":"5.4.530"}}
