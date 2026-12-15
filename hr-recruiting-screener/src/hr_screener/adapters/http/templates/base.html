@@ -85,6 +85,11 @@
     </div>
   </header>
   <main class="page">
+    {% if request.app.state.runtime_mode == "public_demo" %}
+    <aside class="card" role="note" style="padding:12px 16px;margin-bottom:20px">공개 데모 · 합성 지원자와 시연 응답입니다. 승인 기록도 시연 예시이며, 자료 조회만 제공합니다. 체험 로그인 키: <code>demo-key</code></aside>
+    {% elif request.app.state.runtime_mode == "pilot" %}
+    <aside class="card" role="note" style="padding:12px 16px;margin-bottom:20px">비공개 파일럿 · AI 평가 결과는 HR이 검토한 뒤 공개합니다.</aside>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 </body>

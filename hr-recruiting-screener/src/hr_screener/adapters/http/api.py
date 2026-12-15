@@ -92,6 +92,7 @@ def create_app(
     use_async: bool = False,
     interviewer_keys: dict[str, str] | None = None,
     target_roles: tuple[str, ...] | None = None,
+    runtime_mode: str = "development",
 ) -> FastAPI:
     @asynccontextmanager
     async def managed_lifespan(app: FastAPI):
@@ -111,6 +112,20 @@ def create_app(
         lifespan=managed_lifespan,
         max_body_size=1024 * 1024,
     )
+    app.state.runtime_mode = runtime_mode
+    if runtime_mode == "public_demo":
+
+        @app.middleware("http")
+        async def public_demo_read_only(request: Request, call_next):
+            if request.method not in {"GET", "HEAD", "OPTIONS"} and not (
+                request.method == "POST" and request.url.path == "/login"
+            ):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "공개 데모는 합성 자료 조회만 제공함"},
+                )
+            return await call_next(request)
+
     keys = (
         api_keys
         if api_keys is not None

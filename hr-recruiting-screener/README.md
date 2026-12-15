@@ -148,7 +148,21 @@ cp .env.example .env
 # 필요한 기능만 .env에 설정 (DB·외부 연결은 선택)
 ```
 
-웹 앱 생성 시 프로젝트 폴더의 `.env`를 평가 실행기·API 키·DB 설정보다 먼저 읽습니다. 이미 설정된 환경변수는 덮어쓰지 않으며, 함수에 직접 전달한 API 키·DB 주소·Langfuse 사용 여부가 우선합니다.
+파일럿·개발 웹 앱은 프로젝트 폴더의 `.env`를 평가 실행기·API 키·DB 설정보다 먼저 읽습니다. 이미 설정된 환경변수는 덮어쓰지 않으며, 함수에 직접 전달한 API 키·DB 주소·Langfuse 사용 여부가 우선합니다. 명시적인 공개 데모 진입점은 `.env`를 읽지 않습니다.
+
+### 배포 모드 경계
+
+`HR_SCREENER_RUNTIME_MODE`의 기본값은 `pilot`입니다. 빈 값·알 수 없는 값으로는 시작하지 않습니다.
+
+| 모드 | 저장·평가 | 허용 범위 |
+| --- | --- | --- |
+| `public_demo` | 내장 합성 자료 3건·메모리·시연 응답 | 조회와 시연 로그인만. 업로드·심사·승인·Notion 발행은 서버에서 `403` |
+| `pilot` (기본) | PostgreSQL·실제 CLI/Gemini 평가 | HR·면접관 별도 비밀 키, HR 승인 후 공개. 필수 설정 누락 시 시작 거부 |
+| `development` (명시) | 기존 합성 개발·대역 주입·선택적 외부 연결 | 로컬 개발 및 자동 검사 전용. 공개 배포 모드가 아님 |
+
+파일럿은 유효한 PostgreSQL URL, 같은 소유 그룹의 HR·면접관 키(각각 서로 다른 32자 이상), `HR_SCREENER_EVALUATOR=cli`, Codex·Claude 실행 파일, Gemini 키가 필요합니다. 설정 실패를 시연 키·가짜 평가·메모리 저장으로 바꾸지 않습니다. 키의 길이 검사는 무작위성을 보증하지 않으므로 별도로 생성한 비밀값을 사용합니다. 그룹 키 인증은 개인별 로그인과는 구분하며 후속 개발 대상입니다.
+
+공개 데모는 별도 앱·메모리 저장소로 실행합니다. 파일럿의 DB·HR/면접관 키·Drive·Notion·Langfuse·OCR·평가 실행기 환경을 사용하지 않으며, 외부 자원을 직접 주입해도 시작을 거부합니다. 번들 합성 자료만 읽고 면접 후보 2건의 승인 예시를 미리 구성합니다. 화면에 합성 자료·시연 응답·승인 예시를 표시합니다. 실제 파일럿과 데모 프로세스의 환경·자격 증명은 배포에서도 분리해야 합니다.
 
 ### 테스트 DB 분리
 
@@ -161,17 +175,18 @@ uv run --env-file .env pytest -q
 
 테스트 주소가 없으면 DB 검사를 건너뜁니다. 주소가 명시됐는데 형식·DB 이름·접속이 잘못됐으면 실패로 처리합니다. 비동기 심사 작업이 체크포인트 조회나 실행 중 취소되면 `pending`·`running` 기록을 `failed`로 남겨 같은 ID로 재개할 수 있습니다. HTTP 응답 대기 시간 초과는 작업을 취소하지 않으며 기존처럼 백그라운드에서 계속 진행합니다.
 
-### ① 로컬 시연 웹 서버 실행 (김가상·이합의·박필터 3건 사전 시드)
+### ① 공개 합성 데모와 비공개 파일럿 실행
 ```bash
 PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.web --demo
 ```
 - 접속: `http://127.0.0.1:8090` (기본 시연 로그인 키: `demo-key`, 담당자: `kant-hr`)
-- 일반 서비스는 합성 지원자를 미리 만들지 않습니다. DB 주소가 있으면 `AsyncPostgresSaver`와 PostgreSQL 결과 저장소를 사용하고, 비어 있으면 메모리로 실행해 재시작할 때 결과가 사라집니다. `--demo`는 DB 설정과 관계없이 메모리 시연입니다.
+- `--demo`는 읽기 전용 합성 데모입니다. 같은 앱을 Uvicorn factory로 띄울 때는 `hr_screener.infrastructure.entrypoints.web:build_public_demo_app`을 사용합니다.
+- 파일럿은 `.env.example`의 필수 설정을 채운 뒤 실행합니다. 합성 지원자를 미리 만들지 않으며 DB 미설정 시 시작을 거부합니다.
 ```bash
 PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.web
 ```
 
-두 명령은 기본적으로 `127.0.0.1:8090`에서 실행하며 `--host`·`--port`로 변경합니다. 평가 방식은 별도로 `HR_SCREENER_EVALUATOR`가 결정합니다. 공유 환경에서는 기본 시연 키 대신 HR·면접관 키를 설정합니다.
+두 명령은 기본적으로 `127.0.0.1:8090`에서 실행하며 `--host`·`--port`로 변경합니다. 업로드·심사 폼의 합성 로컬 개발은 `HR_SCREENER_RUNTIME_MODE=development HR_SCREENER_EVALUATOR=demo`를 명시해 실행합니다. 공개 데모의 시연 키는 파일럿 인증으로 사용할 수 없습니다.
 
 ### ② Streamable HTTP 처우 조회 MCP 서버 실행
 별도 터미널에서 서버를 실행합니다. 기본 주소는 `http://127.0.0.1:8765/mcp`이며, 제공하는 밴드는 합성 시연용 `fixtures/salary_bands.json`입니다.
@@ -180,7 +195,7 @@ PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.web
 PYTHONPATH=src uv run python -m hr_screener.infrastructure.entrypoints.salary_mcp
 ```
 
-웹 앱의 `.env`에 아래 선택 설정을 추가하고 웹 서버를 다시 시작합니다. 동기·비동기 웹 앱 모두 **새로 요청한 심사**에 적용됩니다.
+파일럿 또는 명시적인 개발 앱의 `.env`에 아래 선택 설정을 추가하고 웹 서버를 다시 시작합니다. **새로 요청한 심사**에 적용되며 공개 데모는 외부 MCP를 사용하지 않습니다.
 
 ```dotenv
 HR_SCREENER_SALARY_MCP_URL=http://127.0.0.1:8765/mcp
@@ -189,7 +204,7 @@ HR_SCREENER_SALARY_MCP_URL=http://127.0.0.1:8765/mcp
 - 주소를 설정하지 않거나 빈 값으로 두면 기존 내장 밴드로 조회합니다. 시작 시 생성하는 합성 지원자 3건은 항상 내장 밴드를 사용합니다.
 - MCP 연결 실패·시간 초과·도구 오류는 내장 밴드로 대체하지 않고 `처우 확인 필요 — 사내 연봉 범위 재조회`로 남깁니다. 시연 HR은 조건부 의견과 재조회 조건을 유지합니다.
 - 희망 연봉이 없으면 `입력 부족`으로 기록하고 시연 HR은 `희망 연봉 확인 필요` 조건을 남깁니다. 조건은 최종 카드와 면접 질문에 반영됩니다.
-- MCP 설정은 평가 실행기 설정과 별개입니다. `HR_SCREENER_EVALUATOR=demo`에서는 실제 MCP를 조회해도 AI 평가는 정해진 시연 응답을 사용합니다.
+- 개발 모드의 MCP 설정은 평가 실행기 설정과 별개입니다. `HR_SCREENER_RUNTIME_MODE=development HR_SCREENER_EVALUATOR=demo`에서는 실제 MCP를 조회해도 AI 평가는 정해진 시연 응답을 사용합니다.
 
 검증 범위: 합성 지원서/PDF로 동기·비동기 웹 앱의 로그인·신규 폼 제출·완료 조회·HTML 응답을 검사했습니다. 실제 로컬 HTTP MCP 서버가 내장 밴드와 다른 상한·정책 버전을 반환하도록 하여 부합·초과·입력 부족과 연결 실패를 확인했습니다. 웹 요청은 `TestClient`를 사용하며 실제 브라우저 조작이나 실제 AI 호출 검증은 포함하지 않습니다.
 

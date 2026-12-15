@@ -92,7 +92,7 @@
     {% if review_error %}<p role="alert" class="note-item note-high">{{ "다른 검토가 먼저 저장되었습니다. 현재 기록을 확인해 주세요." if review_error == 409 else "승인 확인 체크 또는 보류 사유가 필요합니다." }}</p>{% endif %}
     {% set review = briefing.human_review %}
     <p><strong>상태: {{ "공개 승인 완료" if review.status == "approved" else "보류" if review.status == "held" else "검토 대기" }}</strong></p>
-    {% if review.status != "approved" %}
+    {% if review.status != "approved" and request.app.state.runtime_mode != "public_demo" %}
     <form method="post" action="/ops/review/{{ row.thread_id }}">
       <input type="hidden" name="expected_version" value="{{ review.version }}">
       <p><label for="review-note">검토 메모 · 보류 시 사유 필수</label><br><textarea id="review-note" name="note" maxlength="1000" rows="3" style="width:100%;max-width:100%;font:inherit;padding:10px;box-sizing:border-box"></textarea></p>
@@ -100,7 +100,7 @@
       <button class="btn" type="submit" name="action" value="approve">승인하고 공개</button>{% endif %}
       <button class="btn btn-ghost" type="submit" name="action" value="hold">사유와 함께 보류</button>
     </form>
-    {% elif can_publish and not briefing.notion_url %}
+    {% elif can_publish and not briefing.notion_url and request.app.state.runtime_mode != "public_demo" %}
     <p class="meta">공개 승인은 저장되었습니다. Notion 링크가 없으면 발행을 다시 시도할 수 있습니다.</p>
     <form method="post" action="/ops/review/{{ row.thread_id }}/publish"><button class="btn" type="submit">Notion 발행 다시 시도</button></form>
     {% endif %}

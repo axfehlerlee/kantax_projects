@@ -17,6 +17,7 @@ from hr_screener.adapters.http.api import (
 from hr_screener.adapters.memory.prompt_store import MemoryPromptStore
 from hr_screener.adapters.memory.run_store import MemoryRunStore
 from hr_screener.application.ingestion import ingest_candidate
+from hr_screener.application.human_review import review_run
 from hr_screener.application.ports import (
     AgentRunner,
     NotionClient,
@@ -27,6 +28,8 @@ from hr_screener.application.ports import (
 from hr_screener.application.prompts import PromptSession, seed_default_prompts
 from hr_screener.application.screening import run_screening
 from hr_screener.domain.errors import DocumentFetchError
+from hr_screener.domain.briefing import is_interview_candidate
+from hr_screener.adapters.http.auth import INTERVIEWER_KEYS_ENV
 from hr_screener.infrastructure.clients.cli_runner import run_cli
 from hr_screener.infrastructure.clients.gemini_api import API_KEY_ENV as GEMINI_KEY_ENV
 from hr_screener.infrastructure.clients.langfuse_prompt_store import LangfusePromptStore
@@ -53,6 +56,12 @@ from hr_screener.infrastructure.graph.workflow import build_graph
 from hr_screener.infrastructure.persistence.async_checkpointer import (
     AsyncRuntime,
     create_async_lifespan,
+)
+from hr_screener.infrastructure.runtime_settings import (
+    RUNTIME_MODE_ENV,
+    get_runtime_mode,
+    parse_pilot_keys,
+    validate_pilot_settings,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
@@ -209,6 +218,32 @@ def _form_examples(fixtures_dir: Path, doc_source: Any) -> dict[str, list[str]]:
     return examples
 
 
+def _load_runtime_mode(value: str | None) -> str:
+    # 명시적인 공개 데모는 파일럿 .env를 읽거나 외부 연결을 만들지 않음.
+    requested = value if value is not None else os.environ.get(RUNTIME_MODE_ENV)
+    if requested is not None and requested.strip().lower() == "public_demo":
+        return get_runtime_mode(requested)
+    load_dotenv_file(PROJECT_ROOT / ".env")
+    return get_runtime_mode(value)
+
+
+def _validate_public_demo(
+    fixtures_dir: Path,
+    api_keys: dict[str, str] | None,
+    interviewer_keys: dict[str, str] | None,
+    use_langfuse: bool | None,
+    notion_client: NotionClient | None,
+) -> None:
+    if (
+        fixtures_dir.resolve() != FIXTURES_DIR.resolve()
+        or api_keys is not None
+        or interviewer_keys is not None
+        or use_langfuse
+        or notion_client is not None
+    ):
+        raise ValueError("public_demo: 내장 합성 자료·시연 키만 사용 가능")
+
+
 # 웹 앱 조립(Composition Root): 4계층의 드라이버·어댑터·유스케이스를 연결한 FastAPI 앱 반환
 def build_web_app(
     fixtures_dir: Path = FIXTURES_DIR,
@@ -217,25 +252,41 @@ def build_web_app(
     use_langfuse: bool | None = None,
     notion_client: NotionClient | None = None,
     interviewer_keys: dict[str, str] | None = None,
+    runtime_mode: str | None = None,
 ) -> FastAPI:
-    load_dotenv_file(PROJECT_ROOT / ".env")
-    if use_langfuse is None:
-        use_langfuse = get_langfuse_enabled()
-
-    evaluator = create_evaluator()
-    salary_lookup = create_salary_lookup()
-    if notion_client is None:
-        notion_client = create_notion_client()
-    keys = (
-        api_keys
-        if api_keys is not None
-        else (parse_api_keys(os.environ.get(API_KEYS_ENV)) or dict(DEFAULT_DEMO_KEYS))
-    )
+    mode = _load_runtime_mode(runtime_mode)
+    if mode == "pilot":
+        raise ValueError("pilot: PostgreSQL을 사용하는 build_async_web_app 필요")
+    if mode == "public_demo":
+        _validate_public_demo(
+            fixtures_dir, api_keys, interviewer_keys, use_langfuse, notion_client
+        )
+        evaluator = Evaluator(demo_runner, 1, 120.0)
+        salary_lookup, use_langfuse = None, False
+        keys, interviewer_keys = dict(DEFAULT_DEMO_KEYS), {}
+    else:
+        if use_langfuse is None:
+            use_langfuse = get_langfuse_enabled()
+        evaluator = create_evaluator()
+        salary_lookup = create_salary_lookup()
+        if notion_client is None:
+            notion_client = create_notion_client()
+        keys = (
+            api_keys
+            if api_keys is not None
+            else (
+                parse_api_keys(os.environ.get(API_KEYS_ENV)) or dict(DEFAULT_DEMO_KEYS)
+            )
+        )
     bands = load_json(fixtures_dir / "salary_bands.json")
     rubrics = load_json(fixtures_dir / "role_rubrics.json")
     store = MemoryRunStore()
     saver = InMemorySaver()
-    doc_source = create_document_source(fixtures_dir)
+    doc_source = (
+        LocalDocumentSource(fixtures_dir)
+        if mode == "public_demo"
+        else create_document_source(fixtures_dir)
+    )
     app_loader = _make_application_loader(fixtures_dir)
 
     prompt_store: PromptStore | None = None
@@ -245,9 +296,9 @@ def build_web_app(
         prompt_store = LangfusePromptStore(lf_client)
         tracer = LangfuseTracer(lf_client, lf_public_key)
 
-    if seed_demo and keys:
+    if (seed_demo or mode == "public_demo") and keys:
         demo_owner = next(iter(keys))
-        seed_demo_runs(
+        seeded = seed_demo_runs(
             store,
             saver,
             bands,
@@ -257,6 +308,19 @@ def build_web_app(
             prompt_store=prompt_store,
             tracer=tracer,
         )
+        if mode == "public_demo":
+            for thread_id in seeded.values():
+                row = store.load(thread_id)
+                if row and is_interview_candidate(row["dossier"]):
+                    review_run(
+                        thread_id,
+                        store,
+                        demo_owner,
+                        "approve",
+                        0,
+                        note="합성 자료의 공개 데모용 승인 예시",
+                        confirmed=True,
+                    )
 
     def graph_factory(candidate: dict[str, Any]):
         provider = make_agent_provider(
@@ -282,7 +346,9 @@ def build_web_app(
         store=store,
         graph_factory=graph_factory,
         document_source=doc_source,
-        pdf_extractor=create_pdf_extractor(),
+        pdf_extractor=(
+            extract_pages if mode == "public_demo" else create_pdf_extractor()
+        ),
         notion_client=notion_client,
         api_keys=keys,
         interviewer_keys=interviewer_keys,
@@ -291,6 +357,7 @@ def build_web_app(
         timeout_seconds=evaluator.timeout_seconds,
         tracer=tracer,
         form_examples=_form_examples(fixtures_dir, doc_source),
+        runtime_mode=mode,
     )
 
 
@@ -303,8 +370,43 @@ def build_async_web_app(
     notion_client: NotionClient | None = None,
     interviewer_keys: dict[str, str] | None = None,
     timeout_seconds: float | None = None,
+    runtime_mode: str | None = None,
 ) -> FastAPI:
-    load_dotenv_file(PROJECT_ROOT / ".env")
+    mode = _load_runtime_mode(runtime_mode)
+    if mode == "public_demo":
+        if database_url is not None:
+            raise ValueError("public_demo: 외부 DB 주입 불가")
+        return build_web_app(
+            fixtures_dir=fixtures_dir,
+            api_keys=api_keys,
+            interviewer_keys=interviewer_keys,
+            use_langfuse=use_langfuse,
+            notion_client=notion_client,
+            runtime_mode=mode,
+        )
+    resolved_db_url = database_url if database_url is not None else get_database_url()
+    if mode == "pilot":
+        keys = (
+            api_keys
+            if api_keys is not None
+            else parse_pilot_keys(os.environ.get(API_KEYS_ENV), API_KEYS_ENV)
+        )
+        interviewer_keys = (
+            interviewer_keys
+            if interviewer_keys is not None
+            else parse_pilot_keys(
+                os.environ.get(INTERVIEWER_KEYS_ENV), INTERVIEWER_KEYS_ENV
+            )
+        )
+        validate_pilot_settings(resolved_db_url, keys, interviewer_keys)
+    else:
+        keys = (
+            api_keys
+            if api_keys is not None
+            else (
+                parse_api_keys(os.environ.get(API_KEYS_ENV)) or dict(DEFAULT_DEMO_KEYS)
+            )
+        )
     if use_langfuse is None:
         use_langfuse = get_langfuse_enabled()
 
@@ -314,12 +416,6 @@ def build_async_web_app(
         notion_client = create_notion_client()
     if timeout_seconds is None:
         timeout_seconds = evaluator.timeout_seconds
-    keys = (
-        api_keys
-        if api_keys is not None
-        else (parse_api_keys(os.environ.get(API_KEYS_ENV)) or dict(DEFAULT_DEMO_KEYS))
-    )
-    resolved_db_url = database_url if database_url is not None else get_database_url()
     bands = load_json(fixtures_dir / "salary_bands.json")
     rubrics = load_json(fixtures_dir / "role_rubrics.json")
     doc_source = create_document_source(fixtures_dir)
@@ -370,14 +466,20 @@ def build_async_web_app(
         lifespan=lifespan,
         use_async=True,
         form_examples=_form_examples(fixtures_dir, doc_source),
+        runtime_mode=mode,
     )
+
+
+def build_public_demo_app() -> FastAPI:
+    """합성 자료·읽기 전용 공개 포트폴리오 진입점."""
+    return build_web_app(runtime_mode="public_demo")
 
 
 # 웹 서버 실행 진입점: 기본 비동기 서비스 및 명시적 메모리 시연 선택
 def main(host: str = "127.0.0.1", port: int = 8090, demo: bool = False) -> None:
     import uvicorn
 
-    app = build_web_app() if demo else build_async_web_app()
+    app = build_public_demo_app() if demo else build_async_web_app()
     uvicorn.run(app, host=host, port=port)
 
 
@@ -386,7 +488,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="채용 심사 웹 서버")
     parser.add_argument(
-        "--demo", action="store_true", help="시연 데이터 3건과 메모리 저장소 사용"
+        "--demo", action="store_true", help="합성 자료 3건의 읽기 전용 공개 데모"
     )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8090)
