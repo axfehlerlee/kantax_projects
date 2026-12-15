@@ -1,1 +1,36 @@
-{"buildCommand":"npm run build","outputDirectory":"public","regions":["icn1"],"functions":{"api/screen.py":{"includeFiles":"{hr_screener/**,catalog.json,opinions.json}","maxDuration":30}},"headers":[{"source":"/(.*)","headers":[{"key":"Content-Security-Policy","value":"default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; worker-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'"},{"key":"Referrer-Policy","value":"no-referrer"},{"key":"X-Content-Type-Options","value":"nosniff"}]}]}
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
+  "regions": [
+    "icn1"
+  ],
+  "functions": {
+    "api/live.py": {
+      "maxDuration": 30
+    },
+    "api/screen.py": {
+      "maxDuration": 30,
+      "includeFiles": "{hr_screener/**,catalog.json,opinions.json}"
+    }
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; worker-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    }
+  ],
+  "installCommand": "npm install"
+}
