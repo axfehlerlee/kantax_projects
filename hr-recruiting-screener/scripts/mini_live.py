@@ -60,13 +60,47 @@ def read_ts(binary, *args):
         raise SystemExit("Tailscale 앱의 로그인과 연결 상태를 확인하세요.") from None
 
 
+TARGET = f"http://{BIND[0]}:{BIND[1]}"
+
+
+def reuse_funnel(host, routes):
+    """Accept only an existing public HTTPS root for this machine and worker."""
+    if not isinstance(routes, dict):
+        raise SystemExit("Tailscale 설정을 확인할 수 없습니다.")
+    if not any(routes.values()):
+        return False
+    endpoint = host + ":443"
+    expected = {
+        "TCP": {"443": {"HTTPS": True}},
+        "Web": {endpoint: {"Handlers": {"/": {"Proxy": TARGET}}}},
+        "AllowFunnel": {endpoint: True},
+    }
+    # A foreground CLI holds its own ServeConfig until its session exits.
+    # Never stop, replace, or borrow a service with another mapping.
+    def matches(config):
+        if not isinstance(config, dict):
+            return False
+        normalized = {k: v for k, v in config.items() if v not in ({}, None)}
+        return (normalized == expected
+                and normalized["TCP"]["443"]["HTTPS"] is True
+                and normalized["AllowFunnel"][endpoint] is True)
+
+    sessions = routes.get("Foreground") or {}
+    if matches(routes):
+        return True
+    if (isinstance(sessions, dict) and len(sessions) == 1
+            and not any(v for k, v in routes.items() if k != "Foreground")
+            and matches(next(iter(sessions.values())))):
+        return True
+    raise SystemExit("다른 Tailscale 설정이 있어 그대로 두었습니다. 443 → 127.0.0.1:8094 단독 중계만 재사용합니다.")
+
+
 def checked_host(status, routes):
     host = status.get("Self", {}).get("DNSName", "").rstrip(".").lower()
     if (status.get("BackendState") != "Running" or
             not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+\.ts\.net", host)):
         raise SystemExit("Tailscale 기기 주소를 확인할 수 없습니다.")
-    if not isinstance(routes, dict) or any(routes.values()):
-        raise SystemExit("기존 Tailscale 서비스가 있어 변경하지 않았습니다.")
+    reuse_funnel(host, routes)
     return host
 
 
@@ -141,6 +175,31 @@ def configure(directory, host, key):
     vercel(directory, "redeploy", "https://" + DOMAIN, "--environment=production")
 
 
+def start_funnel(binary, host):
+    # Read again after Vercel sign-in, which can take longer than a CLI session.
+    routes = read_ts(binary, "funnel", "status")
+    if checked_host(read_ts(binary, "status"), routes) != host:
+        raise SystemExit("Tailscale 기기 주소가 변경되어 중단했습니다.")
+    if reuse_funnel(host, routes):
+        print("기존 칸트물류 HTTPS 중계 재사용 · 연결 확인 중", flush=True)
+        return None
+    print("심사 서버 확인 완료 · Tailscale 승인 안내가 나오면 확인하세요.", flush=True)
+    return subprocess.Popen([binary, "funnel", "--https=443", TARGET])
+
+
+def stop_owned_funnel(tunnel):
+    if tunnel is None or tunnel.poll() is not None:
+        return
+    try:
+        tunnel.send_signal(signal.SIGINT)
+        tunnel.wait(timeout=6)
+    except subprocess.TimeoutExpired:
+        tunnel.kill()
+        tunnel.wait(timeout=6)
+    except ProcessLookupError:
+        pass
+
+
 def serve(binary, host, directory):
     key = private_key(BASE)
     app = create_app(key, run_cli, dual=True)
@@ -159,16 +218,16 @@ def serve(binary, host, directory):
                 time.sleep(0.05)
             if not server.started or not probe(key):
                 raise SystemExit("로컬 심사 서버 인증에 실패했습니다.")
-            print("심사 서버 확인 완료 · Tailscale 승인 안내가 나오면 확인하세요.", flush=True)
-            tunnel = subprocess.Popen([binary, "funnel", "--https=443", "http://127.0.0.1:8094"])
+            tunnel = start_funnel(binary, host)
             for _ in range(120):
-                if tunnel.poll() is not None or not thread.is_alive():
+                if (tunnel is not None and tunnel.poll() is not None) or not thread.is_alive():
                     raise SystemExit("HTTPS 중계가 종료됐습니다.")
                 if probe(key, host):
                     break
                 time.sleep(5)
             else:
                 raise SystemExit("HTTPS 인증 응답이 없어 연결을 종료합니다.")
+            print("HTTPS 인증 성공 · 운영 사이트 연결 확인 중", flush=True)
             state.write_text(json.dumps({"host":host, "profile":"dual-v1", "pid":os.getpid()}))
             if directory is not None:
                 configure(directory, host, key)
@@ -179,20 +238,14 @@ def serve(binary, host, directory):
                 time.sleep(2)
             else:
                 print("미니 중계 정상 · Vercel 연결 미확인 · 창을 유지하세요.", flush=True)
-            while thread.is_alive() and tunnel.poll() is None:
+            while thread.is_alive() and (tunnel is None or tunnel.poll() is None):
                 time.sleep(1)
         finally:
-            if tunnel is not None:
-                state.unlink(missing_ok=True)
-                if tunnel.poll() is None:
-                    tunnel.terminate()
-                    try:
-                        tunnel.wait(timeout=6)
-                    except subprocess.TimeoutExpired:
-                        tunnel.kill()
+            state.unlink(missing_ok=True)
+            stop_owned_funnel(tunnel)
             server.should_exit = True
             thread.join(timeout=6)
-            print("미니 체험 중계 종료")
+            print("미니 심사 서버 종료 · 기존에 실행 중이던 중계는 변경하지 않았습니다.")
 
 
 def main():
