@@ -7,13 +7,16 @@ from pathlib import Path
 out = Path(tempfile.mkdtemp(prefix="kant-public-"))
 for name in (
     "api/screen.py",
+    "api/live.py",
+    "practice.js",
+    "opinions.json",
     "index.html",
     "analytics.js",
     "app.js",
     "jobs.js",
+    "resume.js",
     "style.css",
     "catalog.json",
-    "opinions.json",
     "sample.b64",
     "kant.jpg",
     "build.mjs",
@@ -21,22 +24,20 @@ for name in (
     "requirements.txt",
     "vercel.json",
 ):
+    # Preserve the original public contract for previously cached clients.
     target = out / name
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(Path("showcase") / name, target)
-base = Path("src/hr_screener")
+# Only the graph and its pure dependencies. No worker, CLI, secrets or HR routes.
 for name in (
-    "__init__.py",
-    "domain/*.py",
-    "infrastructure/__init__.py",
-    "infrastructure/graph/*.py",
-    "application/__init__.py",
-    "application/ports.py",
-    "application/ingestion.py",
-    "application/workflow_nodes.py",
+    "__init__", "infrastructure/__init__", "infrastructure/graph/__init__",
+    "infrastructure/graph/document_subgraph", "infrastructure/graph/peer_review_subgraph",
+    "infrastructure/graph/workflow", "application/__init__", "application/ports",
+    "application/ingestion", "application/workflow_nodes", "domain/__init__",
+    "domain/evidence", "domain/resume", "domain/briefing", "domain/state", "domain/drafting",
+    "domain/review", "domain/rubric", "domain/salary", "domain/card",
 ):
-    for file in base.glob(name):
-        target = out / file.relative_to("src")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(file, target)
+    file = Path("hr_screener") / (name + ".py")
+    (out / file).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(Path("src") / file, out / file)
 print(out)
