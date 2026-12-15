@@ -1,0 +1,18 @@
+{
+  "profile": "dual-v1",
+  "date": "2026-12-15",
+  "source": "synthetic-pdf",
+  "calls": 23,
+  "elapsed_seconds": 48.16,
+  "report_sha256": "e52a3d8eb8fd61cd7392cff77a2c09b7cf12807668821d49f0acbddb109380a1",
+  "seats": {
+    "implementation": "codex",
+    "fit": "claude_code",
+    "reliability": "codex",
+    "terms": "codex",
+    "collaboration": "claude_code",
+    "chair": "claude_code"
+  },
+  "notes": 5,
+  "questions": 3
+}

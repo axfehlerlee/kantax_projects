@@ -33,8 +33,22 @@ node --test tests/test_showcase_ui.cjs
 
 ## 배포
 
-1. 프로젝트 루트에서 `python scripts/stage_showcase.py`를 실행합니다. 출력한 임시 폴더의 내용만 Vercel 프로젝트의 `hr-recruiting-screener/showcase` 경로에 배치합니다. 워커·CLI·HR 화면·인증 정보는 포함하지 않습니다. 설치는 `npm install`, 빌드는 `npm run build`, 출력 폴더는 `public`입니다.
+1. GitHub 자동 배포는 빌드 시 graph-files.json에 있는 공통 모듈만 ../src에서 복사합니다. 수동 배포는 프로젝트 루트에서 `python scripts/stage_showcase.py`를 실행합니다. 출력한 임시 폴더의 내용만 Vercel 프로젝트의 `hr-recruiting-screener/showcase` 경로에 배치합니다. 워커·CLI·HR 화면·인증 정보는 포함하지 않습니다. 설치는 `npm install`, 빌드는 `npm run build`, 출력 폴더는 `public`입니다.
 2. 기본 연습은 `/api/screen`을 사용합니다. `GET /api/live`는 모델을 호출하지 않고 두 모델과 6개 역할을 사용하는 워커 연결 상태만 확인합니다. 연결이 끊기면 실시간 접수는 닫히고 기본 연습은 계속 열립니다.
 3. 운영 승인과 검증이 끝난 경우에만 Claude Code·Codex 인증이 있는 전용 환경에서 워커를 실행합니다. HR 서비스의 환경 파일, DB, Notion에 연결하지 않습니다. 서버 두 곳에만 동일한 32바이트 난수의 소문자 64자리 hex `SHOWCASE_BRIDGE_KEY`를 둡니다.
 4. 워커에는 `SHOWCASE_ALLOW_PAID=1`을 설정합니다. `PYTHONPATH=src:. python -m uvicorn showcase.worker:factory --factory --host 127.0.0.1 --port 8094 --workers 1 --no-access-log`로 실행합니다. HTTPS 중계 대상은 워커의 인증된 POST /public/jobs 및 /public/status 두 경로로 한정합니다.
 5. Vercel 운영 환경에 `SHOWCASE_WORKER_HOST`(호스트명만), `SHOWCASE_BRIDGE_KEY`, `SHOWCASE_ENABLED=1`을 설정하고 다시 배포합니다. Vercel에서 전달하는 IP를 HMAC으로 변환합니다. 단일 IP가 없으면 접수를 거절합니다. 운영 URL에서 GET /api/live 응답의 ready가 true인지 확인합니다. 중단 시 중계를 종료합니다.
+
+## Mac mini에서 실시간 검토 열기
+
+운영용 Mac mini에서 본인 계정으로 Claude Code와 Codex, Tailscale, Vercel에 로그인합니다. Node.js와 uv 또는 프로젝트 가상환경이 필요합니다. Vercel CLI가 없으면 npx를 사용합니다. 이 실행 경로는 기존 합성 PDF의 검증 요약과 역할 구성을 대조하며 이력서 원문이나 API 키를 복사하지 않습니다.
+
+프로젝트 루트에서 아래 명령을 용도에 따라 하나만 실행합니다.
+
+| 명령 | 작업 |
+| --- | --- |
+| `zsh scripts/kant-mini.zsh` | 기기, 합성 검증 기록, CLI 로그인과 Tailscale 상태만 확인합니다. |
+| `zsh scripts/kant-mini.zsh --publish` | 운영 연결 승인을 받은 뒤 사용합니다. Mac mini의 기기 도메인을 Tailscale Funnel로 공개하고 인증된 심사 API를 연결합니다. 지정된 Vercel 프로젝트의 운영용 중계 키, 호스트, 활성화 값 3개를 설정하고 기존 운영 배포를 다시 빌드합니다. |
+| `zsh scripts/kant-mini.zsh --serve` | 같은 기기에서 같은 키와 주소로 재시작할 때 씁니다. Vercel 설정은 변경하지 않습니다. |
+
+기존 Tailscale 공유 설정이 있으면 변경 없이 종료합니다. 정상 연결은 운영 사이트의 `GET /api/live`가 HTTP 200과 `{"ready":true}`를 반환해야 확인됩니다. 상태 확인은 AI 검토를 시작하지 않습니다. 터미널과 네트워크 연결을 유지하세요. Ctrl+C로 종료하거나 미니가 잠들면 실시간 검토를 이용할 수 없습니다. 기본 연습은 계속 이용할 수 있습니다.

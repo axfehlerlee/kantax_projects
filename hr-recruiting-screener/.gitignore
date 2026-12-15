@@ -57,3 +57,4 @@ htmlcov/
 /showcase/hr_screener/
 /showcase/node_modules/
 /showcase/public/
+!/tests/test_mini_live.py
