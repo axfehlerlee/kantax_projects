@@ -1,0 +1,22 @@
+[
+  "hr_screener/__init__.py",
+  "hr_screener/application/__init__.py",
+  "hr_screener/application/ingestion.py",
+  "hr_screener/application/ports.py",
+  "hr_screener/application/workflow_nodes.py",
+  "hr_screener/domain/__init__.py",
+  "hr_screener/domain/briefing.py",
+  "hr_screener/domain/card.py",
+  "hr_screener/domain/drafting.py",
+  "hr_screener/domain/evidence.py",
+  "hr_screener/domain/resume.py",
+  "hr_screener/domain/review.py",
+  "hr_screener/domain/rubric.py",
+  "hr_screener/domain/salary.py",
+  "hr_screener/domain/state.py",
+  "hr_screener/infrastructure/__init__.py",
+  "hr_screener/infrastructure/graph/__init__.py",
+  "hr_screener/infrastructure/graph/document_subgraph.py",
+  "hr_screener/infrastructure/graph/peer_review_subgraph.py",
+  "hr_screener/infrastructure/graph/workflow.py"
+]

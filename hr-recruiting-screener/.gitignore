@@ -51,3 +51,9 @@ htmlcov/
 !/tests/test_notion_client.py
 !/tests/test_upload_access.py
 !/tests/test_human_review.py
+!/tests/test_showcase_engine.py
+!/tests/test_showcase_live.py
+!/tests/test_showcase_ui.cjs
+/showcase/hr_screener/
+/showcase/node_modules/
+/showcase/public/
