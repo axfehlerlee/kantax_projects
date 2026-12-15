@@ -85,3 +85,98 @@ def test_credentials_stdin_only(monkeypatch, tmp_path):
     for argv, kwargs in commands[:3]:
         assert "--sensitive" in argv and "production" in argv and kwargs["capture_output"]
     assert "redeploy" in commands[-1][0]
+
+
+HOST = "mini.tail01.ts.net"
+STATUS = {"BackendState": "Running", "Self": {"DNSName": HOST + "."}}
+
+
+def funnel_config():
+    return {
+        "TCP": {"443": {"HTTPS": True}},
+        "Web": {HOST + ":443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8094"}}}},
+        "AllowFunnel": {HOST + ":443": True},
+    }
+
+
+@pytest.mark.parametrize("foreground", [True, False])
+def test_reuse_matching_funnel_without_start_or_stop(monkeypatch, foreground):
+    config = funnel_config()
+    routes = {"Foreground": {"sample-session": config}} if foreground else config
+    monkeypatch.setattr(live, "read_ts", lambda _, cmd, *rest: routes if rest else STATUS)
+    monkeypatch.setattr(live.subprocess, "Popen", lambda *_: pytest.fail("duplicate tunnel"))
+    assert live.checked_host(STATUS, routes) == HOST
+    process = live.start_funnel("tailscale", HOST)
+    assert process is None
+    live.stop_owned_funnel(process)
+    assert config == funnel_config()
+
+
+@pytest.mark.parametrize("bad", ["host", "port", "proxy", "path", "https", "private",
+                                  "extra", "two-sessions", "background", "malformed"])
+def test_other_services_are_untouched(monkeypatch, bad):
+    config = funnel_config()
+    handlers = config["Web"][HOST + ":443"]["Handlers"]
+    if bad == "host":
+        config["Web"]["other.tail01.ts.net:443"] = config["Web"].pop(HOST + ":443")
+    elif bad == "port":
+        config["TCP"]["8443"] = config["TCP"].pop("443")
+    elif bad == "proxy":
+        handlers["/"]["Proxy"] = "http://127.0.0.1:80940"
+    elif bad == "path":
+        handlers["/extra"] = {"Proxy": "http://127.0.0.1:8094"}
+    elif bad == "https":
+        config["TCP"]["443"]["HTTPS"] = False
+    elif bad == "private":
+        config.pop("AllowFunnel")
+    elif bad == "extra":
+        config["TCP"]["8080"] = {"HTTP": True}
+    elif bad == "two-sessions":
+        config = {"Foreground": {"a": config, "b": funnel_config()}}
+    elif bad == "background":
+        config["Foreground"] = {"a": funnel_config()}
+    else:
+        config = {"Foreground": ["invalid"]}
+    monkeypatch.setattr(live, "read_ts", lambda _, cmd, *rest: config if rest else STATUS)
+    monkeypatch.setattr(live.subprocess, "Popen", lambda *_: pytest.fail("must not start"))
+    with pytest.raises(SystemExit):
+        live.start_funnel("tailscale", HOST)
+
+
+def test_start_only_when_no_service_exists(monkeypatch):
+    calls = []
+    monkeypatch.setattr(live, "read_ts", lambda _, cmd, *rest: {} if rest else STATUS)
+    monkeypatch.setattr(live.subprocess, "Popen", lambda argv: calls.append(argv) or "ours")
+    assert live.start_funnel("tailscale", HOST) == "ours"
+    assert calls == [["tailscale", "funnel", "--https=443", "http://127.0.0.1:8094"]]
+
+
+@pytest.mark.parametrize("https_ok", [False, True])
+def test_reused_funnel_requires_https_before_publish(monkeypatch, tmp_path, https_ok):
+    from contextlib import nullcontext
+    events = []
+    running = iter([True] * (121 if not https_ok else 1) + [False])
+    listener = SimpleNamespace(bind=lambda addr: events.append("bound"))
+    worker = SimpleNamespace(start=lambda: None, is_alive=lambda: next(running), join=lambda **k: None)
+    server = SimpleNamespace(started=True, run=lambda: None, should_exit=False)
+    monkeypatch.setattr(live, "BASE", tmp_path)
+    monkeypatch.setattr(live.socket, "socket", lambda: nullcontext(listener))
+    monkeypatch.setattr(live.uvicorn, "Server", lambda *_: server)
+    monkeypatch.setattr(live.threading, "Thread", lambda **kw: worker)
+    monkeypatch.setattr(live, "time", SimpleNamespace(sleep=lambda _: None))
+    monkeypatch.setattr(live, "read_ts", lambda _, cmd, *rest: {"Foreground": {"id": funnel_config()}} if rest else STATUS)
+    monkeypatch.setattr(live.subprocess, "Popen", lambda *_: pytest.fail("duplicate tunnel"))
+    def probe(key, host=None):
+        events.append(host or "local")
+        return host is None or https_ok
+    monkeypatch.setattr(live, "probe", probe)
+    monkeypatch.setattr(live, "configure", lambda *_: events.append("publish"))
+    monkeypatch.setattr(live, "ready", lambda: events.append("check") or True)
+    if https_ok:
+        live.serve("tailscale", HOST, tmp_path)
+        assert events == ["bound", "local", HOST, "publish", "check"]
+    else:
+        with pytest.raises(SystemExit, match="HTTPS 인증"):
+            live.serve("tailscale", HOST, tmp_path)
+        assert "publish" not in events and len(events) == 122
+    assert server.should_exit and not (tmp_path / "mini-server.json").exists()
