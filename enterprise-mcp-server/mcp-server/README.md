@@ -27,30 +27,52 @@ uv run src/server.py
 | get_weather | city | city, condition(RAIN/CLEAR), rain_probability, is_rainy |
 | send_slack_approval | task_title, thread_id, metadata_fields, summary_text | success, status_code |
 
-## 실행 증빙 (YYYY-MM-DD)
+## 실행 증빙
 
-### 1. 서버 기동 로그
+### A. 로컬 호출 검증 (2026-12-30)
+
+같은 JSON-RPC 요청을 Python `httpx` 클라이언트로 보낸 결과입니다. Postman 화면은 아래 B에서 따로 채웁니다.
+SSE 방식이라 POST는 `202 Accepted`만 돌려주고, 실제 응답은 열어 둔 `GET /sse` 스트림에 `event: message`로 도착합니다.
+실행 환경에는 `SLACK_WEBHOOK_URL`을 넣지 않았고 외부 날씨 API 접속이 막혀 있어서, 날씨·Slack 도구는 폴백 응답으로 확인했습니다.
+
+#### 1. SSE 서버 기동 로그 (8001)
+서버 로그의 POST 7회: initialize, notifications/initialized, tools/list, tools/call 4회(evaluate_budget, get_weather 2회, send_slack_approval).
+
 ![SSE 서버 기동](docs/images/01-server-start.png)
 
-### 2. Postman — GET /sse 세션 획득
+#### 2. GET /sse 세션 획득
 ![GET /sse](docs/images/02-sse-session.png)
 
-### 3. Postman — initialize · notifications/initialized
+#### 3. initialize · notifications/initialized
 ![initialize](docs/images/03-initialize.png)
 
-### 4. Postman — tools/list
+#### 4. tools/list (도구 3개)
 ![tools/list](docs/images/04-tools-list.png)
 
-### 5. Postman — tools/call
+#### 5. tools/call evaluate_budget
+330,000원 지출, 한도 300,000원 → `is_exceeded: true`, `remaining_budget: -30000`.
+
 ![evaluate_budget](docs/images/05-call-budget.png)
-![get_weather](docs/images/06-call-weather.png)
-![send_slack_approval](docs/images/07-call-slack.png)
 
-### 6. Slack 승인 카드 수신
-![Slack 카드](docs/images/08-slack-card.png)
+#### 6. (심화) 예외 폴백
+외부 API 연결 실패와 Webhook 미설정에서도 서버가 멈추지 않고 안전한 기본값을 돌려줍니다.
 
-### 7. 예외 폴백 (심화)
-<!-- 없는 도시 / Webhook 미설정 시 응답 -->
+![get_weather 폴백](docs/images/06-call-weather-fallback.png)
+![send_slack_approval 폴백](docs/images/07-call-slack-fallback.png)
+
+### B. Postman 검증·Slack 수신 (YYYY-MM-DD)
+
+<!-- 실제 Webhook과 인터넷이 되는 환경에서 Postman으로 실행한 뒤 채우기 -->
+
+- [ ] Postman GET /sse — `docs/images/postman-01-sse.png`
+- [ ] Postman initialize · initialized — `docs/images/postman-02-initialize.png`
+- [ ] Postman tools/list — `docs/images/postman-03-tools-list.png`
+- [ ] Postman tools/call evaluate_budget — `docs/images/postman-04-budget.png`
+- [ ] Postman tools/call get_weather (실제 날씨) — `docs/images/postman-05-weather.png`
+- [ ] Postman tools/call send_slack_approval (`success: true`) — `docs/images/postman-06-slack.png`
+- [ ] Slack 승인 카드 수신 화면 — `docs/images/08-slack-card.png`
 
 ## 확인한 것 / 한계
-<!-- 실제로 확인한 범위만 적기 -->
+
+- 확인: 서버 기동, SSE 세션, initialize, tools/list 3종, evaluate_budget 계산, get_weather·send_slack_approval 예외 폴백 (A)
+- 아직: 실제 날씨 응답, 실제 Webhook 발송과 Slack 카드 수신, Postman 화면 (B)
