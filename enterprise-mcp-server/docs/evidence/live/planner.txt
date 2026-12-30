@@ -1,0 +1,40 @@
+Local Langfuse / 3 LangGraph runs / 19 observations / 3 ChatOpenAI generations
+ID, session, raw prompt and metadata omitted. Timestamps in KST.
+
+2026-12-30 18:53:54.279   LangGraph   gpt-6-luna / initial_plan / 강릉
+generation count = 2 · model = gpt-6-luna
+planner → ChatOpenAI → tools → get_weather_mcp_tool → evaluate_budget_tool → planner → ChatOpenAI → human_approval
+{'requires_human_review': True, 'human_approved': False}
+
+2026-12-30 18:54:05.141   LangGraph   hitl_resume
+generation count = 0
+human_approval
+{'requires_human_review': False, 'human_approved': True}
+
+2026-12-30 18:54:05.150   LangGraph   time_travel_rollback
+generation count = 1 · model = gpt-6-luna
+planner → ChatOpenAI → human_approval
+{'requires_human_review': True, 'human_approved': False}
+
+[API / same travel session · test-signed local approval]
+POST /v1/planner/plans HTTP 201
+{
+  "status": "WAITING_APPROVAL",
+  "current_plan": "강릉은 맑고 강수 확률 0%이므로 오전 바다 산책 후 점심을 즐기고 전시를 관람하는 당일 기차 여행에 좋겠습니다. 교통비 52,000원과 전시 입장료 15,000원은 총 67,000원으로 예산 250,000원 이내이며, 183,000원이 남습니다.",
+  "is_interrupted": true
+}
+
+POST /v1/slack/interactions HTTP 200
+✅ 승인 완료
+*최종 일정 상태:* CONFIRMED
+
+steps_back=2
+POST /v1/planner/plans/{thread_id}/rollback HTTP 200
+{
+  "status": "WAITING_APPROVAL",
+  "forked_plan": "오전에는 강릉 바다 산책 대신 실내 전시관을 관람한 뒤 점심을 드시고, 오후에는 계획된 전시를 둘러보는 당일 기차 여행으로 구성하세요. 기존 확인 비용은 교통 52,000원과 전시 입장료 15,000원으로 총 67,000원(잔액 183,000원)이며, 날씨는 맑고 강수 확률 0%지만 바깥 산책 대신 실내 일정을 선택하면 날씨 영향을 덜 받습니다.",
+  "is_interrupted": true
+}
+metadata.restored_checkpoint_id = [masked]
+
+© axfehlerlee | 상업적 이용 금지. 이용하려면 권리자의 사전 허락을 받아야 합니다. 허락 요청: axfehlerlee@gmail.com

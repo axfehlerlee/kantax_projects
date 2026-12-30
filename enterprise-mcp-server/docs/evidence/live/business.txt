@@ -1,0 +1,27 @@
+Local Langfuse / 2 LangGraph runs / 15 observations / 3 ChatOpenAI generations
+ID, session, raw prompt and metadata omitted. Timestamps in KST.
+
+2026-12-30 18:54:20.931   LangGraph   hierarchical_team / seongsu_popup / subgraph
+generation count = 3 · model = gpt-6-luna
+headquarter_supervisor → ChatOpenAI → fnb_team_node → fnb_developer → ChatOpenAI → headquarter_supervisor → ChatOpenAI
+
+2026-12-30 18:54:22.479   LangGraph   hierarchical_team / seongsu_popup / subgraph
+generation count = 3 · model = gpt-6-luna
+headquarter_supervisor → ChatOpenAI → fnb_team_node → fnb_developer → ChatOpenAI → headquarter_supervisor → ChatOpenAI
+
+[API / selected response fields]
+POST /v1/business/projects HTTP 201
+{
+  "status": "LAUNCH_READY",
+  "final_output": "## 시그니처 메뉴: **유자빛 꽃주악**\n\n### 1. 메뉴명·핵심 플레이팅\n한입 크기 주악 **3개**를 유자 크림 위에 올리고, 유자청 글레이즈와 말린 유자칩·식용 꽃으로 마무리합니다. 흰 크림과 노란 유자빛, 꽃 장식이 대비되도록 낮고 넓은 접시에 담아 사진에 잘 보이는 구성을 연출합니다.\n\n### 2. 플레이버·1인분 재료 원가(예상)\n\n| 구성 | 재료 및 중량 | 예상 원가 |\n|---|---|---:|\n| 주악 반죽 | 찹쌀가루 45g, 밀가루 8g, 막걸리 18g, 설탕 8g, 소금 0.5g | 약 440원 |\n| 튀김 | 흡유량 기준 식용유 12g | 약 40원 |\n| 유자 마감 | 유자청 20g, 꿀 5g, 화이트초콜릿 8g | 약 680원 |\n| 유자 크림 | 유자 크림 25g | 약 550원 |\n| 장식 | 말린 유자 1g, 식용 꽃 1g, 흑임자 0.5g | 약 350원 |\n| 포장·로스 반영 | 1인분 기준 배분 | 약 340원 |\n| **합계** | **주악 3개 기준** | **약 2,400원** |\n\n쫀득한 주악의 고소함에 유자의 산뜻한 향을 더하고, 크림의 부드러움과 화이트초콜릿의 은은한 단맛으로 균형을 맞춥니다. 원가는 구매처와 유자 원물 수급에 따라 달라질 수 있습니다.\n\n### 3. 판매가·원가율\n- **권장 판매가:** 9,800원\n- **목표 원가율:** 약 **24.5%**  \n  *(예상 원가 2,400원 ÷ 판매가 9,800원)*"
+}
+
+[Uvicorn / selected lines]
+[Top Headquarter] 본부장 지시: fnb_product_team
+[Hierarchy] 총괄 본부장 -> F&B 상품기획팀 서브그래프로 작업 위임
+[Sub-Team: F&B Product] 메뉴 기획 및 원가 산정 완료
+[Hierarchy] 하위 팀의 메뉴 사양과 원가 산정 결과를 본부에 반환
+[Top Headquarter] 본부장 지시: FINISH
+"POST /v1/business/projects HTTP/1.1" 201 Created
+
+© axfehlerlee | 상업적 이용 금지. 이용하려면 권리자의 사전 허락을 받아야 합니다. 허락 요청: axfehlerlee@gmail.com

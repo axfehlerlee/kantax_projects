@@ -1,0 +1,28 @@
+Local Langfuse / 1 LangGraph runs / 20 observations / 5 ChatOpenAI generations
+ID, session, raw prompt and metadata omitted. Timestamps in KST.
+
+2026-12-30 18:54:07.704   LangGraph   gpt-6-luna / seongsu_popup / supervisor_pattern
+generation count = 5 · model = gpt-6-luna
+marketing_supervisor → ChatOpenAI → trend_researcher → ChatOpenAI → marketing_supervisor → ChatOpenAI → copywriter → ChatOpenAI → marketing_supervisor → ChatOpenAI
+
+[API / selected response fields]
+POST /v1/marketing/campaigns HTTP 201
+{
+  "status": "COMPLETED",
+  "final_output": "**릴스·쇼츠 후킹 썸네일 카피**\n1. 성수에서 만난 유자 향 한입, 정체는?\n2. 전통 주악이 이렇게 감각적이라고?\n3. 직접 빚고 한정 굿즈까지 챙기는 성수 팝업\n\n**메인 슬로건**  \n전통을 빚고, 유자의 순간을 담다.\n\n**방문 인증샷 해시태그**  \n#성수팝업 #유자주악 #전통디저트 #한식디저트 #주악만들기 #성수데이트 #오늘의유자순간",
+  "execution_history": [
+    "[성수동 트렌드 분석]:\n**트렌드 2**  \n① 전통 디저트의 재해석: 익숙한 한식을 감각적인 비주얼로 경험. 유자 향을 살린 한입 주악과 현대적 플레이팅.  \n② 체험형·수집형 굿즈: 직접 고르고 인증하는 재미. 유자주악 DIY 세트와 한정 패키지로 연결.\n\n**인스타 카피 3**  \n“한입에 피어나는 유자의 향.”  \n“오늘 성수에서 만나는 전통의 새로움.”  \n“주악 빚고, 나만의 유자 순간을 담아봐요.”\n\n**슬로건** 전통을 빚고, 유자를 담다.  \n**해시태그** #성수팝업 #유자주악 #전통디저트 #한식디저트 #성수데이트",
+    "[바이럴 카피 기획]:\n**릴스·쇼츠 후킹 썸네일 카피**\n1. 성수에서 만난 유자 향 한입, 정체는?\n2. 전통 주악이 이렇게 감각적이라고?\n3. 직접 빚고 한정 굿즈까지 챙기는 성수 팝업\n\n**메인 슬로건**  \n전통을 빚고, 유자의 순간을 담다.\n\n**방문 인증샷 해시태그**  \n#성수팝업 #유자주악 #전통디저트 #한식디저트 #주악만들기 #성수데이트 #오늘의유자순간"
+  ]
+}
+
+[Uvicorn / selected lines]
+[Marketing Supervisor] 모델 제안: trend_researcher | 판단 근거: 현재 작업 이력에 성수 트렌드 분석이 없어 먼저 트렌드 조사를 진행해야 합니다. | 다음 작업: trend_researcher
+[Worker: Trend Researcher] 트렌드 분석 완료
+[Marketing Supervisor] 상태에 맞게 다음 작업 보정: FINISH -> copywriter
+[Marketing Supervisor] 모델 제안: FINISH | 판단 근거: 트렌드 2가지와 인스타 카피 3개, 슬로건 및 해시태그까지 모두 준비되어 기획을 마감합니다. | 다음 작업: copywriter
+[Worker: Copywriter] 바이럴 카피 작성 완료
+[Marketing Supervisor] 모델 제안: FINISH | 판단 근거: 트렌드 2가지와 인스타 카피 3개, 슬로건 및 해시태그가 모두 준비되어 기획을 마감합니다. | 다음 작업: FINISH
+"POST /v1/marketing/campaigns HTTP/1.1" 201 Created
+
+© axfehlerlee | 상업적 이용 금지. 이용하려면 권리자의 사전 허락을 받아야 합니다. 허락 요청: axfehlerlee@gmail.com

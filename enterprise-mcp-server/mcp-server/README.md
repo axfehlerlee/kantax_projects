@@ -31,7 +31,7 @@ uv run src/server.py
 
 ### A. 로컬 호출 검증 (2026-12-30)
 
-같은 JSON-RPC 요청을 Python `httpx` 클라이언트로 보낸 결과입니다. Postman CLI 기록은 아래 B에서 따로 채웁니다.
+같은 JSON-RPC 요청을 Python `httpx` 클라이언트로 보낸 결과입니다. 아래 B에서 Postman 데스크톱 화면과 CLI 기록을 함께 볼 수 있습니다.
 SSE 방식이라 POST는 `202 Accepted`만 돌려주고, 실제 응답은 열어 둔 `GET /sse` 스트림에 `event: message`로 도착합니다.
 실행 환경에는 `SLACK_WEBHOOK_URL`을 넣지 않았고 외부 날씨 API 접속이 막혀 있어서, 날씨·Slack 도구는 폴백 응답으로 확인했습니다.
 
@@ -62,6 +62,8 @@ SSE 방식이라 POST는 `202 Accepted`만 돌려주고, 실제 응답은 열어
 
 ### B. Postman 검증과 Slack 카드 수신
 
+[Postman 데스크톱 4단계](../README.md#postman-desktop) · [Slack 발송 성공 화면](../docs/evidence/live/postman-slack.png)
+
 [Postman CLI 요청과 SSE 응답](../README.md#postman-run)을 같은 세션에서 확인했습니다.
 
 - [x] [GET /sse와 endpoint 발급](../docs/evidence/postman-01-sse.png)
@@ -75,7 +77,7 @@ SSE 방식이라 POST는 `202 Accepted`만 돌려주고, 실제 응답은 열어
 ## 확인한 것 / 한계
 
 - 확인: 서버 기동, SSE 세션, initialize, tools/list 3종, evaluate_budget 계산, get_weather·send_slack_approval 예외 폴백 (A)
-- [실제 Slack 수신과 승인·반려](../README.md#slack-hitl)는 별도 실행입니다. Postman CLI 실습에서는 로컬 수신기를 사용했습니다.
+- [Postman 데스크톱 실발송](../README.md#postman-slack)에서 실습 카드 한 건의 Slack 응답을 확인했습니다. 앞선 CLI의 예산 카드 호출은 로컬 수신기 점검용입니다. [이전 강릉 카드 수신과 승인·반려](../README.md#slack-hitl)는 다른 일정의 기록입니다.
 
 플래너 승인용 카드는 진행 중인 요청의 `approval_id`가 필요합니다. 해당 값은 플래너가 전달합니다. 이전 카드와 독립 발송 예시는 카드 수신만 확인합니다.
 
