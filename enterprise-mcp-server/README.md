@@ -162,9 +162,32 @@ Postman에서 HTTP 요청 탭 두 개를 엽니다. 첫 탭은 응답을 계속 
 | 카드 수신 | Slack에서 확인 | 위 수신 캡처의 제목, 금액, 승인·반려 버튼 |
 | 여행 일정 확정 | 플래너 웹에서 확인 | [여행 GIF](docs/demos/travel-planner.gif) |
 | 버튼 수신 API와 저장 상태 | 로컬에서 확인 | 아래 테스트용 서명, PostgreSQL 체크포인트 및 HTTP 로그 |
-| 실제 Slack 버튼 → 외부 HTTPS → 서버 재개 | 미확인 | 새 대기 카드와 외부 요청 경로 필요 |
+| Slack 버튼 → Socket Mode → 임시 로컬 중계 → 일정 재개 | 실제 클릭 확인 | [두 일정의 처리 로그와 DB 재연결 결과](#slack-live) |
+| Slack → 공개 HTTPS 직접 전송 | 미확인 | Slack 원본 요청의 HTTP 서명 검증 필요 |
 
-#### 서버에서 검증한 부분
+<a id="slack-live"></a>
+
+#### Slack에서 직접 승인·반려한 결과 · 2026-12-30 KST
+
+웹 시연과 별도로 합성 모델로 두 일정을 만들었습니다. 두 요청 모두 HTTP 201과 `WAITING_APPROVAL`을 반환했습니다. 실습용 Slack 앱에 도착한 강릉 카드에서 **승인**, 부산 카드에서 **반려**를 한 번씩 눌렀습니다.
+
+| 일정 | Slack 버튼 | 로컬 API | 수신부터 ACK 전송까지 | PostgreSQL 재연결 후 |
+| --- | --- | --- | --- | --- |
+| A · 강릉 | 승인 | HTTP 200 | 18 ms | `CONFIRMED` |
+| B · 부산 | 반려 | HTTP 200 | 23 ms | `REJECTED` |
+
+[Slack Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode/)로 실제 버튼 이벤트(`block_actions`)를 받았습니다. 임시 중계기가 필요한 필드를 폼으로 만들어 테스트 키로 서명한 뒤 로컬 `POST /v1/slack/interactions`에 전달했습니다. 플래너는 대기 중인 각 일정을 재개했습니다. 같은 폼을 로컬에서 한 번씩 다시 보내자 두 요청 모두 HTTP 400으로 차단됐고 최초 결정이 유지됐습니다.
+
+아래는 임시 중계기의 실행 로그입니다. ACK 시간은 중계기가 이벤트를 받은 뒤 Slack에 응답을 보낼 때까지 측정했습니다. 검증 후 중계기와 테스트 DB를 종료했습니다. 공개 HTTPS로 Slack이 직접 보낸 요청의 서명은 이번 실행에서 검증하지 않았습니다.
+
+```text
+17:25:14 A APPROVE interactive block_actions api 200 ACK ms 18 persist CONFIRMED replay 400
+17:26:22 B REJECT interactive block_actions api 200 ACK ms 23 persist REJECTED replay 400
+17:26:22 verified after database reconnection CONFIRMED / REJECTED
+17:26:25 closed local socket and demonstration services
+```
+
+#### 로컬 모의 요청으로 검증한 부분
 
 격리된 PostgreSQL 17에 합성 일정을 만들고 연결 풀을 다시 열었습니다. FastMCP 도구가 만든 버튼을 로컬 수신기로 받아 테스트 키로 서명한 폼을 [콜백 API](smart-planner/src/planner/presentation/routers/v1/slack_router.py)에 보냈습니다. 외부 Slack 전송과 모델 호출 없이 [워크플로우 엔진](smart-planner/src/planner/infrastructure/langgraph/engine.py)이 대기하던 상태를 이어서 처리했습니다.
 
@@ -183,9 +206,9 @@ Postman에서 HTTP 요청 탭 두 개를 엽니다. 첫 탭은 응답을 계속 
 
 #### 발송 성공 후 버튼을 사용할 수 없는 경우
 
-수신 앱의 서명 키와 승인자 목록이 비어 있으면 수신 API는 HTTP 503을 반환합니다. 발송용 Webhook만으로는 버튼 요청을 받을 수 없습니다. 로컬 루프백 주소는 Slack에서 접근할 수 없습니다. 검증 시작 시 로컬 설정에 콜백 서명 키와 승인자 목록이 없었습니다. Slack 앱의 실제 요청 주소와 공개 경로 연결은 별도 확인이 필요합니다.
+수신 앱의 서명 키와 승인자 목록이 비어 있으면 수신 API는 HTTP 503을 반환합니다. 발송용 Webhook만으로는 버튼 요청을 받을 수 없습니다. 로컬 루프백 주소는 Slack에서 접근할 수 없습니다. 위 실습용 중계기는 종료했습니다. 공개 HTTPS 방식으로 연결하려면 아래 설정이 필요합니다.
 
-#### 실제 버튼 연결 방법
+#### 공개 HTTPS로 버튼 요청을 받는 방법
 
 1. **발송** — MCP 서버의 `SLACK_WEBHOOK_URL`은 카드 전송에만 사용합니다. 플래너에는 같은 Slack 앱의 `SLACK_SIGNING_SECRET`과 승인·반려를 허용할 `SLACK_APPROVER_IDS`를 로컬 환경변수로 설정합니다. 목록은 쉼표로 구분합니다. [환경변수 예시](smart-planner/.env.example)
 2. **수신** — Slack 앱의 **Interactivity & Shortcuts**에서 Interactivity를 켭니다. 요청 주소는 외부에서 접근할 수 있는 HTTPS 경로 `POST /v1/slack/interactions`로 지정합니다. 이 경로만 프록시로 전달하고 요청 본문 원문과 서명·시각 헤더를 보존합니다. [Slack 서명 검증](https://docs.slack.dev/authentication/verifying-requests-from-slack/) · [상호작용 요청과 응답](https://docs.slack.dev/interactivity/handling-user-interaction/)
@@ -271,4 +294,4 @@ flowchart LR
 
 실습 서버는 로컬에서 실행합니다. `PLANNER_ADMIN_TOKEN` 설정 시 일반 워크플로우 API 요청에 `X-Planner-Admin-Token` 헤더가 필요합니다. [Slack 콜백](#slack-hitl)은 별도 서명과 승인자 권한을 검사합니다.
 
-각 서버 디렉터리에서 `PYTHONPATH=src uv run --locked python -m unittest discover -s tests -v`로 검증합니다. `CH5_TEST_DATABASE_URL`을 격리된 빈 테스트 DB로 지정하면 PostgreSQL E2E도 실행됩니다. 기존 DB나 운영 DB를 사용하지 마세요. 실제 Slack 버튼 콜백, Postman 화면과 Langfuse 트레이스는 아직 검증하지 않았습니다.
+각 서버 디렉터리에서 `PYTHONPATH=src uv run --locked python -m unittest discover -s tests -v`로 검증합니다. `CH5_TEST_DATABASE_URL`을 격리된 빈 테스트 DB로 지정하면 PostgreSQL E2E도 실행됩니다. 기존 DB나 운영 DB를 사용하지 마세요. [Slack 버튼 승인·반려](#slack-live)는 Socket Mode로 확인했습니다. 공개 HTTPS 직접 수신, Postman 화면과 Langfuse 트레이스는 아직 검증하지 않았습니다.
