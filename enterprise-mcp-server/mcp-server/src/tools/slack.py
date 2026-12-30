@@ -12,10 +12,9 @@ def register_slack_tools(mcp: FastMCP) -> None:
         thread_id: str,
         metadata_fields: dict[str, str],
         summary_text: str,
-        webhook_url: str | None = None,
     ) -> dict:
         """인간 승인(HITL)이 필요한 워크플로우를 위해 Slack으로 인터렉티브 Block Kit 카드를 발송합니다."""
-        target_webhook = webhook_url or os.getenv("SLACK_WEBHOOK_URL","")
+        target_webhook = os.getenv("SLACK_WEBHOOK_URL", "")
         if not target_webhook:
             return {"success": False, "message": "SLACK_WEBHOOK_URL이 설정되지 않았습니다."}
 
@@ -60,5 +59,5 @@ def register_slack_tools(mcp: FastMCP) -> None:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 res = await client.post(target_webhook, json={"text": f"[{task_title}] 심사 요청", "blocks": blocks})
                 return {"success": res.status_code == 200, "status_code": res.status_code}
-        except Exception as exc:
-            return {"success": False, "error": str(exc)}
+        except Exception:
+            return {"success": False, "error": "Slack 전송 실패"}

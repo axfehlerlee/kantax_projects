@@ -13,7 +13,7 @@ register_all_tools(mcp)
 
 if __name__ == "__main__":
     port = int(os.getenv("MCP_PORT", 8001))
-    host = os.getenv("MCP_HOST", "0.0.0.0")
+    host = os.getenv("MCP_HOST", "127.0.0.1")
 
-    # Streamable HTTP (SSE) 모드로 구동
+    # SSE 모드로 구동
     mcp.run(transport="sse", host=host, port=port)

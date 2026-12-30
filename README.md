@@ -16,7 +16,7 @@ Python, 프론트엔드, 백엔드, 데이터 분석 및 AI 애플리케이션�
 | [3 · 팝업 마케팅팀](enterprise-mcp-server/README.md#marketing) | [팀장의 판단 근거 → 트렌드 분석 → 바이럴 카피 완성 · 21.65초](enterprise-mcp-server/docs/demos/marketing.gif) | HTTP 201 · `COMPLETED` · 작업 이력 2건 |
 | [4 · 팝업 신사업 추진본부](enterprise-mcp-server/README.md#business) | [본부 위임 → 디저트 기획과 원가 산정 → 본부 최종 검토 · 21.60초](enterprise-mcp-server/docs/demos/business.gif) | HTTP 201 · `LAUNCH_READY` · 예상 원가율 27.0% |
 
-**실행 범위** · 2026-12-30에 로컬에서 실행했습니다. 여행 플래너는 브라우저 화면을 캡처했고, 나머지 네 편은 실제 요청·응답과 로그를 애니메이션으로 편집했습니다. 여행·마케팅·신사업은 로컬 구현본으로 실행했습니다. 이 브랜치의 마케팅·신사업 폴더에는 파일 구조만 있습니다.
+**실행 범위** · 2026-12-30에 로컬에서 실행했습니다. 여행 플래너는 브라우저 화면을 캡처했고, 나머지 네 편은 실제 요청·응답과 로그를 애니메이션으로 편집했습니다. 여행·마케팅·신사업은 로컬 구현본으로 실행했습니다. 마케팅·신사업 API 구현은 이후 통합했고 합성 모델과 격리 PostgreSQL로 재검증했습니다.
 
 **CH5 과제 1 제출 증빙**에는 [12월 1일 챗봇 실행 캡처](rag-enterprise-api/docs/images/ch4-chatbot-2026-12-01.png)도 포함합니다. 기존 파일명은 `ch4-`로 시작하며, 12월 30일에 같은 예시 규정으로 다시 실행한 결과는 위 GIF에서 확인할 수 있습니다.
 

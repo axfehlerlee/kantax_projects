@@ -19,6 +19,8 @@ def _weather_risk(state: PlannerWorkflowState) -> bool:
                 result = json.loads(message.content)
             except json.JSONDecodeError:
                 continue
+            if isinstance(result, dict) and (result.get("error") or result.get("condition") == "UNKNOWN"):
+                return True  # 기상 확인 실패는 관리자 검토로 보낸다.
             if isinstance(result, dict) and not result.get("error"):
                 is_rainy = result.get("is_rainy")
                 if isinstance(is_rainy, bool):

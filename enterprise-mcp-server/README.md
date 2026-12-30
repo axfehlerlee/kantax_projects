@@ -10,13 +10,13 @@
 | --- | --- | --- |
 | [mcp-server](mcp-server/src/server.py) | SSE 연결과 공용 도구 3개 | Python 실행 화면 7장, 외부 날씨 조회, Slack 카드 발송 확인 |
 | [smart-planner](smart-planner/src/main.py) | 여행 일정 생성, 승인, 롤백 | 로컬 화면에서 일정 생성·승인·확정 확인. 롤백·Langfuse 증빙 대기 |
-| [마케팅팀](smart-planner/src/marketing/) · [신사업 추진본부](smart-planner/src/business/) | 팀장의 작업자 선택과 본부의 하위 팀 위임 | 로컬에서 두 API 모두 HTTP 201 확인. 이 브랜치에는 두 도메인의 파일 구조만 포함 |
+| [마케팅팀](smart-planner/src/marketing/) · [신사업 추진본부](smart-planner/src/business/) | 팀장의 작업자 선택과 본부의 하위 팀 위임 | 로컬에서 두 API 모두 HTTP 201 확인. 현재 두 도메인 구현과 라우터 통합 |
 
 ### GIF를 보는 방법
 
 2026-12-30 로컬 실행 기록입니다. 여행 플래너는 브라우저에서 입력·생성·승인 화면을 촬영했습니다. 나머지 네 편은 Python 클라이언트가 받은 응답과 서버 로그에서 핵심 필드를 발췌해 순서대로 보여줍니다. 초 단위 표기는 GIF 한 바퀴의 재생 시간입니다.
 
-사내 규정 챗봇은 별도 RAG 앱에서 실행했습니다. 여행·마케팅·신사업은 세 도메인이 연결된 로컬 구현본으로 실행했습니다. 이 브랜치에서 실행할 수 있는 API는 [앱 진입점](smart-planner/src/main.py)에서 확인할 수 있습니다. 아래 검증 기준에는 추가로 확인할 항목도 포함합니다.
+사내 규정 챗봇은 별도 RAG 앱에서 실행했습니다. 여행·마케팅·신사업은 세 도메인이 연결된 로컬 구현본으로 실행했습니다. 현재 통합 API는 [앱 진입점](smart-planner/src/main.py)에서 확인할 수 있습니다. 아래 검증 기준에는 추가로 확인할 항목도 포함합니다.
 
 ## 실행 준비
 
@@ -218,3 +218,10 @@ flowchart LR
 - [ ] 비밀값, Webhook 주소, DB 접속 정보, 세션 ID, Slack 사용자 정보와 개인 경로를 가립니다. 요청 예시와 모의 실행은 실제 연동 결과와 구분합니다.
 - [ ] 두 서버의 `.env.example`을 확인하고 `.env`와 `.venv/`가 추적 파일 및 제출 이력에 없는지 점검합니다.
 - [ ] 튜터에게 저장소 루트 URL 한 개 또는 과제별 폴더 URL 제출 여부와 허용되는 브랜치를 확인합니다.
+
+## 통합 후 검증 (2026-12-30)
+기존 로컬 실제 실행 증빙은 유지하고 마케팅·신사업 API와 라우터를 제출 코드에 통합했습니다. 합성 모델과 격리 PostgreSQL 17에서 총 10개 자동 테스트를 통과했습니다. HTTP 201, 반복 요청 시 상태 초기화와 도메인별 체크포인트 분리, 연결 풀 재개 후 승인 유지·중복 승인 차단, Slack 서명·요청 시각·본문 검증, 원격 API 접근 제한, 임의 Webhook 제거, 날씨 미확인 시 관리자 검토를 확인했습니다. 이전 기상 실패 캡처는 당시 결과이며 현재 실패 응답은 `UNKNOWN`입니다.
+
+두 서버는 로컬 실습 전용입니다. 외부 공개 운영에는 별도 인증·권한 설계가 필요합니다. `SLACK_SIGNING_SECRET`을 설정하지 않으면 Slack 버튼 수신 요청은 차단됩니다. `PLANNER_ADMIN_TOKEN` 설정 시 API 요청에 `X-Planner-Admin-Token` 헤더가 필요합니다. 기존 브라우저 실습은 로컬에서 토큰 미설정 상태로 실행합니다.
+
+각 서버 디렉터리에서 `PYTHONPATH=src uv run --locked python -m unittest discover -s tests -v`로 검증합니다. `CH5_TEST_DATABASE_URL`을 격리된 빈 테스트 DB로 지정하면 PostgreSQL E2E도 실행됩니다. 기존 DB나 운영 DB를 사용하지 마세요. 통합 후 추가 유료 모델 호출, 실제 Slack 발송, Postman 화면, Langfuse 운영 전송, 실제 Slack 버튼 재개는 미검증입니다.

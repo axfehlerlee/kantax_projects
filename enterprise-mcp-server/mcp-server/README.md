@@ -15,8 +15,8 @@ mcp-server/
 
 ## 실행
 ```sh
-cp .env.example .env   # SLACK_WEBHOOK_URL 입력
-uv sync
+cp -n .env.example .env   # SLACK_WEBHOOK_URL 입력
+uv sync --locked
 uv run src/server.py
 ```
 
@@ -55,7 +55,7 @@ SSE 방식이라 POST는 `202 Accepted`만 돌려주고, 실제 응답은 열어
 ![evaluate_budget](docs/images/05-call-budget.png)
 
 #### 6. (심화) 예외 폴백
-외부 API 연결 실패와 Webhook 미설정에서도 서버가 멈추지 않고 안전한 기본값을 돌려줍니다.
+외부 API 연결 실패와 Webhook 미설정에서도 서버가 멈추지 않고 이전 실행의 폴백 응답입니다. 통합 후 날씨 미확인 응답은 UNKNOWN입니다.
 
 ![get_weather 폴백](docs/images/06-call-weather-fallback.png)
 ![send_slack_approval 폴백](docs/images/07-call-slack-fallback.png)
@@ -76,3 +76,5 @@ SSE 방식이라 POST는 `202 Accepted`만 돌려주고, 실제 응답은 열어
 
 - 확인: 서버 기동, SSE 세션, initialize, tools/list 3종, evaluate_budget 계산, get_weather·send_slack_approval 예외 폴백 (A)
 - 아직: 실제 날씨 응답, 실제 Webhook 발송과 Slack 카드 수신, Postman 화면 (B)
+
+기본 바인딩은 127.0.0.1입니다. Slack 전송 URL은 환경 설정값만 사용합니다. 통합 검증 방법은 [전체 README](../README.md)를 참고하세요.

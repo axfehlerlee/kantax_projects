@@ -17,8 +17,8 @@ src/
 # 터미널 1: 공용 MCP 서버
 cd ../mcp-server && uv run src/server.py
 # 터미널 2: 메인 서버
-cp .env.example .env   # 키·DB·Langfuse 입력
-uv sync
+cp -n .env.example .env   # 키·DB·Langfuse 입력
+uv sync --locked
 cd src && uv run uvicorn main:app --port 8000
 ```
 <!-- 실제로 쓴 실행 명령으로 바꾸기 -->
@@ -34,31 +34,13 @@ cd src && uv run uvicorn main:app --port 8000
 | POST /v1/slack/interactions | Slack 버튼 → 재개 |
 | POST /v1/planner/plans/{thread_id}/rollback | checkpoint 포크 롤백 |
 
-### 실행 증빙 (YYYY-MM-DD)
-1. 두 서버 동시 구동 로그 — ![](docs/images/planner-01-servers.png)
-2. 일정 생성: `WAITING_APPROVAL`, `is_interrupted: true` — ![](docs/images/planner-02-create.png)
-3. Slack 승인 카드 수신 — ![](docs/images/planner-03-slack-card.png)
-4. 승인 재개: `CONFIRMED` — ![](docs/images/planner-04-confirmed.png)
-5. 롤백 실행 — ![](docs/images/planner-05-rollback.png)
-6. Langfuse 트레이스 — ![](docs/images/planner-06-langfuse.png)
-
----
-
-## 과제 3. 팝업스토어 바이럴 마케팅팀 (Supervisor)
-
 ### 실행 증빙
-1. POST /v1/marketing/campaigns → 201, `final_output`, `execution_history` — ![](docs/images/marketing-01-response.png)
-2. 라우팅 로그: trend_researcher → copywriter → FINISH (+ reasoning) — ![](docs/images/marketing-02-log.png)
+[실제 여행 플래너 화면](../docs/demos/travel-planner.gif)
 
----
+## 과제 3 · 마케팅팀
+`POST /v1/marketing/campaigns` — 팀장·트렌드·카피 작업. [실행 GIF](../docs/demos/marketing.gif)
 
-## 과제 4. 팝업 신사업 추진본부 (Hierarchical Team)
+## 과제 4 · 신사업 추진본부
+`POST /v1/business/projects` — 독립 하위 팀 위임. [실행 GIF](../docs/demos/business.gif)
 
-### 실행 증빙
-1. POST /v1/business/projects → 201, `LAUNCH_READY`, 디저트 스펙·원가율 — ![](docs/images/business-01-response.png)
-2. 계층 위임·복귀 로그 — ![](docs/images/business-02-log.png)
-
----
-
-## 확인한 것 / 한계
-<!-- 실제 확인한 범위, 미구현·미확인 항목 -->
+현재 구현과 통합 검증 범위·보안 설정·미검증 항목은 [전체 README](../README.md)를 참고하세요.
