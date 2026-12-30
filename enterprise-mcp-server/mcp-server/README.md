@@ -25,7 +25,7 @@ uv run src/server.py
 |---|---|---|
 | evaluate_budget | expenses[{item, cost}], limit | total_cost, remaining_budget, is_exceeded, item_count |
 | get_weather | city | city, condition(RAIN/CLEAR), rain_probability, is_rainy |
-| send_slack_approval | task_title, thread_id, metadata_fields, summary_text | success, status_code |
+| send_slack_approval | task_title, thread_id, metadata_fields, summary_text, approval_id(플래너 승인용) | success, status_code |
 
 ## 실행 증빙
 
@@ -60,7 +60,7 @@ SSE 방식이라 POST는 `202 Accepted`만 돌려주고, 실제 응답은 열어
 ![get_weather 폴백](docs/images/06-call-weather-fallback.png)
 ![send_slack_approval 폴백](docs/images/07-call-slack-fallback.png)
 
-### B. Postman 검증·Slack 수신 (YYYY-MM-DD)
+### B. Postman 검증과 Slack 카드 수신
 
 <!-- 실제 Webhook과 인터넷이 되는 환경에서 Postman으로 실행한 뒤 채우기 -->
 
@@ -70,11 +70,13 @@ SSE 방식이라 POST는 `202 Accepted`만 돌려주고, 실제 응답은 열어
 - [ ] Postman tools/call evaluate_budget — `docs/images/postman-04-budget.png`
 - [ ] Postman tools/call get_weather (실제 날씨) — `docs/images/postman-05-weather.png`
 - [ ] Postman tools/call send_slack_approval (`success: true`) — `docs/images/postman-06-slack.png`
-- [ ] Slack 승인 카드 수신 화면 — `docs/images/08-slack-card.png`
+- [x] [강릉 일정 승인 카드 실제 수신 화면](../docs/evidence/slack-received.png) · 세션 ID와 주변 영역 비공개
 
 ## 확인한 것 / 한계
 
 - 확인: 서버 기동, SSE 세션, initialize, tools/list 3종, evaluate_budget 계산, get_weather·send_slack_approval 예외 폴백 (A)
-- 아직: 실제 날씨 응답, 실제 Webhook 발송과 Slack 카드 수신, Postman 화면 (B)
+- 추가 확인: [날씨 응답과 Slack 수신 증빙](../README.md#slack-hitl). Postman 직접 호출과 실제 Slack 버튼 클릭 검증은 남아 있습니다.
+
+플래너 승인용 카드는 진행 중인 요청의 `approval_id`가 필요합니다. 해당 값은 플래너가 전달합니다. 이전 카드와 독립 발송 예시는 카드 수신만 확인합니다.
 
 기본 바인딩은 127.0.0.1입니다. Slack 전송 URL은 환경 설정값만 사용합니다. 통합 검증 방법은 [전체 README](../README.md)를 참고하세요.

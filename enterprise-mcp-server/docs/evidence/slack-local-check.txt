@@ -1,0 +1,22 @@
+2026-12-30 KST | Loopback verification | synthetic Slack messages and synthetic model
+Planner HTTP 201 x 2 | FastMCP SSE -> local Block Kit sink x 2
+POST /v1/slack/interactions | test signatures | PostgreSQL 17
+Missing headers             HTTP 401  BLOCKED
+Changed body                HTTP 401  BLOCKED
+Expired signature           HTTP 401  BLOCKED
+Unauthorized user           HTTP 403  BLOCKED
+Button vs. decision         HTTP 400  BLOCKED
+Wrong pending card          HTTP 400  BLOCKED
+Database re-open | WAITING_APPROVAL x 2
+APPROVE                     HTTP 200  CONFIRMED
+  elapsed_ms 9
+Replay APPROVE              HTTP 400  BLOCKED
+Opposite after APPROVE      HTTP 400  BLOCKED
+REJECT                      HTTP 200  REJECTED
+  elapsed_ms 7
+Replay REJECT               HTTP 400  BLOCKED
+Opposite after REJECT       HTTP 400  BLOCKED
+Concurrent decisions        HTTP 200 + HTTP 400
+PostgreSQL final states    CONFIRMED / REJECTED / single winner
+External calls             Slack 0 | LLM 0
+VERIFIED

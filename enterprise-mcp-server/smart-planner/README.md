@@ -31,7 +31,7 @@ cd src && uv run uvicorn main:app --port 8000
 |---|---|
 | POST /v1/planner/plans | 일정 생성 → interrupt로 승인 대기 |
 | POST /v1/planner/plans/{thread_id}/approval | 승인/수정/반려로 재개 |
-| POST /v1/slack/interactions | Slack 버튼 → 재개 |
+| POST /v1/slack/interactions | [서명·승인자·현재 승인 요청 확인 후 재개](../README.md#slack-hitl) |
 | POST /v1/planner/plans/{thread_id}/rollback | checkpoint 포크 롤백 |
 
 ### 실행 증빙

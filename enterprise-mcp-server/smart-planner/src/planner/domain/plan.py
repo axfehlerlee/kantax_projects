@@ -8,6 +8,7 @@ class ApprovalDecision:
     action: ApprovalAction
     comment: str | None = None
     override_budget: float | None = None
+    approval_id: str | None = None
 
 @dataclass
 class Itinerary:
