@@ -11,6 +11,7 @@ class WorkflowExecutionResult:
     plan_content: str
     is_interrupted: bool
     interrupt_payload: dict[str, Any] | None = None
+    approval_id: str | None = None
 
 @runtime_checkable
 class PlannerWorkflowEngine(Protocol):

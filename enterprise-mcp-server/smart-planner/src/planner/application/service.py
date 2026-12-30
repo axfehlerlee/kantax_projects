@@ -31,12 +31,13 @@ class PlannerApplicationService:
         )
 
         # HITL 인터럽트 발생 시 알림 도메인 포트를 통해 외부에 승인 요청
-        if result.is_interrupted:
+        if result.is_interrupted and result.approval_id:
             await self._notification_service.send_approval_request(
                 thread_id=thread_id,
                 city=city,
                 max_budget=max_budget,
                 plan_summary=result.plan_content,
+                approval_id=result.approval_id,
             )
 
         return result

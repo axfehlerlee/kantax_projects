@@ -10,7 +10,7 @@ Python, 프론트엔드, 백엔드, 데이터 분석 및 AI 애플리케이션�
 
 | 과제 | 실행 흐름 | 확인한 결과 |
 | --- | --- | --- |
-| [공통 · FastMCP](enterprise-mcp-server/README.md#mcp) | [연결 → 예산 초과 → 강릉 날씨 → Slack 승인 카드 발송 · 23.08초](enterprise-mcp-server/docs/demos/common-mcp.gif) | 실행 화면 7장과 도구 응답, Slack 발송 HTTP 200 확인. Postman 캡처 대기 |
+| [공통 · FastMCP](enterprise-mcp-server/README.md#mcp) | [연결 → 예산 초과 → 강릉 날씨 → Slack 승인 카드 발송 · 23.08초](enterprise-mcp-server/docs/demos/common-mcp.gif) | 실행 화면 7장과 도구 응답, Slack 발송 HTTP 200 및 [카드 수신](enterprise-mcp-server/README.md#slack-hitl) 확인. Postman 캡처 대기 |
 | [1 · 사내 규정 챗봇](enterprise-mcp-server/README.md#policy) | [문서 분할 → 중복 건너뛰기 → 재택근무 코어타임과 인용 · 19.10초](enterprise-mcp-server/docs/demos/policy-chatbot.gif) | 최초 적재 1건, 재요청 생략 1건. 인사팀 규정 1쪽에서 근거 확인 |
 | [2 · 스마트 여행 플래너](enterprise-mcp-server/README.md#planner) | [강릉 당일치기 생성 → 승인 대기 → 화면 승인 → 일정 확정 · 23.90초](enterprise-mcp-server/docs/demos/travel-planner.gif) | 강릉 예산 25만 원, 예상 지출 12만 6천 원. 웹 승인 확인 |
 | [3 · 팝업 마케팅팀](enterprise-mcp-server/README.md#marketing) | [팀장의 판단 근거 → 트렌드 분석 → 바이럴 카피 완성 · 21.65초](enterprise-mcp-server/docs/demos/marketing.gif) | HTTP 201 · `COMPLETED` · 작업 이력 2건 |

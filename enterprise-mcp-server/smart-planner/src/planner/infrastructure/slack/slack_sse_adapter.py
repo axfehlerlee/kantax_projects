@@ -18,8 +18,9 @@ class SlackSSEMCPNotificationAdapter(NotificationDomainService):
         city: str,
         max_budget: float,
         plan_summary: str,
+        approval_id: str,
     ) -> bool:
-        logger.info("[Slack Remote Adapter] 공용 MCP 서버로 알림 전송 위임: thread=%s", thread_id)
+        logger.info("[Slack Remote Adapter] 승인 카드 발송 요청")
         try:
             async with RemoteMCPSessionFactory.connect_sse(self.endpoint_url) as session:
                 res = await session.call_tool(
@@ -29,12 +30,13 @@ class SlackSSEMCPNotificationAdapter(NotificationDomainService):
                         "thread_id": thread_id,
                         "metadata_fields": {"여행 도시": city, "가용 예산": f"{max_budget:,.0f}원"},
                         "summary_text": plan_summary,
+                        "approval_id": approval_id,
                     },
                 )
                 if not res.content:
                     return False
                 payload = json.loads(res.content[0].text)
                 return payload.get("success", False)
-        except Exception as exc:
-            logger.error("[Slack Remote Adapter] MCP 도구 호출 실패: %s", exc)
+        except Exception:
+            logger.error("[Slack Remote Adapter] MCP 도구 호출 실패")
             return False

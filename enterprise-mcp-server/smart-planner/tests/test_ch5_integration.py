@@ -1,11 +1,15 @@
 # © axfehlerlee | 상업적 이용 금지. 이용하려면 권리자의 사전 허락을 받아야 합니다. 허락 요청: axfehlerlee@gmail.com
 # © axfehlerlee | Synthetic tests only; no external sending or paid models.
+import asyncio
 import hashlib
 import hmac
 import json
 import os
+import secrets
 import time
+import uuid
 import unittest
+from contextlib import ExitStack
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from urllib.parse import urlencode
@@ -14,6 +18,7 @@ import httpx
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, ToolMessage
 from main import app
+from planner.infrastructure.slack.slack_sse_adapter import SlackSSEMCPNotificationAdapter
 from planner.presentation.dependencies import provide_planner_service
 from planner.domain.enums import PlanStatus
 from planner.infrastructure.langgraph.nodes import _weather_risk
@@ -38,6 +43,40 @@ class PlannerModel:
         return self
     def invoke(self, _prompt):
         return AIMessage(content="Synthetic travel plan: 100000 KRW")
+
+
+async def post_signed_button(
+    client, thread_id="synthetic", approval_id="fixture", action="APPROVE", *,
+    user="synthetic-reviewer", action_id=None, block_id="approval_actions",
+    duplicate_form=False, two_buttons=False, offset=0, tamper=False,
+):
+    """Slack 폼 인코딩 이후 원문 기준의 합성 서명"""
+    value = {"thread_id": thread_id, "approval_id": approval_id, "action": action}
+    button = {
+        "type": "button",
+        "block_id": block_id,
+        "action_id": action_id or ("approve_action" if action == "APPROVE" else "reject_action"),
+        "value": json.dumps(value),
+    }
+    data = {"type": "block_actions", "user": {"id": user}, "actions": [button] * (2 if two_buttons else 1)}
+    body = urlencode({"payload": json.dumps(data)}).encode()
+    if duplicate_form:
+        body += b"&" + body
+    timestamp = str(int(time.time()) + offset)
+    digest = hmac.new(
+        settings.SLACK_SIGNING_SECRET.encode(),
+        b"v0:" + timestamp.encode() + b":" + body,
+        hashlib.sha256,
+    ).hexdigest()
+    return await client.post(
+        "/v1/slack/interactions",
+        content=body + b"&extra=1" if tamper else body,
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "X-Slack-Request-Timestamp": timestamp,
+            "X-Slack-Signature": "v0=" + digest,
+        },
+    )
 
 
 class BoundaryTests(unittest.IsolatedAsyncioTestCase):
@@ -71,24 +110,49 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         previous = app.dependency_overrides[provide_planner_service]
         app.dependency_overrides[provide_planner_service] = lambda: service
         self.addCleanup(app.dependency_overrides.__setitem__, provide_planner_service, previous)
-        data = {"type":"block_actions", "actions":[{"action_id":"approve_action", "value":json.dumps({"thread_id":"synthetic", "action":"APPROVE"})}]}
-        body=urlencode({"payload":json.dumps(data)}).encode()
-        path="/v1/slack/interactions"
-        now=str(int(time.time()))
-        def signature(content, timestamp):
-            return "v0="+hmac.new(b"synthetic-secret", b"v0:"+timestamp.encode()+b":"+content, hashlib.sha256).hexdigest()
-        with patch.object(settings,"SLACK_SIGNING_SECRET", ""):
-            self.assertEqual((await self.local.post(path,content=body)).status_code,503)
-        with patch.object(settings,"SLACK_SIGNING_SECRET", "synthetic-secret"):
-            self.assertEqual((await self.local.post(path,content=body)).status_code,401)
-            old=str(int(time.time())-301)
-            self.assertEqual((await self.local.post(path,content=body,headers={"X-Slack-Request-Timestamp":old,"X-Slack-Signature":signature(body,old)})).status_code,401)
-            headers={"X-Slack-Request-Timestamp":now,"X-Slack-Signature":signature(body,now)}
-            self.assertEqual((await self.local.post(path,content=body+b"&extra=1",headers=headers)).status_code,401)
+        path = "/v1/slack/interactions"
+        with patch.object(settings, "SLACK_SIGNING_SECRET", ""):
+            self.assertEqual((await self.local.post(path, content=b"")).status_code, 503)
+        with (
+            patch.object(settings, "SLACK_SIGNING_SECRET", secrets.token_hex(24)),
+            patch.object(settings, "SLACK_APPROVER_IDS", "synthetic-reviewer"),
+        ):
+            self.assertEqual((await self.local.post(path, content=b"")).status_code, 401)
+            self.assertEqual((await post_signed_button(self.remote, offset=-301)).status_code, 401)
+            altered = await post_signed_button(self.remote, tamper=True)
+            self.assertEqual(altered.status_code, 401)
             service.resume_hitl_approval.assert_not_awaited()
-            response=await self.local.post(path,content=body,headers=headers)
-            self.assertEqual(response.status_code,200)
+            response = await post_signed_button(self.remote)
+            self.assertEqual(response.status_code, 200)
             service.resume_hitl_approval.assert_awaited_once()
+
+    async def test_slack_rejects_invalid_cards_before_workflow(self):
+        service = AsyncMock()
+        previous = app.dependency_overrides[provide_planner_service]
+        app.dependency_overrides[provide_planner_service] = lambda: service
+        self.addCleanup(app.dependency_overrides.__setitem__, provide_planner_service, previous)
+        self.enterContext(patch.object(settings, "SLACK_SIGNING_SECRET", secrets.token_hex(24)))
+        cases = [
+            ("unauthorized", {"user": "other"}, 403),
+            ("no approver configured", {"allowed": ""}, 503),
+            ("mismatched button", {"action_id": "reject_action"}, 400),
+            ("invalid action", {"action": "MODIFY"}, 400),
+            ("unknown block", {"block_id": "other"}, 400),
+            ("empty session", {"thread_id": "   "}, 400),
+            ("missing card reference", {"approval_id": None}, 400),
+            ("empty card reference", {"approval_id": ""}, 400),
+            ("invalid session", {"thread_id": "test\x00trip"}, 400),
+            ("whitespace card", {"approval_id": "   "}, 400),
+            ("duplicate payload", {"duplicate_form": True}, 400),
+            ("duplicate button", {"two_buttons": True}, 400),
+            ("future timestamp", {"offset": 360}, 401),
+        ]
+        for label, args, expected in cases:
+            allowed = args.pop("allowed", "synthetic-reviewer")
+            with self.subTest(case=label), patch.object(settings, "SLACK_APPROVER_IDS", allowed):
+                result = await post_signed_button(self.remote, **args)
+                self.assertEqual(result.status_code, expected)
+        service.resume_hitl_approval.assert_not_awaited()
 
     def test_unknown_weather_requires_review(self):
         for payload in ({"condition":"UNKNOWN","error":"unavailable","is_rainy":None},{"condition":"CLEAR","error":"unavailable","is_rainy":False}):
@@ -124,6 +188,73 @@ class PostgresE2ETest(unittest.IsolatedAsyncioTestCase):
                 ids={r["thread_id"] for r in await cursor.fetchall()}
         self.assertIn("marketing:ch5-demo",ids)
         self.assertIn("business:ch5-demo",ids)
+
+    async def test_signed_slack_postgres_resume(self):
+        """독립 DB의 실제 interrupt와 동일 카드 재개 검증"""
+        db_manager.db_url = os.environ["CH5_TEST_DATABASE_URL"]
+        await db_manager.initialize()
+        self.addAsyncCleanup(db_manager.close)
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(settings, "SLACK_SIGNING_SECRET", secrets.token_hex(24)))
+            stack.enter_context(patch.object(settings, "SLACK_APPROVER_IDS", "synthetic-reviewer"))
+            stack.enter_context(patch.object(settings, "PLANNER_ADMIN_TOKEN", ""))
+            stack.enter_context(patch("planner.infrastructure.langgraph.nodes.get_llm", return_value=PlannerModel()))
+            stack.enter_context(patch(
+                "shared.infra.observability.ObservabilityManager.get_langfuse_handler",
+                return_value=BaseCallbackHandler(),
+            ))
+            notify = stack.enter_context(patch.object(
+                SlackSSEMCPNotificationAdapter, "send_approval_request", new_callable=AsyncMock, return_value=True,
+            ))
+            local = httpx.ASGITransport(app=app, client=("127.0.0.1", 12345))
+            remote = httpx.ASGITransport(app=app, client=("198.51.100.7", 12345))
+            async with (
+                httpx.AsyncClient(transport=local, base_url="http://127.0.0.1") as api,
+                httpx.AsyncClient(transport=remote, base_url="https://example.test") as slack,
+            ):
+                async def waiting_card():
+                    tid = "test-" + uuid.uuid4().hex
+                    response = await api.post("/v1/planner/plans", json={
+                        "thread_id": tid, "city": "Gangneung", "max_budget": 250000, "prompt": "synthetic",
+                    })
+                    self.assertEqual(response.status_code, 201)
+                    self.assertEqual(response.json()["data"]["status"], "WAITING_APPROVAL")
+                    card = notify.await_args.kwargs
+                    self.assertEqual(card["thread_id"], tid)
+                    self.assertTrue(card["approval_id"])
+                    return tid, card["approval_id"]
+
+                approve, reject, race = [await waiting_card() for _ in range(3)]
+                await db_manager.close()
+                await db_manager.initialize()
+                wrong = await post_signed_button(slack, reject[0], approve[1])
+                self.assertEqual(wrong.status_code, 400)
+                for card, action, expected in [(approve, "APPROVE", "CONFIRMED"), (reject, "REJECT", "REJECTED")]:
+                    response = await post_signed_button(slack, *card, action)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertIn(expected, response.json()["text"])
+                    self.assertEqual((await post_signed_button(slack, *card, action)).status_code, 400)
+                    self.assertEqual((await api.post(
+                        f"/v1/planner/plans/{card[0]}/approval", json={"action": "APPROVE"},
+                    )).status_code, 400)
+                revised = await waiting_card()
+                updated = await api.post(
+                    f"/v1/planner/plans/{revised[0]}/approval",
+                    json={"action": "MODIFY", "comment": "synthetic review"},
+                )
+                self.assertEqual(updated.status_code, 200)
+                self.assertEqual(updated.json()["data"]["status"], "WAITING_APPROVAL")
+                self.assertEqual((await post_signed_button(slack, *revised)).status_code, 400)
+                current = await api.post(
+                    f"/v1/planner/plans/{revised[0]}/approval", json={"action": "REJECT"},
+                )
+                self.assertEqual(current.json()["data"]["status"], "REJECTED")
+                replies = await asyncio.gather(
+                    post_signed_button(slack, *race, "APPROVE"),
+                    post_signed_button(slack, *race, "REJECT"),
+                )
+                self.assertEqual(sorted(r.status_code for r in replies), [200, 400])
+                self.assertEqual(notify.await_count, 4)
 
     async def test_planner_approval_persisted_and_duplicate_rejected(self):
         db_manager.db_url = os.environ["CH5_TEST_DATABASE_URL"]

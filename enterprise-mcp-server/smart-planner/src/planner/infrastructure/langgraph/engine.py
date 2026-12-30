@@ -54,6 +54,7 @@ def _build_execution_result(
         plan_content=_extract_text_content(output["messages"][-1].content),
         is_interrupted=bool(interrupts),
         interrupt_payload=metadata,
+        approval_id=interrupts[0].id if interrupts else None,
     )
 
 def _rollback_message_update(messages: list[BaseMessage], instruction: str) -> list[BaseMessage]:
@@ -137,21 +138,32 @@ class LangGraphPlannerEngine(PlannerWorkflowEngine):
                     "langfuse_tags": ["hitl_resume"],
                 },
             }
-            state_snapshot = await app.aget_state(config)
-            if not state_snapshot.next:
-                raise BadRequestException("현재 승인 대기 중인 세션이 아닙니다.")
-            if (
-                decision.action == ApprovalAction.MODIFY
-                and state_snapshot.values.get("revision_count", 0) >= MAX_REVISIONS
-            ):
-                raise BadRequestException("수정 요청 한도에 도달했습니다. 현재 일정을 승인하거나 반려해주세요.")
+            # 동일 세션의 웹·Slack 동시 결정 직렬화 및 종료 시 자동 잠금 해제
+            async with conn.transaction():
+                cursor = await conn.execute(
+                    "SELECT pg_try_advisory_xact_lock(hashtextextended(%s, 0)) AS acquired",
+                    (thread_id,),
+                )
+                if not (await cursor.fetchone())["acquired"]:
+                    raise BadRequestException("이미 승인 요청을 처리하고 있습니다.")
 
-            resume_cmd = Command(resume={
-                "action": decision.action.value,
-                "comment": decision.comment,
-                "override_budget": decision.override_budget,
-            })
-            output = await app.ainvoke(resume_cmd, config=config)
+                state_snapshot = await app.aget_state(config)
+                if state_snapshot.next != ("human_approval",) or len(state_snapshot.interrupts) != 1:
+                    raise BadRequestException("현재 승인 대기 중인 세션이 아닙니다.")
+                if decision.approval_id is not None and decision.approval_id != state_snapshot.interrupts[0].id:
+                    raise BadRequestException("현재 승인 요청과 다른 카드입니다.")
+                if (
+                    decision.action == ApprovalAction.MODIFY
+                    and state_snapshot.values.get("revision_count", 0) >= MAX_REVISIONS
+                ):
+                    raise BadRequestException("수정 요청 한도에 도달했습니다. 현재 일정을 승인하거나 반려해주세요.")
+
+                resume_cmd = Command(resume={
+                    "action": decision.action.value,
+                    "comment": decision.comment,
+                    "override_budget": decision.override_budget,
+                })
+                output = await app.ainvoke(resume_cmd, config=config)
             return _build_execution_result(thread_id, output)
 
     async def rollback_to_checkpoint(

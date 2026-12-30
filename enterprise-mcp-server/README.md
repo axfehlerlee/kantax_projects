@@ -2,7 +2,7 @@
 
 # KANT CH5 · 워크플로우 오케스트레이션
 
-[전체 과제 목록](../README.md#kant-ch5-제출-증빙) · [공통 도구](#mcp) · [규정 챗봇](#policy) · [여행 플래너](#planner) · [마케팅팀](#marketing) · [신사업 추진본부](#business) · [제출 점검](#submission)
+[전체 과제 목록](../README.md#kant-ch5-제출-증빙) · [공통 도구](#mcp) · [규정 챗봇](#policy) · [여행 플래너](#planner) · [Slack 수신과 검증](#slack-hitl) · [마케팅팀](#marketing) · [신사업 추진본부](#business) · [제출 점검](#submission)
 
 여행 플래너는 8000번에서 일정을 만들고 8001번 서버에 예산 계산, 날씨 조회, Slack 카드 발송을 요청합니다. PostgreSQL에 저장한 실행 상태 덕분에 승인 후 같은 여행 계획을 이어갈 수 있습니다.
 
@@ -100,7 +100,7 @@ Postman에서 HTTP 요청 탭 두 개를 엽니다. 첫 탭은 응답을 계속 
 - [ ] Postman 네 화면에 연결, 초기화, 도구 목록, 예산 결과가 순서대로 보이는지 확인합니다. 세션 식별자는 가립니다.
 - [x] [날씨 도구](mcp-server/src/tools/weather.py)로 외부 예보 조회 성공. 강릉 `CLEAR`, 강수 확률 0%, `error` 없음. GIF 4단계 참조.
 - [x] [Slack 도구](mcp-server/src/tools/slack.py)에 FastMCP 클라이언트로 요청해 `success: true`, `status_code: 200` 확인. 발송 시각과 일치하는 Slack 봇 메시지 1건을 검색으로 확인했습니다.
-- [ ] Slack 승인·반려 버튼이 보이는 수신 화면은 식별자를 가린 후 첨부합니다.
+- [x] [Slack 카드 수신 화면](docs/evidence/slack-received.png)에서 예산, 지출, 승인·반려 버튼을 확인했습니다. 세션 정보는 가렸습니다.
 
 <a id="policy"></a>
 
@@ -120,7 +120,7 @@ Postman에서 HTTP 요청 탭 두 개를 엽니다. 첫 탭은 응답을 계속 
 
 ![강릉 당일치기 생성 → 승인 대기 → 화면 승인 → 일정 확정](docs/demos/travel-planner.gif)
 
-이번 화면에서는 `WAITING_APPROVAL → CONFIRMED`를 확인했습니다. Slack 카드는 같은 일정으로 별도 발송했습니다. Slack 버튼 콜백, 롤백과 Langfuse 트레이스는 추가 검증 대상입니다.
+여행 GIF에서는 **플래너 화면의 일정 승인**으로 `WAITING_APPROVAL → CONFIRMED`를 확인했습니다. 아래의 카드 수신, 로컬 콜백 테스트, 실제 Slack 버튼 호출은 각각 다른 검증입니다.
 
 **추가 검증 절차** — [요청 스키마](smart-planner/src/planner/presentation/schemas.py)와 [API 라우터](smart-planner/src/planner/presentation/routers/v1/router.py)를 기준으로 작성한 검증 순서입니다.
 
@@ -131,7 +131,7 @@ Postman에서 HTTP 요청 탭 두 개를 엽니다. 첫 탭은 응답을 계속 
 | 1 | 두 터미널에서 서버 시작 | 8001과 8000의 기동 완료 로그, PostgreSQL 초기화 성공 |
 | 2 | `POST /v1/planner/plans`에 아래 여행 요청 전송 | HTTP 201, `data.status`가 `WAITING_APPROVAL`, `data.is_interrupted`가 `true`인 응답과 일정 |
 | 3 | Slack에서 동일한 여행의 카드 열기 | 도시, 예산, 일정 요약, 승인·반려 버튼 |
-| 4 | 승인 버튼 클릭 → `POST /v1/slack/interactions` | 서버 수신 로그와 응답 `text`에 표시된 `CONFIRMED`, 갱신된 Slack 카드 |
+| 4 | 새 대기 카드에서 승인 또는 반려 → `POST /v1/slack/interactions` | 서명 검증과 처리 결과, 체크포인트의 `CONFIRMED` 또는 `REJECTED` 상태 |
 | 5 | `POST /v1/planner/plans/{thread_id}/rollback`에 아래 변경 요청 전송 | `data.metadata.restored_checkpoint_id`와 `data.forked_plan`에서 복원 지점과 변경 내용 확인 |
 | 6 | Langfuse에서 같은 `thread_id`로 세션 조회 | `initial_plan`, `hitl_resume`, `time_travel_rollback` 실행 순서와 각 단계의 입출력 |
 
@@ -143,7 +143,54 @@ Postman에서 HTTP 요청 탭 두 개를 엽니다. 첫 탭은 응답을 계속 
 {"thread_id":"busan-demo-01","city":"Busan","max_budget":300000,"prompt":"부산 1박 2일 여행을 계획해 줘. 숙박비와 교통비를 포함하고 비가 오면 실내 일정을 넣어 줘."}
 ```
 
-**Slack 승인** · Slack 앱의 Interactivity 요청 주소를 외부에서 접근 가능한 HTTPS 주소의 `/v1/slack/interactions`로 설정합니다. [수신 라우터](smart-planner/src/planner/presentation/routers/v1/slack_router.py)는 폼의 `payload`에서 버튼 값과 여행 식별자를 읽습니다. `POST /v1/planner/plans/{thread_id}/approval`로 직접 승인한 경우 수동 API 검증으로 기록합니다. 같은 승인 건은 한 번만 처리합니다.
+[Slack 승인 카드와 콜백 검증](#slack-hitl)에서 서명 설정, 재현 방법, 완료 범위를 확인하세요. `POST /v1/planner/plans/{thread_id}/approval`은 웹·수동 승인 경로입니다.
+
+<a id="slack-hitl"></a>
+
+### Slack 카드 수신과 일정 결정
+
+**실제 수신 확인 · 2026-12-30 16:23 KST**
+
+강릉 실습 일정에 대해 FastMCP 클라이언트에서 승인 카드를 따로 발송했습니다. 도구 응답은 `success: true`, `status_code: 200`이었습니다. Slack에서 최대 예산 250,000원, 예상 지출 126,000원과 두 버튼을 확인했습니다. 수신 화면에서 주변 대화와 채널 영역을 잘라내고 세션 ID 전체를 불투명하게 가렸습니다.
+
+![Slack 수신 화면. 강릉 일정의 최대 예산 250,000원, 예상 지출 126,000원과 승인·반려 버튼](docs/evidence/slack-received.png)
+
+이 일정은 웹에서 확정했습니다. 기존 카드에는 새 승인 요청 식별자가 없고, 이미 처리가 끝난 일정입니다.
+
+| 단계 | 실제 연동 여부 | 근거 |
+| --- | --- | --- |
+| 카드 수신 | Slack에서 확인 | 위 수신 캡처의 제목, 금액, 승인·반려 버튼 |
+| 여행 일정 확정 | 플래너 웹에서 확인 | [여행 GIF](docs/demos/travel-planner.gif) |
+| 버튼 수신 API와 저장 상태 | 로컬에서 확인 | 아래 테스트용 서명, PostgreSQL 체크포인트 및 HTTP 로그 |
+| 실제 Slack 버튼 → 외부 HTTPS → 서버 재개 | 미확인 | 새 대기 카드와 외부 요청 경로 필요 |
+
+#### 서버에서 검증한 부분
+
+격리된 PostgreSQL 17에 합성 일정을 만들고 연결 풀을 다시 열었습니다. FastMCP 도구가 만든 버튼을 로컬 수신기로 받아 테스트 키로 서명한 폼을 [콜백 API](smart-planner/src/planner/presentation/routers/v1/slack_router.py)에 보냈습니다. 외부 Slack 전송과 모델 호출 없이 [워크플로우 엔진](smart-planner/src/planner/infrastructure/langgraph/engine.py)이 대기하던 상태를 이어서 처리했습니다.
+
+| 요청 | 결과 | 저장 상태 |
+| --- | --- | --- |
+| 대기 카드 A 승인 | HTTP 200 | `WAITING_APPROVAL → CONFIRMED` |
+| 대기 카드 B 반려 | HTTP 200 | `WAITING_APPROVAL → REJECTED` |
+| 이미 처리한 카드 재전송 또는 반대 결정 | HTTP 400 | 최초 결정 유지 |
+| 같은 카드에 동시 승인·반려 | HTTP 200 한 건, 400 한 건 | 한 결정만 저장 |
+| 다른 세션의 대기 요청, 수정 전 카드, 버튼과 결정 불일치 | HTTP 400 | 현재 승인 대기 유지 |
+| 헤더 누락, 본문 변조, 5분 초과 요청 | HTTP 401 | 워크플로우 호출 전 차단 |
+| 허용 목록 밖의 사용자 | HTTP 403 | 워크플로우 호출 전 차단 |
+| 서명 키 또는 승인자 미설정 | HTTP 503 | 수신 차단 |
+
+[로컬 HTTP 실측 로그](docs/evidence/slack-local-check.txt) · [서명·상태 전이 테스트](smart-planner/tests/test_ch5_integration.py) · [버튼 생성 테스트](mcp-server/tests/test_tool_boundaries.py)
+
+#### 발송 성공 후 버튼을 사용할 수 없는 경우
+
+수신 앱의 서명 키와 승인자 목록이 비어 있으면 수신 API는 HTTP 503을 반환합니다. 발송용 Webhook만으로는 버튼 요청을 받을 수 없습니다. 로컬 루프백 주소는 Slack에서 접근할 수 없습니다. 검증 시작 시 로컬 설정에 콜백 서명 키와 승인자 목록이 없었습니다. Slack 앱의 실제 요청 주소와 공개 경로 연결은 별도 확인이 필요합니다.
+
+#### 실제 버튼 연결 방법
+
+1. **발송** — MCP 서버의 `SLACK_WEBHOOK_URL`은 카드 전송에만 사용합니다. 플래너에는 같은 Slack 앱의 `SLACK_SIGNING_SECRET`과 승인·반려를 허용할 `SLACK_APPROVER_IDS`를 로컬 환경변수로 설정합니다. 목록은 쉼표로 구분합니다. [환경변수 예시](smart-planner/.env.example)
+2. **수신** — Slack 앱의 **Interactivity & Shortcuts**에서 Interactivity를 켭니다. 요청 주소는 외부에서 접근할 수 있는 HTTPS 경로 `POST /v1/slack/interactions`로 지정합니다. 이 경로만 프록시로 전달하고 요청 본문 원문과 서명·시각 헤더를 보존합니다. [Slack 서명 검증](https://docs.slack.dev/authentication/verifying-requests-from-slack/) · [상호작용 요청과 응답](https://docs.slack.dev/interactivity/handling-user-interaction/)
+3. **새 카드 두 건** — 두 서버를 함께 업데이트합니다. 새 일정마다 다른 세션을 사용합니다. MCP 카드에 담긴 `approval_id`는 현재 대기 중인 LangGraph 중단 지점을 가리킵니다. 이 값이 없는 이전 카드는 사용할 수 없습니다. 웹에서 먼저 승인하면 해당 요청은 종료됩니다.
+4. **실제 클릭 검증** — 승인과 반려를 각각 다른 대기 카드에서 한 번씩 선택합니다. Slack에서 보낸 요청의 서명 통과, 3초 이내 HTTP 200 응답, 같은 일정의 최종 상태를 함께 점검합니다. 카드의 표시 변경 여부도 별도로 확인합니다. 이 경로는 처리 결과를 응답 본문에 담으며 별도 메시지 갱신 요청은 보내지 않습니다.
 
 **롤백 요청 예시** · `{thread_id}` 자리에 `busan-demo-01`을 넣습니다. `steps_back`은 저장된 체크포인트를 최신순으로 몇 단계 거슬러 갈지 지정합니다.
 
@@ -211,7 +258,7 @@ flowchart LR
 
 ## 제출 전 점검
 
-모든 GIF는 합성 입력을 사용했습니다. 규정 챗봇의 답변과 세 워크플로우의 결과는 실제 모델 호출로 생성했습니다. 같은 요청의 응답·로그·트레이스를 연결할 때는 합성 식별자를 사용합니다.
+모든 GIF는 합성 입력을 사용했습니다. 규정 챗봇의 답변과 세 워크플로우의 결과는 실제 모델 호출로 생성했습니다. 공개 로그에는 원본 헤더, 요청 전문, 세션 식별자를 남기지 않습니다.
 
 - [ ] 로그인하지 않은 브라우저에서 제출할 공개 URL을 열고 해당 버전의 루트 README에서 다섯 과제로 이동합니다.
 - [ ] GitHub에서 각 이미지가 표시되고 요청·응답·로그가 읽히는지 확인합니다. 실행일, 사용한 클라이언트, 실제 연동 여부를 이미지와 함께 표시합니다.
@@ -220,8 +267,8 @@ flowchart LR
 - [ ] 튜터에게 저장소 루트 URL 한 개 또는 과제별 폴더 URL 제출 여부와 허용되는 브랜치를 확인합니다.
 
 ## 통합 후 검증 (2026-12-30)
-기존 로컬 실제 실행 증빙은 유지하고 마케팅·신사업 API와 라우터를 제출 코드에 통합했습니다. 합성 모델과 격리 PostgreSQL 17에서 총 10개 자동 테스트를 통과했습니다. HTTP 201, 반복 요청 시 상태 초기화와 도메인별 체크포인트 분리, 연결 풀 재개 후 승인 유지·중복 승인 차단, Slack 서명·요청 시각·본문 검증, 원격 API 접근 제한, 임의 Webhook 제거, 날씨 미확인 시 관리자 검토를 확인했습니다. 이전 기상 실패 캡처는 당시 결과이며 현재 실패 응답은 `UNKNOWN`입니다.
+기존 로컬 실제 실행 증빙은 유지하고 마케팅·신사업 API와 라우터를 제출 코드에 통합했습니다. 합성 모델과 격리 PostgreSQL 17에서 초기 통합 시 자동 테스트 10개가 통과했습니다. Slack 보완 후 별도 PostgreSQL 17에서 스마트 플래너 서버 9개와 공용 도구 4개, 총 13개가 통과했습니다. HTTP 201, 반복 요청 시 상태 초기화와 도메인별 체크포인트 분리, 연결 풀 재개 후 승인 유지·중복 승인 차단, Slack 서명·요청 시각·본문 검증, 원격 API 접근 제한, 임의 Webhook 제거, 날씨 미확인 시 관리자 검토를 확인했습니다. 이전 기상 실패 캡처는 당시 결과이며 현재 실패 응답은 `UNKNOWN`입니다.
 
-두 서버는 로컬 실습 전용입니다. 외부 공개 운영에는 별도 인증·권한 설계가 필요합니다. `SLACK_SIGNING_SECRET`을 설정하지 않으면 Slack 버튼 수신 요청은 차단됩니다. `PLANNER_ADMIN_TOKEN` 설정 시 API 요청에 `X-Planner-Admin-Token` 헤더가 필요합니다. 기존 브라우저 실습은 로컬에서 토큰 미설정 상태로 실행합니다.
+실습 서버는 로컬에서 실행합니다. `PLANNER_ADMIN_TOKEN` 설정 시 일반 워크플로우 API 요청에 `X-Planner-Admin-Token` 헤더가 필요합니다. [Slack 콜백](#slack-hitl)은 별도 서명과 승인자 권한을 검사합니다.
 
-각 서버 디렉터리에서 `PYTHONPATH=src uv run --locked python -m unittest discover -s tests -v`로 검증합니다. `CH5_TEST_DATABASE_URL`을 격리된 빈 테스트 DB로 지정하면 PostgreSQL E2E도 실행됩니다. 기존 DB나 운영 DB를 사용하지 마세요. 통합 후 추가 유료 모델 호출, 실제 Slack 발송, Postman 화면, Langfuse 운영 전송, 실제 Slack 버튼 재개는 미검증입니다.
+각 서버 디렉터리에서 `PYTHONPATH=src uv run --locked python -m unittest discover -s tests -v`로 검증합니다. `CH5_TEST_DATABASE_URL`을 격리된 빈 테스트 DB로 지정하면 PostgreSQL E2E도 실행됩니다. 기존 DB나 운영 DB를 사용하지 마세요. 실제 Slack 버튼 콜백, Postman 화면과 Langfuse 트레이스는 아직 검증하지 않았습니다.

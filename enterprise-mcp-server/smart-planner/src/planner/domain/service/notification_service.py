@@ -9,4 +9,5 @@ class NotificationDomainService(Protocol):
         city: str,
         max_budget: float,
         plan_summary: str,
+        approval_id: str,
     ) -> bool: ...
