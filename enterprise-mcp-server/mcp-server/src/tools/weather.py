@@ -16,7 +16,7 @@ def register_weather_tools(mcp: FastMCP) -> None:
                 geo_res.raise_for_status()
                 results = geo_res.json().get("results") or []
                 if not results:
-                    return {"city": city, "condition": "CLEAR", "rain_probability": 0.0, "is_rainy": False}
+                    return {"city": city, "error": "도시 위치를 확인할 수 없습니다.", "condition": "UNKNOWN", "rain_probability": None, "is_rainy": None}
 
                 loc = results[0]
                 weather_res = await client.get(
@@ -39,10 +39,10 @@ def register_weather_tools(mcp: FastMCP) -> None:
                     "rain_probability": rain_prob,
                     "is_rainy": rain_prob >= 60.0,
                 }
-        except Exception as exc:
+        except Exception:
             return {
-                "error": f"기상 조회 실패: {str(exc)}",
-                "condition": "CLEAR",
-                "rain_probability": 0.0,
-                "is_rainy": False,
+                "error": "기상 조회 실패",
+                "condition": "UNKNOWN",
+                "rain_probability": None,
+                "is_rainy": None,
             }

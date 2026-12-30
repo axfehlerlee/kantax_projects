@@ -4,6 +4,24 @@ Python, 프론트엔드, 백엔드, 데이터 분석 및 AI 애플리케이션�
 
 각 프로젝트 폴더에서 기능과 실행 방법을 확인할 수 있습니다.
 
+## KANT CH5 제출 증빙
+
+각 GIF는 1분 미만입니다. 과제 이름을 누르면 해당 시연으로 이동합니다.
+
+| 과제 | 실행 흐름 | 확인한 결과 |
+| --- | --- | --- |
+| [공통 · FastMCP](enterprise-mcp-server/README.md#mcp) | [연결 → 예산 초과 → 강릉 날씨 → Slack 승인 카드 발송 · 23.08초](enterprise-mcp-server/docs/demos/common-mcp.gif) | 실행 화면 7장과 도구 응답, Slack 발송 HTTP 200 확인. Postman 캡처 대기 |
+| [1 · 사내 규정 챗봇](enterprise-mcp-server/README.md#policy) | [문서 분할 → 중복 건너뛰기 → 재택근무 코어타임과 인용 · 19.10초](enterprise-mcp-server/docs/demos/policy-chatbot.gif) | 최초 적재 1건, 재요청 생략 1건. 인사팀 규정 1쪽에서 근거 확인 |
+| [2 · 스마트 여행 플래너](enterprise-mcp-server/README.md#planner) | [강릉 당일치기 생성 → 승인 대기 → 화면 승인 → 일정 확정 · 23.90초](enterprise-mcp-server/docs/demos/travel-planner.gif) | 강릉 예산 25만 원, 예상 지출 12만 6천 원. 웹 승인 확인 |
+| [3 · 팝업 마케팅팀](enterprise-mcp-server/README.md#marketing) | [팀장의 판단 근거 → 트렌드 분석 → 바이럴 카피 완성 · 21.65초](enterprise-mcp-server/docs/demos/marketing.gif) | HTTP 201 · `COMPLETED` · 작업 이력 2건 |
+| [4 · 팝업 신사업 추진본부](enterprise-mcp-server/README.md#business) | [본부 위임 → 디저트 기획과 원가 산정 → 본부 최종 검토 · 21.60초](enterprise-mcp-server/docs/demos/business.gif) | HTTP 201 · `LAUNCH_READY` · 예상 원가율 27.0% |
+
+**실행 범위** · 2026-12-30에 로컬에서 실행했습니다. 여행 플래너는 브라우저 화면을 캡처했고, 나머지 네 편은 실제 요청·응답과 로그를 애니메이션으로 편집했습니다. 여행·마케팅·신사업은 로컬 구현본으로 실행했습니다. 마케팅·신사업 API 구현은 이후 통합했고 합성 모델과 격리 PostgreSQL로 재검증했습니다.
+
+**CH5 과제 1 제출 증빙**에는 [12월 1일 챗봇 실행 캡처](rag-enterprise-api/docs/images/ch4-chatbot-2026-12-01.png)도 포함합니다. 기존 파일명은 `ch4-`로 시작하며, 12월 30일에 같은 예시 규정으로 다시 실행한 결과는 위 GIF에서 확인할 수 있습니다.
+
+[워크플로우 실행 방법과 과제별 검증 기준](enterprise-mcp-server/README.md) · [제출 전 점검](enterprise-mcp-server/README.md#submission)
+
 ## Tech Stack
 
 ### Languages

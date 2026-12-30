@@ -25,6 +25,10 @@ class Settings:
     DATABASE_URL: str = os.getenv("DATABASE_URL", "postgresql://localhost:5432/planner_db")
     REMOTE_MCP_SSE_URL: str = os.getenv("REMOTE_MCP_SSE_URL", "http://127.0.0.1:8001/sse")
 
+    # 직접 승인 및 외부 접근 보호 (로컬 실습 기본값)
+    PLANNER_ADMIN_TOKEN: str = os.getenv("PLANNER_ADMIN_TOKEN", "")
+    SLACK_SIGNING_SECRET: str = os.getenv("SLACK_SIGNING_SECRET", "")
+
     # 관측 및 로깅 설정
     LANGFUSE_PUBLIC_KEY: str = os.getenv("LANGFUSE_PUBLIC_KEY", "")
     LANGFUSE_SECRET_KEY: str = os.getenv("LANGFUSE_SECRET_KEY", "")
