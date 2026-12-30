@@ -26,6 +26,7 @@ async def call_fnb_team_subgraph(state: PopupHeadquarterState) -> dict:
             error_code="BUSINESS_LAUNCH_SPEC_EMPTY",
         )
 
+    logger.info("[Hierarchy] 하위 팀의 메뉴 사양과 원가 산정 결과를 본부에 반환")
     return {"final_launch_spec": launch_spec}
 
 
