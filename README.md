@@ -4,6 +4,20 @@ Python, 프론트엔드, 백엔드, 데이터 분석 및 AI 애플리케이션�
 
 각 프로젝트 폴더에서 기능과 실행 방법을 확인할 수 있습니다.
 
+## KANT CH5 제출 증빙
+
+| 과제 | 실행 화면과 확인 항목 | 현재 증빙 |
+| --- | --- | --- |
+| 공통 · FastMCP | [Python 실행 화면 7장](enterprise-mcp-server/mcp-server/README.md#실행-증빙) · [Postman 4단계](enterprise-mcp-server/README.md#postman) | 서버 기동, 세션 연결, 도구 목록, 예산 계산, 날씨·Slack 예외 처리 확인. Postman과 외부 연동 캡처 대기 |
+| 1 · 사내 규정 챗봇 | [청킹 비교 → 최초 적재 → 중복 건너뛰기 → 출처가 있는 답변](rag-enterprise-api/docs/images/ch4-chatbot-2026-12-01.png) · [실행 설명](rag-enterprise-api/README.md#공통-설정사내-규정-챗봇) | 2026-12-01 실행 화면 첨부 |
+| 2 · 스마트 여행 플래너 | [일정 생성 → Slack 승인 → 롤백 → Langfuse](enterprise-mcp-server/README.md#planner) | API 구현, 전체 흐름 검증 대기 |
+| 3 · 팝업 마케팅팀 | [팀장 판단과 두 작업자의 실행 이력](enterprise-mcp-server/README.md#marketing) | 구현 및 검증 대기 |
+| 4 · 팝업 신사업 추진본부 | [본부의 업무 위임과 상품기획팀의 결과 반환](enterprise-mcp-server/README.md#business) | 구현 및 검증 대기 |
+
+**CH5 과제 1 제출 증빙**으로 기존 `ch4-chatbot-2026-12-01.png`를 사용합니다. 한 문서를 처음 적재하면 1건이 저장되고, 같은 요청을 반복하면 1건을 건너뜁니다. 답변에는 재택근무 코어타임 10:00~16:00과 인용 번호 `[1]`이 표시됩니다.
+
+[워크플로우 실행 방법과 과제별 검증 기준](enterprise-mcp-server/README.md) · [제출 전 점검](enterprise-mcp-server/README.md#submission)
+
 ## Tech Stack
 
 ### Languages
