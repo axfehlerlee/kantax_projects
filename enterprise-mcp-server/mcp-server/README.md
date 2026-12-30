@@ -64,7 +64,7 @@ SSE 방식이라 POST는 `202 Accepted`만 돌려주고, 실제 응답은 열어
 
 [Postman 데스크톱 4단계](../README.md#postman-desktop) · [Slack 발송 성공 화면](../docs/evidence/live/postman-slack.png)
 
-[Postman CLI 요청과 SSE 응답](../README.md#postman-run)을 같은 세션에서 확인했습니다.
+[Postman CLI 요청과 SSE 응답](../README.md#postman-cli)을 같은 세션에서 확인했습니다.
 
 - [x] [GET /sse와 endpoint 발급](../docs/evidence/postman-01-sse.png)
 - [x] [initialize 및 초기화 알림](../docs/evidence/postman-02-initialize.png)

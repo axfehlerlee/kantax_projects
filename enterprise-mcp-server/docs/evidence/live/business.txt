@@ -1,13 +1,13 @@
-Local Langfuse / 2 LangGraph runs / 15 observations / 3 ChatOpenAI generations
+Local Langfuse / 1 root trace + 1 nested LangGraph / 15 observations / 3 ChatOpenAI generations
 ID, session, raw prompt and metadata omitted. Timestamps in KST.
 
 2026-12-30 18:54:20.931   LangGraph   hierarchical_team / seongsu_popup / subgraph
 generation count = 3 · model = gpt-6-luna
 headquarter_supervisor → ChatOpenAI → fnb_team_node → fnb_developer → ChatOpenAI → headquarter_supervisor → ChatOpenAI
 
-2026-12-30 18:54:22.479   LangGraph   hierarchical_team / seongsu_popup / subgraph
-generation count = 3 · model = gpt-6-luna
-headquarter_supervisor → ChatOpenAI → fnb_team_node → fnb_developer → ChatOpenAI → headquarter_supervisor → ChatOpenAI
+2026-12-30 18:54:22.479   LangGraph   nested under fnb_team_node (same trace)
+generation count = 1 · included in the 3 calls above · model = gpt-6-luna
+fnb_developer → ChatOpenAI
 
 [API / selected response fields]
 POST /v1/business/projects HTTP 201

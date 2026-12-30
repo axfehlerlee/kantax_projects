@@ -91,8 +91,6 @@ uv run uvicorn main:app --app-dir src --port 8000
 
 <a id="postman"></a>
 
-<a id="postman-run"></a>
-
 <a id="postman-desktop"></a>
 
 ### B. Postman 데스크톱에서 도구 3개 호출
@@ -139,10 +137,14 @@ Postman에서 `send_slack_approval`을 호출해 **예산 초과 확인용 카�
 
 [이전 강릉 여행 카드 수신 화면](#slack-hitl)과 [승인·반려 결과](#slack-live)는 이전 여행 실습 기록입니다. 이번 예산 카드에서는 Slack의 수락 응답까지 확인했습니다.
 
+<a id="postman-run"></a>
 <a id="postman-cli"></a>
 
+#### 별도 실행 · Postman CLI와 로컬 수신기
+
 <details>
-<summary>이전 검증 보기 · Postman CLI와 로컬 수신기</summary>
+<summary>명령줄 실행 기록과 실제 Slack 발송의 차이 펼치기</summary>
+
 
 Postman CLI의 `request`로 하나의 SSE 연결에서 요청을 보냈습니다. GET 응답으로 받은 전용 경로에 POST하면 HTTP 202가 돌아오고, 실제 결과는 처음 연 SSE 응답에서 같은 JSON-RPC 번호로 도착합니다. CLI의 저장 응답을 읽어 필요한 항목을 출력했습니다. SSE 연결이 열려 있는 동안 로컬 ASGI 관찰기가 발급 경로와 이벤트를 읽었습니다. 마지막 응답을 받은 뒤 스트림을 닫아 CLI 저장 파일을 확인했습니다.
 
@@ -192,7 +194,7 @@ Postman 데스크톱에서 재현하려면 HTTP 요청 탭 두 개를 엽니다.
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"send_slack_approval","arguments":{"task_title":"서울 여행 승인 요청","thread_id":"trip-demo-01","metadata_fields":{"도시":"서울"},"summary_text":"서울 당일 여행 일정 검토"}}}
 ```
 
-- [x] [Postman 데스크톱 실행 화면](#postman-desktop)과 [CLI 기록](#postman-run)에서 연결, 초기화, 도구 조회와 세 호출을 확인했습니다. 세션 식별자는 가렸습니다.
+- [x] [Postman 데스크톱 실행 화면](#postman-desktop)과 [CLI 기록](#postman-cli)에서 연결, 초기화, 도구 조회와 세 호출을 확인했습니다. 세션 식별자는 가렸습니다.
 - [x] [날씨 도구](mcp-server/src/tools/weather.py)로 외부 예보 조회 성공. 강릉 `CLEAR`, 강수 확률 0%, `error` 없음. GIF 4단계 참조.
 - [x] [Slack 도구](mcp-server/src/tools/slack.py)에 FastMCP 클라이언트로 요청해 `success: true`, `status_code: 200` 확인. 발송 시각과 일치하는 Slack 봇 메시지 1건을 검색으로 확인했습니다.
 - [x] [Slack 카드 수신 화면](docs/evidence/slack-received.png)에서 예산, 지출, 승인·반려 버튼을 확인했습니다. 세션 정보는 가렸습니다.
@@ -447,6 +449,8 @@ flowchart LR
 ### 신사업 본부가 검토한 유자 디저트 원가율
 
 본부가 F&B 하위 팀에 유자 디저트 개발을 맡겼습니다. 하위 팀은 유자 디저트 한 접시의 예상 원가를 2,400원, 판매가를 9,800원으로 제안했습니다. `2,400 ÷ 9,800 × 100 ≈ 24.5%`입니다. 결과가 본부에 돌아온 뒤 API가 **HTTP 201 · `LAUNCH_READY`**를 반환했습니다. [메뉴 사양·원가·위임과 결과 반환 로그](docs/evidence/live/business.txt)
+
+Langfuse 목록에서 신사업은 루트 실행 한 건입니다. `fnb_team_node` 아래의 하위 그래프가 모델을 한 번 호출했고, 이 한 번을 포함해 본부와 하위 팀이 모두 세 번 호출했습니다.
 
 ![Langfuse 신사업 실행 트리. 본부에서 하위 LangGraph의 상품개발 노드로 위임한 뒤 본부가 다시 평가한 흐름](docs/evidence/live/langfuse-business.png)
 
