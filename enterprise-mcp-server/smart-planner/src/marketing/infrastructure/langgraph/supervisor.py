@@ -10,7 +10,7 @@ class MarketingSupervisorDecisionSchema(BaseModel):
     next_worker: Literal["trend_researcher", "copywriter", "FINISH"] = Field(
         description="다음에 작업을 수행할 팀원 이름이거나, 모든 산출물이 만족되면 'FINISH'를 선택합니다."
     )
-    reasoning: str = Field(description="팀장으로서 해당 결정을 내린 근거")
+    reasoning: str = Field(description="입력 원문이나 식별 정보를 제외한 작업 진행 상태 기반의 한 문장 선택 사유")
 
 def marketing_supervisor_node(state: MarketingTeamState) -> dict:
     """프로젝트 진행 상태를 검토하고 업무를 동적으로 배분하는 마케팅 팀장 노드"""
@@ -38,7 +38,14 @@ def marketing_supervisor_node(state: MarketingTeamState) -> dict:
                 else "FINISH")
     if decision.next_worker != expected:
         logger.warning("[Marketing Supervisor] 상태에 맞게 다음 작업 보정: %s -> %s", decision.next_worker, expected)
-    logger.info("[Marketing Supervisor] 다음 작업: %s", expected)
+    # 모델의 선택 사유와 상태 검증 후 실제 배정 결과의 구분
+    reason = " ".join(decision.reasoning.split())[:200] or "근거 미제공"
+    logger.info(
+        "[Marketing Supervisor] 모델 제안: %s | 판단 근거: %s | 다음 작업: %s",
+        decision.next_worker,
+        reason,
+        expected,
+    )
 
     return {
         "next_worker": expected,

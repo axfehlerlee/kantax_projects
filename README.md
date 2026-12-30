@@ -10,7 +10,7 @@ Python, 프론트엔드, 백엔드, 데이터 분석 및 AI 애플리케이션�
 
 | 과제 | 실행 흐름 | 확인한 결과 |
 | --- | --- | --- |
-| [공통 · FastMCP](enterprise-mcp-server/README.md#mcp) | [연결 → 예산 초과 → 강릉 날씨 → Slack 승인 카드 발송 · 23.08초](enterprise-mcp-server/docs/demos/common-mcp.gif) | 실행 화면 7장과 도구 응답, Slack 발송 HTTP 200 및 [카드 수신](enterprise-mcp-server/README.md#slack-hitl) 확인. Postman 캡처 대기 |
+| [공통 · FastMCP](enterprise-mcp-server/README.md#mcp) | [연결 → 예산 초과 → 강릉 날씨 → Slack 승인 카드 발송 · 23.08초](enterprise-mcp-server/docs/demos/common-mcp.gif) | 실행 화면 7장과 도구 응답, Slack 발송 HTTP 200 및 [카드 수신](enterprise-mcp-server/README.md#slack-hitl) 확인. [Postman CLI 4단계](enterprise-mcp-server/README.md#postman-run)와 Slack 수신 화면 확인 |
 | [1 · 사내 규정 챗봇](enterprise-mcp-server/README.md#policy) | [문서 분할 → 중복 건너뛰기 → 재택근무 코어타임과 인용 · 19.10초](enterprise-mcp-server/docs/demos/policy-chatbot.gif) | 최초 적재 1건, 재요청 생략 1건. 인사팀 규정 1쪽에서 근거 확인 |
 | [2 · 스마트 여행 플래너](enterprise-mcp-server/README.md#planner) | [강릉 당일치기 생성 → 승인 대기 → 화면 승인 → 일정 확정 · 23.90초](enterprise-mcp-server/docs/demos/travel-planner.gif) | 강릉 예산 25만 원, 예상 지출 12만 6천 원. 웹 승인 확인. [Slack 승인·반려 결과](enterprise-mcp-server/README.md#slack-live)도 별도 확인 |
 | [3 · 팝업 마케팅팀](enterprise-mcp-server/README.md#marketing) | [팀장의 판단 근거 → 트렌드 분석 → 바이럴 카피 완성 · 21.65초](enterprise-mcp-server/docs/demos/marketing.gif) | HTTP 201 · `COMPLETED` · 작업 이력 2건 |
@@ -18,7 +18,9 @@ Python, 프론트엔드, 백엔드, 데이터 분석 및 AI 애플리케이션�
 
 **실행 범위** · 2026-12-30에 로컬에서 실행했습니다. 여행 플래너는 브라우저 화면을 캡처했고, 나머지 네 편은 실제 요청·응답과 로그를 애니메이션으로 편집했습니다. 여행·마케팅·신사업은 로컬 구현본으로 실행했습니다. 마케팅·신사업 API 구현은 이후 통합했고 합성 모델과 격리 PostgreSQL로 재검증했습니다.
 
-**Slack 버튼 검증** · 실습용 일정 두 건을 Slack에서 직접 승인·반려했습니다. Socket Mode로 클릭을 받아 임시 중계기가 테스트 키로 로컬 API 요청에 서명했습니다. 공개 HTTPS로 들어오는 Slack 서명 검증은 남아 있습니다. [실행 로그와 최종 상태](enterprise-mcp-server/README.md#slack-live)
+**CH5 실행 증빙** · [Postman 도구 호출](enterprise-mcp-server/README.md#postman-run) · [여행 승인·롤백](enterprise-mcp-server/README.md#travel-run) · [Langfuse 기록](enterprise-mcp-server/README.md#trace-run) · [마케팅 판단 근거](enterprise-mcp-server/README.md#marketing-run) · [본부 위임·복귀](enterprise-mcp-server/README.md#business-run)
+
+공통 MCP와 여행·마케팅·신사업의 실행 결과를 위 링크에서 확인할 수 있습니다. 사내 규정 챗봇은 별도 RAG 실습입니다. Postman CLI로 예산과 외부 날씨를 조회하고 Slack 전송 도구는 로컬 수신기로 검사했습니다. 실제 Slack 카드 수신과 [승인·반려 클릭 기록](enterprise-mcp-server/README.md#slack-live)은 별도 실행입니다. 여행·마케팅·신사업의 추가 검증은 합성 모델로 실행했습니다.
 
 **CH5 과제 1 제출 증빙**에는 [12월 1일 챗봇 실행 캡처](rag-enterprise-api/docs/images/ch4-chatbot-2026-12-01.png)도 포함합니다. 기존 파일명은 `ch4-`로 시작하며, 12월 30일에 같은 예시 규정으로 다시 실행한 결과는 위 GIF에서 확인할 수 있습니다.
 

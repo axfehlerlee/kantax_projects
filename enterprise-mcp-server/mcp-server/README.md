@@ -31,7 +31,7 @@ uv run src/server.py
 
 ### A. 로컬 호출 검증 (2026-12-30)
 
-같은 JSON-RPC 요청을 Python `httpx` 클라이언트로 보낸 결과입니다. Postman 화면은 아래 B에서 따로 채웁니다.
+같은 JSON-RPC 요청을 Python `httpx` 클라이언트로 보낸 결과입니다. Postman CLI 기록은 아래 B에서 따로 채웁니다.
 SSE 방식이라 POST는 `202 Accepted`만 돌려주고, 실제 응답은 열어 둔 `GET /sse` 스트림에 `event: message`로 도착합니다.
 실행 환경에는 `SLACK_WEBHOOK_URL`을 넣지 않았고 외부 날씨 API 접속이 막혀 있어서, 날씨·Slack 도구는 폴백 응답으로 확인했습니다.
 
@@ -62,20 +62,20 @@ SSE 방식이라 POST는 `202 Accepted`만 돌려주고, 실제 응답은 열어
 
 ### B. Postman 검증과 Slack 카드 수신
 
-<!-- 실제 Webhook과 인터넷이 되는 환경에서 Postman으로 실행한 뒤 채우기 -->
+[Postman CLI 요청과 SSE 응답](../README.md#postman-run)을 같은 세션에서 확인했습니다.
 
-- [ ] Postman GET /sse — `docs/images/postman-01-sse.png`
-- [ ] Postman initialize · initialized — `docs/images/postman-02-initialize.png`
-- [ ] Postman tools/list — `docs/images/postman-03-tools-list.png`
-- [ ] Postman tools/call evaluate_budget — `docs/images/postman-04-budget.png`
-- [ ] Postman tools/call get_weather (실제 날씨) — `docs/images/postman-05-weather.png`
-- [ ] Postman tools/call send_slack_approval (`success: true`) — `docs/images/postman-06-slack.png`
+- [x] [GET /sse와 endpoint 발급](../docs/evidence/postman-01-sse.png)
+- [x] [initialize 및 초기화 알림](../docs/evidence/postman-02-initialize.png)
+- [x] [tools/list 3종](../docs/evidence/postman-03-tools-list.png)
+- [x] [예산 초과](../docs/evidence/postman-04-budget.png)
+- [x] [외부 날씨 조회](../docs/evidence/postman-05-weather.png)
+- [x] [Slack 도구 → 로컬 Webhook 수신기 HTTP 200](../docs/evidence/postman-06-slack-local.png)
 - [x] [강릉 일정 승인 카드 실제 수신 화면](../docs/evidence/slack-received.png) · 세션 ID와 주변 영역 비공개
 
 ## 확인한 것 / 한계
 
 - 확인: 서버 기동, SSE 세션, initialize, tools/list 3종, evaluate_budget 계산, get_weather·send_slack_approval 예외 폴백 (A)
-- 추가 확인: [날씨 응답과 Slack 수신 증빙](../README.md#slack-hitl). Postman 직접 호출과 실제 Slack 버튼 클릭 검증은 남아 있습니다.
+- [실제 Slack 수신과 승인·반려](../README.md#slack-hitl)는 별도 실행입니다. Postman CLI 실습에서는 로컬 수신기를 사용했습니다.
 
 플래너 승인용 카드는 진행 중인 요청의 `approval_id`가 필요합니다. 해당 값은 플래너가 전달합니다. 이전 카드와 독립 발송 예시는 카드 수신만 확인합니다.
 

@@ -86,6 +86,25 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.local.aclose)
         self.addAsyncCleanup(self.remote.aclose)
 
+    def test_supervisor_logs_proposal_and_corrected_route(self):
+        from marketing.infrastructure.langgraph import supervisor
+
+        choice = supervisor.MarketingSupervisorDecisionSchema(
+            next_worker="FINISH", reasoning="조사 완료\n기획 종료",
+        )
+        with patch.object(supervisor, "get_llm") as model:
+            model.return_value.with_structured_output.return_value.invoke.return_value = choice
+            with self.assertLogs(supervisor.logger, level="INFO") as logs:
+                result = supervisor.marketing_supervisor_node(
+                    {"concept_theme": "팝업", "history": []}
+                )
+
+        self.assertEqual(result["next_worker"], "trend_researcher")
+        self.assertIn(
+            "모델 제안: FINISH | 판단 근거: 조사 완료 기획 종료 | 다음 작업: trend_researcher",
+            logs.records[-1].getMessage(),
+        )
+
     async def test_routes_exist(self):
         paths = app.openapi()["paths"]
         self.assertIn("/v1/marketing/campaigns", paths)
