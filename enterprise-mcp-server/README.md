@@ -2,17 +2,21 @@
 
 # KANT CH5 · 워크플로우 오케스트레이션
 
-[전체 과제 목록](../README.md#kant-ch5-제출-증빙) · [공통 도구](#mcp) · [여행 플래너](#planner) · [마케팅팀](#marketing) · [신사업 추진본부](#business) · [제출 점검](#submission)
+[전체 과제 목록](../README.md#kant-ch5-제출-증빙) · [공통 도구](#mcp) · [규정 챗봇](#policy) · [여행 플래너](#planner) · [마케팅팀](#marketing) · [신사업 추진본부](#business) · [제출 점검](#submission)
 
 여행 플래너는 8000번에서 일정을 만들고 8001번 서버에 예산 계산, 날씨 조회, Slack 카드 발송을 요청합니다. PostgreSQL에 저장한 실행 상태 덕분에 승인 후 같은 여행 계획을 이어갈 수 있습니다.
 
 | 구성 | 담당 기능 | 현재 확인 범위 |
 | --- | --- | --- |
-| [mcp-server](mcp-server/src/server.py) | SSE 연결과 공용 도구 3개 | Python 클라이언트 실행 화면 7장 |
-| [smart-planner](smart-planner/src/main.py) | 여행 일정 생성, 승인, 롤백 | 여행·Slack·웹 라우터 등록 확인. 통합 실행 캡처 대기 |
-| [마케팅팀](smart-planner/src/marketing/) · [신사업 추진본부](smart-planner/src/business/) | 팀장의 작업자 선택과 본부의 하위 팀 위임 | 파일 구조만 존재. 두 API의 응답과 로그는 구현 후 확인 예정 |
+| [mcp-server](mcp-server/src/server.py) | SSE 연결과 공용 도구 3개 | Python 실행 화면 7장, 외부 날씨 조회, Slack 카드 발송 확인 |
+| [smart-planner](smart-planner/src/main.py) | 여행 일정 생성, 승인, 롤백 | 로컬 화면에서 일정 생성·승인·확정 확인. 롤백·Langfuse 증빙 대기 |
+| [마케팅팀](smart-planner/src/marketing/) · [신사업 추진본부](smart-planner/src/business/) | 팀장의 작업자 선택과 본부의 하위 팀 위임 | 로컬에서 두 API 모두 HTTP 201 확인. 이 브랜치에는 두 도메인의 파일 구조만 포함 |
 
-과제 1의 [사내 규정 챗봇 실행 화면](../rag-enterprise-api/docs/images/ch4-chatbot-2026-12-01.png)은 별도 RAG 앱에서 확인할 수 있습니다.
+### GIF를 보는 방법
+
+2026-12-30 로컬 실행 기록입니다. 여행 플래너는 브라우저에서 입력·생성·승인 화면을 촬영했습니다. 나머지 네 편은 Python 클라이언트가 받은 응답과 서버 로그에서 핵심 필드를 발췌해 순서대로 보여줍니다. 초 단위 표기는 GIF 한 바퀴의 재생 시간입니다.
+
+사내 규정 챗봇은 별도 RAG 앱에서 실행했습니다. 여행·마케팅·신사업은 세 도메인이 연결된 로컬 구현본으로 실행했습니다. 이 브랜치에서 실행할 수 있는 API는 [앱 진입점](smart-planner/src/main.py)에서 확인할 수 있습니다. 아래 검증 기준에는 추가로 확인할 항목도 포함합니다.
 
 ## 실행 준비
 
@@ -52,6 +56,12 @@ uv run uvicorn main:app --app-dir src --port 8000
 
 ## 공통 · FastMCP 원격 도구 서버
 
+**23.08초 · Python httpx와 FastMCP Client** — 예산 30만 원에서 33만 원을 사용해 3만 원 초과를 확인했습니다. 강릉 날씨 조회는 외부 API가 응답했고, 설정 누락 예외를 확인한 뒤 별도로 Slack 카드 한 건을 발송했습니다.
+
+![연결 → 예산 초과 → 강릉 날씨 → Slack 승인 카드 발송](docs/demos/common-mcp.gif)
+
+이전 실행의 예외 처리 결과와 이번 실행의 성공 응답을 아래에서 구분합니다.
+
 [서버 시작 코드](mcp-server/src/server.py)가 [register_all_tools](mcp-server/src/tools/__init__.py)를 호출해 도구 3개를 등록합니다. 날씨와 Slack 요청의 제한 시간은 각각 5초입니다.
 
 ### A. Python 클라이언트 실행 결과 · 2026-12-30
@@ -64,7 +74,7 @@ uv run uvicorn main:app --app-dir src --port 8000
 
 <a id="postman"></a>
 
-### B. Postman 4단계와 Slack 수신 · 캡처 대기
+### B. Postman 4단계와 외부 연동 확인
 
 Postman에서 HTTP 요청 탭 두 개를 엽니다. 첫 탭은 응답을 계속 받고 두 번째 탭은 요청을 보냅니다. 아래 JSON은 검증용 요청 예시입니다.
 
@@ -88,14 +98,31 @@ Postman에서 HTTP 요청 탭 두 개를 엽니다. 첫 탭은 응답을 계속 
 ```
 
 - [ ] Postman 네 화면에 연결, 초기화, 도구 목록, 예산 결과가 순서대로 보이는지 확인합니다. 세션 식별자는 가립니다.
-- [ ] [날씨 도구](mcp-server/src/tools/weather.py)의 응답에서 도시와 강수 확률을 확인합니다. 조회 실패 시에도 `CLEAR`가 나올 수 있어 `error` 유무와 외부 API 성공 로그를 함께 확인합니다.
-- [ ] [Slack 도구](mcp-server/src/tools/slack.py)의 `success: true`, `status_code: 200`과 실제 채널에서 승인·반려 버튼이 보이는 카드 수신 화면을 함께 첨부합니다.
+- [x] [날씨 도구](mcp-server/src/tools/weather.py)로 외부 예보 조회 성공. 강릉 `CLEAR`, 강수 확률 0%, `error` 없음. GIF 4단계 참조.
+- [x] [Slack 도구](mcp-server/src/tools/slack.py)에 FastMCP 클라이언트로 요청해 `success: true`, `status_code: 200` 확인. 발송 시각과 일치하는 Slack 봇 메시지 1건을 검색으로 확인했습니다.
+- [ ] Slack 승인·반려 버튼이 보이는 수신 화면은 식별자를 가린 후 첨부합니다.
+
+<a id="policy"></a>
+
+## 과제 1 · 사내 규정 챗봇
+
+**19.10초 · Python httpx와 PGVector** — [예시 인사 규정](../rag-enterprise-api/data/hr_policy.txt)의 100자·500자 분할 결과를 비교했습니다. 최초 적재 시 1건을 저장했고, 같은 문서를 다시 요청하자 1건을 건너뛰었습니다. 답변에는 재택근무 코어타임 10:00~16:00과 출처 `[1]`이 표시됐습니다.
+
+![문서 분할 → 중복 건너뛰기 → 재택근무 코어타임과 인용](docs/demos/policy-chatbot.gif)
+
+[챗봇 실행 안내](../rag-enterprise-api/README.md#공통-설정사내-규정-챗봇) · [기존 실행 캡처](../rag-enterprise-api/docs/images/ch4-chatbot-2026-12-01.png)
 
 <a id="planner"></a>
 
 ## 과제 2 · 스마트 여행 플래너
 
-**구현 확인 · 전체 실행 증빙 대기** — [요청 스키마](smart-planner/src/planner/presentation/schemas.py)와 [API 라우터](smart-planner/src/planner/presentation/routers/v1/router.py)를 기준으로 작성한 검증 순서입니다.
+**23.90초 · 브라우저 직접 실행** — 강릉 당일치기의 예상 지출은 12만 6천 원으로 예산 25만 원에서 12만 4천 원이 남습니다. 날씨와 예산 도구를 호출한 뒤 승인 대기 상태를 저장하고, 웹의 **일정 승인**으로 같은 일정을 확정했습니다.
+
+![강릉 당일치기 생성 → 승인 대기 → 화면 승인 → 일정 확정](docs/demos/travel-planner.gif)
+
+이번 화면에서는 `WAITING_APPROVAL → CONFIRMED`를 확인했습니다. Slack 카드는 같은 일정으로 별도 발송했습니다. Slack 버튼 콜백, 롤백과 Langfuse 트레이스는 추가 검증 대상입니다.
+
+**추가 검증 절차** — [요청 스키마](smart-planner/src/planner/presentation/schemas.py)와 [API 라우터](smart-planner/src/planner/presentation/routers/v1/router.py)를 기준으로 작성한 검증 순서입니다.
 
 [일정 생성 서비스](smart-planner/src/planner/application/service.py)가 도구를 호출해 일정을 만듭니다. [그래프](smart-planner/src/planner/infrastructure/langgraph/nodes.py)가 승인을 요청하면 `interrupt()`에서 멈추고 [AsyncPostgresSaver](smart-planner/src/shared/infra/database.py)가 실행 상태를 저장합니다. 같은 `thread_id`로 승인하면 [워크플로우 엔진](smart-planner/src/planner/infrastructure/langgraph/engine.py)이 `Command(resume=...)`으로 작업을 이어갑니다.
 
@@ -128,7 +155,11 @@ Postman에서 HTTP 요청 탭 두 개를 엽니다. 첫 탭은 응답을 계속 
 
 ## 과제 3 · 팝업스토어 마케팅팀
 
-**구현 및 실행 증빙 대기** · 목표는 팀장이 작업 이력을 읽고 다음 담당자를 결정하는 과정을 재현하는 것입니다.
+**21.65초 · 로컬 구현본의 HTTP 응답과 실행 로그** — `POST /v1/marketing/campaigns`에서 HTTP 201과 `COMPLETED`를 받았습니다. 팀장이 조사와 카피 작성을 차례로 지시한 뒤 두 작업 결과를 확인하고 `FINISH`를 선택했습니다.
+
+![팀장의 판단 근거 → 트렌드 분석 → 바이럴 카피 완성](docs/demos/marketing.gif)
+
+팀장이 작업 이력을 읽고 다음 담당자를 고르는 흐름입니다.
 
 ```mermaid
 flowchart LR
@@ -144,7 +175,7 @@ flowchart LR
 - **팀장 판단** — `with_structured_output`과 `MarketingSupervisorDecisionSchema`로 `next_worker`를 `trend_researcher`, `copywriter`, `FINISH` 중 하나로 제한하고 선택 이유를 기록합니다.
 - **실행 경로** — 두 작업자는 결과를 팀장에게 돌려줍니다. `iteration_count >= 5`에 도달하면 반복을 종료합니다. 횟수 제한으로 중단된 경우에는 두 작업의 완료 여부를 따로 확인합니다.
 
-### 검증 기준
+### 재현 시 확인할 항목
 
 1. `POST /v1/marketing/campaigns`에 `thread_id`와 `concept_theme`를 전달합니다. 예시 주제는 성수동 수제 약과와 개성주악 팝업카페입니다.
 2. HTTP 201 응답에서 `data.status`가 `COMPLETED`인지 확인합니다. `data.final_output`의 최종 카피와 `data.execution_history`의 트렌드 분석·카피 작성 기록을 대조합니다.
@@ -155,7 +186,11 @@ flowchart LR
 
 ## 과제 4 · 팝업 신사업 추진본부
 
-**구현 및 실행 증빙 대기** · 본부는 출시 방향을 결정하고 F&B 상품기획팀은 디저트 사양과 원가율을 계산합니다.
+**21.60초 · 로컬 구현본의 HTTP 응답과 실행 로그** — `POST /v1/business/projects`에서 HTTP 201과 `LAUNCH_READY`를 받았습니다. 본부에서 F&B 팀으로 위임한 결과로 성수 달항아리 유자주악의 예상 원가 2,650원, 권장 판매가 9,800원, 원가율 27.0%가 반환됐습니다.
+
+![본부 위임 → 디저트 기획과 원가 산정 → 본부 최종 검토](docs/demos/business.gif)
+
+본부는 출시 방향을 결정하고 F&B 상품기획팀은 디저트 사양과 원가율을 계산합니다.
 
 | 단계 | 전달되는 정보 | 확인할 동작 |
 | --- | --- | --- |
@@ -165,7 +200,7 @@ flowchart LR
 
 [두 상태의 정의 위치](smart-planner/src/business/domain/state.py)에서 상위와 하위 상태를 별도 `TypedDict`로 설계합니다. [의존성 등록](smart-planner/src/wiring/__init__.py)과 [앱 진입점](smart-planner/src/main.py)에 여행·마케팅·신사업 세 도메인을 연결한 뒤 API 문서에서 세 경로를 확인합니다.
 
-### 검증 기준
+### 재현 시 확인할 항목
 
 1. `POST /v1/business/projects`에 `project_id`와 `project_vision`을 전달합니다. 예시 비전은 성수동 프리미엄 수제 약과 디저트 팝업 출시입니다.
 2. HTTP 201 응답에서 `data.status`가 `LAUNCH_READY`이고 `data.final_output`에 디저트 사양과 원가율이 모두 담겼는지 확인합니다.
@@ -176,7 +211,7 @@ flowchart LR
 
 ## 제출 전 점검
 
-공개 제출 화면에는 실행 날짜와 호출 방법을 남깁니다. 같은 요청의 응답·로그·트레이스를 연결할 때는 합성 식별자를 사용합니다.
+모든 GIF는 합성 입력을 사용했습니다. 규정 챗봇의 답변과 세 워크플로우의 결과는 실제 모델 호출로 생성했습니다. 같은 요청의 응답·로그·트레이스를 연결할 때는 합성 식별자를 사용합니다.
 
 - [ ] 로그인하지 않은 브라우저에서 제출할 공개 URL을 열고 해당 버전의 루트 README에서 다섯 과제로 이동합니다.
 - [ ] GitHub에서 각 이미지가 표시되고 요청·응답·로그가 읽히는지 확인합니다. 실행일, 사용한 클라이언트, 실제 연동 여부를 이미지와 함께 표시합니다.
