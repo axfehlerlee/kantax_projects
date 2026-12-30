@@ -8,13 +8,26 @@
 
 | 구성 | 담당 기능 | 현재 확인 범위 |
 | --- | --- | --- |
-| [mcp-server](mcp-server/src/server.py) | SSE 연결과 공용 도구 3개 | [Postman CLI 4단계](#postman-run), Python 실행 화면 7장, 외부 날씨 조회, Slack 카드 발송 확인 |
-| [smart-planner](smart-planner/src/main.py) | 여행 일정 생성, 승인, 롤백 | 로컬 화면에서 일정 생성·승인·확정 확인. [롤백](#travel-run)·[Langfuse](#trace-run) 확인 |
-| [마케팅팀](smart-planner/src/marketing/) · [신사업 추진본부](smart-planner/src/business/) | 팀장의 작업자 선택과 본부의 하위 팀 위임 | 로컬에서 두 API 모두 HTTP 201 확인. 현재 두 도메인 구현과 라우터 통합 |
+| [mcp-server](mcp-server/src/server.py) | SSE 연결과 공용 도구 3개 | [Postman 화면 7장](#postman-desktop), [Slack 카드 1건 전송](#postman-slack) |
+| [smart-planner](smart-planner/src/main.py) | 여행 일정 생성, 승인, 롤백 | [강릉 일정 생성·승인·롤백](#planner-live) · [Langfuse 3건](#langfuse-live) |
+| [마케팅팀](smart-planner/src/marketing/) · [신사업 추진본부](smart-planner/src/business/) | 팀장의 작업자 선택과 본부의 하위 팀 위임 | [마케팅 조기 종료 보정](#marketing-live)과 [신사업 원가율 산정](#business-live) 모두 HTTP 201 |
 
-**API와 서버 로그** · [Postman 도구 호출](#postman-run) · [여행 승인·롤백](#travel-run) · [Langfuse 기록](#trace-run) · [마케팅 판단 근거](#marketing-run) · [본부 위임·복귀](#business-run)
+<a id="live-run"></a>
 
-추가 증빙은 2026-12-30 KST에 Postman CLI와 Python HTTP 클라이언트로 실행했습니다. 요청·응답과 서버 로그에서 채점에 필요한 필드를 추려 터미널 출력을 캡처했습니다. 식별자는 가리거나 생략했습니다. GIF와 아래의 추가 검증은 별도 실행입니다.
+### 실행 증빙 바로가기
+
+[Postman 데스크톱](#postman-desktop) · [실제 Slack 발송](#postman-slack) · [Langfuse 실행 목록](#langfuse-live) · [여행](#planner-live) · [마케팅](#marketing-live) · [신사업](#business-live)
+
+| 실습 | 평가 화면에서 확인할 내용 | 응답과 로그 |
+| --- | --- | --- |
+| 공통 도구 | [Postman SSE 연결](#postman-desktop)과 [Slack 발송 결과](#postman-slack) | 도구 3종 호출, Slack `success: true`와 HTTP 200 |
+| 여행 | [생성 → 승인 → 롤백](#planner-live) | [API 상태와 Langfuse 태그](docs/evidence/live/planner.txt) |
+| 마케팅 | [조사와 카피 담당자의 작업 순서](#marketing-live) | [HTTP 201, 작업 이력과 팀장 판단 근거](docs/evidence/live/marketing.txt) |
+| 신사업 | [본부와 하위 그래프의 위임·복귀](#business-live) | [HTTP 201, 상품 사양과 원가율](docs/evidence/live/business.txt) |
+
+**실행 범위** · 2026-12-30 KST. Postman 데스크톱과 Langfuse에서 직접 캡처했습니다. 세션 값과 계정 정보는 가리거나 잘라냈습니다. 공개 로그는 응답과 서버 기록 중 필요한 필드만 발췌했습니다.
+
+이전 GIF, CLI 응답과 고정 모델 테스트는 별도로 실행했습니다. 실제 모델 실행과 결과가 다를 수 있습니다.
 
 ### GIF를 보는 방법
 
@@ -78,9 +91,60 @@ uv run uvicorn main:app --app-dir src --port 8000
 
 <a id="postman"></a>
 
-<a id="postman-run"></a>
+<a id="postman-desktop"></a>
 
-### B. Postman 4단계와 도구 3종 실행 결과
+### B. Postman 데스크톱에서 도구 3개 호출
+
+`GET /sse`를 열어 둔 채 두 번째 요청 탭에서 메시지를 보냈습니다. POST의 **202 Accepted**는 서버가 요청을 받았다는 뜻입니다. 실제 도구 실행 결과는 GET 탭의 **200 OK** 연결에서 같은 JSON-RPC `id`를 찾아 읽습니다. 기존 로컬 앱과 포트가 겹쳐 실습 서버는 `[::1]:8001`을 사용했습니다.
+
+| 단계 | Postman 요청 | 응답에서 확인한 내용 |
+| --- | --- | --- |
+| 1. 연결 | [GET /sse](docs/evidence/live/postman-sse.png) | HTTP 200과 세션 전용 메시지 경로 |
+| 2. 초기화 | [initialize 요청](docs/evidence/live/postman-initialize.png) · [SSE 응답](docs/evidence/live/postman-server.png) | `id=1` 응답에서 프로토콜 버전 확인 후 `notifications/initialized` 전송 |
+| 3. 도구 조회 | [tools/list](docs/evidence/live/postman-list.png) | `id=2`의 `result.tools` 배열. [세 도구 이름과 인자](docs/evidence/postman-03-tools-list.png)는 별도 CLI 기록에서 확인 |
+| 4. 도구 호출 | [예산](docs/evidence/live/postman-budget.png) · [날씨](docs/evidence/live/postman-weather.png) · [Slack](#postman-slack) | `id=3` 예산 초과, `id=4` 서울 날씨 조회, `id=5` Slack 승인 카드 발송 |
+
+<details>
+<summary>1~3단계 데스크톱 캡처 펼치기 · SSE 연결, 초기화, 도구 목록</summary>
+
+![Postman GET /sse 화면, HTTP 200과 endpoint 이벤트, 세션 값 가림](docs/evidence/live/postman-sse.png)
+
+![Postman POST initialize 본문과 HTTP 202 Accepted](docs/evidence/live/postman-initialize.png)
+
+![Postman SSE 응답 1번의 프로토콜 버전과 서버 기능](docs/evidence/live/postman-server.png)
+
+![Postman SSE 응답 2번의 MCP 도구 목록 배열 시작 부분](docs/evidence/live/postman-list.png)
+
+</details>
+
+#### 예산과 날씨 도구
+
+숙박 20만 원과 교통 13만 원을 더한 총액은 33만 원으로 한도 30만 원을 3만 원 초과했습니다. 날씨 도구는 조회 시점의 서울 하늘 상태와 강수 확률을 반환했습니다.
+
+![SSE 3번 · 예산 계산 결과와 잔액 -30000](docs/evidence/live/postman-budget.png)
+
+![SSE 4번 · 서울 날씨·강수 확률·강수 여부](docs/evidence/live/postman-weather.png)
+
+<a id="postman-slack"></a>
+
+#### 실제 Slack 카드 발송 · 2026-12-30 19:26 KST
+
+Postman에서 `send_slack_approval`을 호출해 **예산 초과 확인용 카드 한 건**을 실습용 Slack 앱으로 보냈습니다. 카드에는 한도 300,000원, 예상 지출 330,000원, 초과액 30,000원을 표시했습니다. 이번 실습은 발송 확인이 목적이라 버튼을 누르지 않았습니다.
+
+![Postman 데스크톱의 SSE 5번 응답에서 success true와 status_code 200 확인](docs/evidence/live/postman-slack.png)
+
+발송 경로는 **Postman → FastMCP → 로컬 중계기 → Slack Incoming Webhook**입니다. 임시 중계기는 실습용 본문만 한 번 통과시켰습니다. Slack이 HTTP 200과 `ok`를 반환했고 중계기가 그 응답을 그대로 전달했습니다. 이 실행에서 Slack 수신기로 나간 요청은 총 한 건입니다.
+
+[이전 강릉 여행 카드 수신 화면](#slack-hitl)과 [승인·반려 결과](#slack-live)는 이전 여행 실습 기록입니다. 이번 예산 카드에서는 Slack의 수락 응답까지 확인했습니다.
+
+<a id="postman-run"></a>
+<a id="postman-cli"></a>
+
+#### 별도 실행 · Postman CLI와 로컬 수신기
+
+<details>
+<summary>명령줄 실행 기록과 실제 Slack 발송의 차이 펼치기</summary>
+
 
 Postman CLI의 `request`로 하나의 SSE 연결에서 요청을 보냈습니다. GET 응답으로 받은 전용 경로에 POST하면 HTTP 202가 돌아오고, 실제 결과는 처음 연 SSE 응답에서 같은 JSON-RPC 번호로 도착합니다. CLI의 저장 응답을 읽어 필요한 항목을 출력했습니다. SSE 연결이 열려 있는 동안 로컬 ASGI 관찰기가 발급 경로와 이벤트를 읽었습니다. 마지막 응답을 받은 뒤 스트림을 닫아 CLI 저장 파일을 확인했습니다.
 
@@ -103,7 +167,9 @@ Postman CLI의 `request`로 하나의 SSE 연결에서 요청을 보냈습니다
 
 ![Postman CLI에서 발송 도구를 호출해 로컬 수신기로 전달한 결과](docs/evidence/postman-06-slack-local.png)
 
-마지막 화면의 HTTP 200은 **로컬 수신기 응답**입니다. 별도 FastMCP 클라이언트로 실제 발송한 결과와 [Slack 수신 화면](#slack-hitl)을 함께 첨부했습니다.
+위 CLI의 마지막 HTTP 200은 로컬 수신기 응답입니다. 실제 발송의 응답은 [Postman 데스크톱 캡처](#postman-slack)에 있습니다.
+
+</details>
 
 #### Postman에서 같은 요청 보내기
 
@@ -128,7 +194,7 @@ Postman 데스크톱에서 재현하려면 HTTP 요청 탭 두 개를 엽니다.
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"send_slack_approval","arguments":{"task_title":"서울 여행 승인 요청","thread_id":"trip-demo-01","metadata_fields":{"도시":"서울"},"summary_text":"서울 당일 여행 일정 검토"}}}
 ```
 
-- [x] [Postman CLI 실행 기록](#postman-run)에서 연결, 초기화, 도구 조회와 세 호출을 확인했습니다. 세션 식별자는 가렸습니다.
+- [x] [Postman 데스크톱 실행 화면](#postman-desktop)과 [CLI 기록](#postman-cli)에서 연결, 초기화, 도구 조회와 세 호출을 확인했습니다. 세션 식별자는 가렸습니다.
 - [x] [날씨 도구](mcp-server/src/tools/weather.py)로 외부 예보 조회 성공. 강릉 `CLEAR`, 강수 확률 0%, `error` 없음. GIF 4단계 참조.
 - [x] [Slack 도구](mcp-server/src/tools/slack.py)에 FastMCP 클라이언트로 요청해 `success: true`, `status_code: 200` 확인. 발송 시각과 일치하는 Slack 봇 메시지 1건을 검색으로 확인했습니다.
 - [x] [Slack 카드 수신 화면](docs/evidence/slack-received.png)에서 예산, 지출, 승인·반려 버튼을 확인했습니다. 세션 정보는 가렸습니다.
@@ -153,9 +219,37 @@ Postman 데스크톱에서 재현하려면 HTTP 요청 탭 두 개를 엽니다.
 
 여행 GIF에서는 **플래너 화면의 일정 승인**으로 `WAITING_APPROVAL → CONFIRMED`를 확인했습니다. 아래의 카드 수신, 로컬 콜백 테스트, 실제 Slack 버튼 호출은 각각 다른 검증입니다.
 
+<a id="langfuse-live"></a>
+
+### Langfuse에서 확인한 모델 호출 11회
+
+실습에 설정된 `gpt-6-luna` 모델을 호출했습니다. 로컬 Langfuse 목록의 다섯 행은 여행 3건과 마케팅·신사업 각 1건입니다. 실행 시각과 태그만으로 흐름을 읽을 수 있도록 원문 입력·출력과 메타데이터 열을 접었습니다.
+
+![Langfuse Tracing 화면. 여행의 세 실행과 마케팅·신사업 그래프 실행 시각, 지연 시간과 태그](docs/evidence/live/langfuse-traces.png)
+
+| 실행 | Langfuse 관측값 | ChatOpenAI 호출 | 확인한 결과 |
+| --- | ---: | ---: | --- |
+| [여행](#planner-live) | 19 | 3 | 생성 시 2회, 승인 재개 시 0회, 롤백 시 1회 |
+| [마케팅](#marketing-live) | 20 | 5 | 팀장 판단 3회, 트렌드 분석과 카피 작성 각 1회 |
+| [신사업](#business-live) | 15 | 3 | 본부 판단 2회, 하위 팀의 상품 기획 1회 |
+
+호출 수는 각 실행의 Langfuse `GENERATION` 관측값 중 모델명·출력·종료 시각이 있는 항목으로 집계했습니다. 팀별 실행 기록에서 API 결과와 서버 로그를 함께 확인할 수 있습니다.
+
+<a id="planner-live"></a>
+
+#### 여행 · 승인한 일정도 롤백하면 다시 승인을 받을까?
+
+한 여행 세션에서 처음 제안한 오전 일정은 바닷가 산책이었습니다. 초안은 `WAITING_APPROVAL`이었고 승인 후 `CONFIRMED`가 됐습니다. `steps_back=2`로 돌아가 오전 바다 산책을 실내 전시관으로 변경하자 다시 `WAITING_APPROVAL`이 됐습니다. [요청별 HTTP 응답과 실행 태그](docs/evidence/live/planner.txt)
+
+| ① 일정 생성 · HTTP 201 | ② 승인 재개 · HTTP 200 | ③ 롤백 · HTTP 200 |
+| --- | --- | --- |
+| ![날씨와 예산 도구, 플래너 재실행 후 승인 대기](docs/evidence/live/langfuse-plan.png) | ![승인 노드에서 재개한 뒤 승인 분기로 이동](docs/evidence/live/langfuse-approval.png) | ![플래너가 새 지시로 다시 실행된 후 승인 대기](docs/evidence/live/langfuse-rollback.png) |
+
+이번 여행에서는 카드가 더 발송되지 않도록 알림을 로컬에서 받았습니다. 수신한 카드로 테스트 서명을 생성해 승인 API에 전달했고 `CONFIRMED`를 확인했습니다. [Slack에서 실제로 클릭한 승인·반려](#slack-live)는 별도 실행입니다.
+
 <a id="travel-run"></a>
 
-### 두 서버에서 승인 후 이전 일정으로 돌아가기
+### 비교용 고정 응답 테스트 · 서버 기동과 승인 후 롤백
 
 격리한 PostgreSQL에 체크포인트를 저장했습니다. 기존 앱과 포트 충돌을 피하기 위해 두 실습 서버를 로컬 IPv6 루프백(`[::1]`)에 띄웠습니다. 동시에 실행한 두 프로세스의 시작 로그와 리스닝 포트를 함께 기록했습니다.
 
@@ -176,11 +270,11 @@ Postman 데스크톱에서 재현하려면 HTTP 요청 탭 두 개를 엽니다.
 
 | 순서 | 실행 태그 | 승인 상태 |
 | --- | --- | --- |
-| 생성 | `initial_plan` | 사람의 검토 필요, 승인 전 |
+| 생성 | `initial_plan` | 강릉 일정을 생성해 검토 대기 |
 | 승인 | `hitl_resume` | 승인 완료, 검토 해제 |
 | 롤백 | `time_travel_rollback` | 일정 변경에 따라 다시 검토 필요 |
 
-로컬 Langfuse에서 동일 세션의 관측값 15개를 조회했습니다. 아래는 Langfuse의 관측값 API에서 받은 입출력과 하위 실행 이름에 같은 실행의 ClickHouse 태그를 연결한 터미널 기록입니다. 태그의 모델명은 코드에서 지정한 값이라 실제 호출 여부를 판단하는 데 사용하지 않았습니다.
+이전 고정 응답 테스트에서는 같은 세션의 Langfuse 관측값 15개를 조회했습니다. 아래 터미널은 API에서 받은 관측값에 저장소의 실행 태그를 연결한 결과입니다. [실제 모델의 Langfuse 화면과 여행 관측값 19개](#langfuse-live)는 위에서 확인할 수 있습니다.
 
 ![Langfuse 관측값 조회와 세 루트 실행의 태그 및 승인 상태 변화](docs/evidence/langfuse.png)
 
@@ -307,9 +401,19 @@ flowchart LR
 - **팀장 판단** — `with_structured_output`과 `MarketingSupervisorDecisionSchema`로 `next_worker`를 `trend_researcher`, `copywriter`, `FINISH` 중 하나로 제한하고 선택 이유를 기록합니다.
 - **실행 경로** — 두 작업자는 결과를 팀장에게 돌려줍니다. `iteration_count >= 5`에 도달하면 반복을 종료합니다. 횟수 제한으로 중단된 경우에는 두 작업의 완료 여부를 따로 확인합니다.
 
+<a id="marketing-live"></a>
+
+### 마케팅팀이 카피 작성 전에 종료하지 않은 이유
+
+성수동 유자주악 팝업을 기획할 때 팀장 모델은 트렌드 보고서에 카피가 포함됐다고 판단해 `FINISH`를 제안했습니다. 전담 카피라이터의 최종 결과 필드는 아직 비어 있었습니다. 팀장은 상태를 검사해 카피라이터에게 작업을 배정했고, 카피가 돌아온 다음 종료했습니다. API는 HTTP 201과 작업 이력 두 건을 반환했습니다.
+
+[실제 응답과 팀장 판단 로그](docs/evidence/live/marketing.txt)에서 두 번째 **모델 제안**과 **다음 작업**이 다른 이유를 읽을 수 있습니다. 아래 트리에서는 조사와 카피가 각각 팀장에게 돌아옵니다.
+
+![Langfuse 마케팅팀 실행 트리. 트렌드 조사 → 팀장 → 카피라이터 → 팀장 복귀와 종료 경로](docs/evidence/live/langfuse-marketing.png)
+
 <a id="marketing-run"></a>
 
-### 팀장이 다음 작업을 정한 근거
+### 비교용 고정 응답 테스트 · 팀장이 다음 작업을 정한 근거
 
 합성 모델로 작업 순서와 산출물을 고정하고 FastAPI와 LangGraph를 실행했습니다. 이 캡처로 작업 순서와 분기 로그를 재현할 수 있습니다. 응답은 HTTP 201이고 작업 이력은 두 건입니다. 각 팀장 로그의 **모델 제안**은 구조화된 응답의 선택값, **판단 근거**는 `decision.reasoning`에서 줄바꿈과 연속 공백을 정리한 최대 200자의 한 줄 설명, **다음 작업**은 진행 상태를 대조한 뒤 실제로 배정된 작업입니다. 조기 종료 제안을 보정하는 경우도 [회귀 테스트](smart-planner/tests/test_ch5_integration.py)에서 확인합니다.
 
@@ -340,9 +444,19 @@ flowchart LR
 
 [두 상태의 정의 위치](smart-planner/src/business/domain/state.py)에서 상위와 하위 상태를 별도 `TypedDict`로 설계합니다. [의존성 등록](smart-planner/src/wiring/__init__.py)과 [앱 진입점](smart-planner/src/main.py)에 여행·마케팅·신사업 세 도메인을 연결한 뒤 API 문서에서 세 경로를 확인합니다.
 
+<a id="business-live"></a>
+
+### 신사업 본부가 검토한 유자 디저트 원가율
+
+본부가 F&B 하위 팀에 유자 디저트 개발을 맡겼습니다. 하위 팀은 유자 디저트 한 접시의 예상 원가를 2,400원, 판매가를 9,800원으로 제안했습니다. `2,400 ÷ 9,800 × 100 ≈ 24.5%`입니다. 결과가 본부에 돌아온 뒤 API가 **HTTP 201 · `LAUNCH_READY`**를 반환했습니다. [메뉴 사양·원가·위임과 결과 반환 로그](docs/evidence/live/business.txt)
+
+Langfuse 목록에서 신사업은 루트 실행 한 건입니다. `fnb_team_node` 아래의 하위 그래프가 모델을 한 번 호출했고, 이 한 번을 포함해 본부와 하위 팀이 모두 세 번 호출했습니다.
+
+![Langfuse 신사업 실행 트리. 본부에서 하위 LangGraph의 상품개발 노드로 위임한 뒤 본부가 다시 평가한 흐름](docs/evidence/live/langfuse-business.png)
+
 <a id="business-run"></a>
 
-### 상품기획팀에 맡긴 작업이 본부로 돌아오는 과정
+### 비교용 고정 응답 테스트 · 상품기획팀에 맡긴 작업이 본부로 돌아오는 과정
 
 유자 디저트의 사양을 합성 모델 응답으로 고정해 실제 하위 그래프 호출과 상위 상태 반영을 검증했습니다. 하위 팀이 반환한 원가 1,800원을 판매가 6,000원으로 나누면 원가율은 30%입니다. 서버는 빈 보고서를 걸러낸 뒤에만 본부 반환 로그를 남깁니다. 본부가 다시 판단해 종료한 뒤 HTTP 201을 반환했습니다.
 
@@ -374,4 +488,4 @@ flowchart LR
 
 실습 서버는 로컬에서 실행합니다. `PLANNER_ADMIN_TOKEN` 설정 시 일반 워크플로우 API 요청에 `X-Planner-Admin-Token` 헤더가 필요합니다. [Slack 콜백](#slack-hitl)은 별도 서명과 승인자 권한을 검사합니다.
 
-각 서버 디렉터리에서 `PYTHONPATH=src uv run --locked python -m unittest discover -s tests -v`로 검증합니다. `CH5_TEST_DATABASE_URL`을 격리된 빈 테스트 DB로 지정하면 PostgreSQL E2E도 실행됩니다. 기존 DB나 운영 DB를 사용하지 마세요. [Slack 버튼 승인·반려](#slack-live)는 Socket Mode로 확인했습니다. Slack 원본 서명의 공개 HTTPS 직접 수신은 미검증입니다. [Postman CLI](#postman-run)와 [로컬 Langfuse](#trace-run) 실행 범위는 각 캡처에 표시했습니다.
+각 서버 디렉터리에서 `PYTHONPATH=src uv run --locked python -m unittest discover -s tests -v`로 검증합니다. `CH5_TEST_DATABASE_URL`을 격리된 빈 테스트 DB로 지정하면 PostgreSQL E2E도 실행됩니다. 기존 DB나 운영 DB를 사용하지 마세요. [Slack 버튼 승인·반려](#slack-live)는 Socket Mode로 확인했습니다. Slack 원본 서명의 공개 HTTPS 직접 수신은 미검증입니다. [Postman 실발송](#postman-slack)과 [실제 모델의 Langfuse 기록](#langfuse-live)은 캡처와 함께 확인할 수 있습니다.
