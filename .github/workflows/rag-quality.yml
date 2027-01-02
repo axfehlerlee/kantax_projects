@@ -42,7 +42,7 @@ jobs:
           path: rag-enterprise-api/coverage.xml
       - name: Codecov upload
         if: github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: codecov/codecov-action@v7.1.1
+        uses: codecov/codecov-action@v7.2.0
         with:
           use_oidc: true
           files: rag-enterprise-api/coverage.xml
